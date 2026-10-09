@@ -42,6 +42,10 @@ _Avoid_: Status, location
 The Copy state of a Copy the shop no longer rents out but still keeps a record of.
 _Avoid_: Deleted
 
+**Location**:
+The place a Copy lives: the main store, a storage room or a partner venue. A drawer a Copy passes through, such as the booked or request drawer, is never a Location.
+_Avoid_: Home, branch, drawer
+
 ### Shop
 
 **Member**:

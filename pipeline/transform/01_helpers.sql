@@ -31,3 +31,9 @@ create or replace function pg_temp.clean_number(value double precision) returns 
 language sql immutable as $$
   select case when value in (0, -1) then null else value end
 $$;
+
+-- The same, for legacy decimals such as screen ratios.
+create or replace function pg_temp.clean_number(value numeric) returns numeric
+language sql immutable as $$
+  select case when value in (0, -1) then null else value end
+$$;

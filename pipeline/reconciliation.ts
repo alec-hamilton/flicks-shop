@@ -5,7 +5,8 @@ import { legacyTables } from "./staging";
 /** How one staging table's rows were accounted for: read = written + dropped + rejected. */
 export interface TableAccounting {
   source: string;
-  target: string;
+  /** Null for a legacy lookup with no clean table. */
+  target: string | null;
   read: number;
   written: number;
   /** Rows left out deliberately, by rule name. */
@@ -26,6 +27,16 @@ export interface HardCheck {
   examples: string[];
 }
 
+/** A legacy Copy rejected because its label, trimmed and uppercased, is another Copy's. */
+export interface CopyLabelCollision {
+  /** The label once trimmed and uppercased. */
+  label: string;
+  /** The legacy label, as stored, of the Copy that was kept. */
+  kept: string;
+  /** The legacy label, as stored, of the Copy that was rejected. */
+  rejected: string;
+}
+
 export interface Reconciliation {
   command: "transform";
   startedAt: string;
@@ -33,7 +44,39 @@ export interface Reconciliation {
   passed: boolean;
   tables: TableAccounting[];
   checks: HardCheck[];
+  copyLabelCollisions: CopyLabelCollision[];
 }
+
+/** A legacy Copy label as the transform normalises it: trimmed and uppercased. */
+function normalisedLabel(column: string): string {
+  return `upper(btrim(${column}, E' \\t\\r\\n'))`;
+}
+
+/**
+ * The Copy state the mapping gives a legacy Copy, as SQL over its legacy codes. `codeColumn`
+ * turns a staging column name into the SQL that reads it. Written out here again rather than
+ * shared with the transform (transform/50_copy.sql), so the checks hold the transform to the
+ * mapping.
+ */
+function legacyCopyState(codeColumn: (name: string) => string): string {
+  const [now, home, status] = ["locationid", "homeid", "statusid"].map(
+    (name) => `upper(btrim(${codeColumn(name)}))`
+  );
+  return `case
+    when 'DE' in (${now}, ${home}) then 'retired'
+    when ${now} = 'MI' then 'missing'
+    when ${now} = 'ST' then 'stolen'
+    when ${status} in ('DA', 'RE', 'RO') or ${now} in ('DA', 'TB', 'AR') then 'damaged'
+    else 'in_stock'
+  end`;
+}
+
+/** The state of the legacy Copy `s`, a row of legacy.item. */
+const stateOfLegacyCopy = legacyCopyState((name) => `s.${name}`);
+/** The state of the rejected legacy Copy `r`, a row of pipeline.rejected_row. */
+const stateOfRejectedCopy = legacyCopyState(
+  (name) => `r.source_row->>'${name}'`
+);
 
 /** Each hard check, as a query returning the key of every failing row. */
 const hardChecks = [
@@ -52,9 +95,89 @@ const hardChecks = [
                     = lower(regexp_replace(t.name, '\\s', '', 'g')))
        order by t.title_number`,
   },
+  {
+    name: "Every legacy Copy that isn't Retired is present with the same Copy label, under the same Title",
+    // Its Title in legacy is its legacy Release's.
+    failingKeys: `
+      select s.itemid as key
+        from legacy.item s
+       where ${stateOfLegacyCopy} <> 'retired'
+         and (exists (
+                select 1
+                  from pipeline.rejected_row r
+                 where r.source_table = 'legacy.item'
+                   and r.source_key = s.itemid)
+              or not exists (
+                select 1
+                  from public.copy c
+                  join public.release cr on cr.id = c.release_id
+                  join legacy.release lr on lr.titleid = cr.title_number
+                 where c.label = ${normalisedLabel("s.itemid")}
+                   and lr.releaseid = s.releaseid))
+       order by s.itemid collate "C"`,
+  },
+  {
+    name: "No in-stock Copy is rejected",
+    failingKeys: `
+      select r.source_key as key
+        from pipeline.rejected_row r
+       where r.source_table = 'legacy.item'
+         and ${stateOfRejectedCopy} = 'in_stock'
+       order by r.source_key collate "C"`,
+  },
+  {
+    name: "Copy counts per Copy state equal the counts the mapping predicts from the legacy codes",
+    // Every legacy Copy is predicted except a Retired one that was rejected, which loses no
+    // Copy the shop still has.
+    failingKeys: `
+      with predicted as (
+        select copy_state, sum(n)::int as n
+          from (select ${stateOfLegacyCopy} as copy_state, 1 as n
+                  from legacy.item s
+                union all
+                select 'retired', -1
+                  from pipeline.rejected_row r
+                 where r.source_table = 'legacy.item'
+                   and ${stateOfRejectedCopy} = 'retired') legacy_copy
+         group by copy_state
+      ),
+      catalogue as (
+        select copy_state_code as copy_state, count(*)::int as n
+          from public.copy
+         group by copy_state_code
+      )
+      select format('%s: %s predicted, %s in the catalogue',
+                    copy_state, coalesce(p.n, 0), coalesce(c.n, 0)) as key
+        from predicted p
+        full join catalogue c using (copy_state)
+       where coalesce(p.n, 0) <> coalesce(c.n, 0)
+       order by copy_state`,
+  },
 ];
 
 const exampleCount = 10;
+
+async function copyLabelCollisions(
+  client: ClientBase
+): Promise<CopyLabelCollision[]> {
+  const { rows } = await client.query(
+    `select ${normalisedLabel("r.source_key")} as label,
+            kept.itemid as kept,
+            r.source_key as rejected
+       from pipeline.rejected_row r
+       join legacy.item kept
+         on ${normalisedLabel("kept.itemid")} = ${normalisedLabel("r.source_key")}
+      where r.source_table = 'legacy.item'
+        and r.reason = 'Duplicate Copy label once trimmed and uppercased'
+        and not exists (
+              select 1
+                from pipeline.rejected_row x
+               where x.source_table = 'legacy.item'
+                 and x.source_key = kept.itemid)
+      order by 1, r.source_key collate "C"`
+  );
+  return rows;
+}
 
 async function count(client: ClientBase, table: string): Promise<number> {
   const { rows } = await client.query(
@@ -90,7 +213,7 @@ export async function reconcile(
   for (const { name, target } of legacyTables) {
     const source = `legacy.${name}`;
     const read = await count(client, source);
-    const written = await count(client, target);
+    const written = target ? await count(client, target) : 0;
     const dropped = await countsBy(
       client,
       "pipeline.dropped_row",
@@ -134,6 +257,7 @@ export async function reconcile(
     passed: tables.every((t) => t.balanced) && checks.every((c) => c.passed),
     tables,
     checks,
+    copyLabelCollisions: await copyLabelCollisions(client),
   };
 }
 

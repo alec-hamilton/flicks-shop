@@ -6,7 +6,13 @@ import type { ClientBase } from "pg";
  * It lives only in the local Postgres and is never part of the Supabase migrations.
  */
 
-type StagingType = "integer" | "double precision" | "text" | "timestamp";
+type StagingType =
+  | "integer"
+  | "double precision"
+  | "numeric"
+  | "boolean"
+  | "text"
+  | "timestamp";
 
 interface StagingColumn {
   /** Column name in staging: the legacy name, lowercased. */
@@ -21,8 +27,11 @@ export interface StagingTable {
   name: string;
   /** Schema-qualified table name in SQL Server. */
   source: string;
-  /** The clean table its rows are written to. Reconciliation accounts for every row against it. */
-  target: string;
+  /**
+   * The clean table its rows are written to. Reconciliation accounts for every row against it.
+   * Null for a legacy lookup with no clean table, whose rows are all dropped by a named rule.
+   */
+  target: string | null;
   columns: StagingColumn[];
 }
 
@@ -82,9 +91,48 @@ export const legacyTables: StagingTable[] = [
       column("runningtime", "integer"),
     ],
   },
+  {
+    name: "location",
+    source: "CFusion.location",
+    target: "public.location",
+    // Rank only orders the old system's drop-down.
+    columns: [column("LocationID", "text"), column("Description", "text")],
+  },
+  {
+    name: "status",
+    source: "CFusion.status",
+    target: null,
+    // Status codes only feed the Copy state rules, which name them directly.
+    columns: [column("StatusID", "text"), column("Description", "text")],
+  },
+  {
+    name: "item",
+    source: "CFusion.Item",
+    target: "public.copy",
+    // ItemID is the Copy label. Dropped: TitleID, because a Copy's Title is reached through its
+    // Release; MemberID, which is Member data; cull (the cull score); and status and branch,
+    // free-text notes that are mostly blank.
+    columns: [
+      column("ItemID", "text"),
+      column("ReleaseID", "integer"),
+      column("BoughtDate", "timestamp"),
+      column("BoughtPrice", "double precision"),
+      column("StatusID", "text"),
+      column("LocationID", "text"),
+      column("HomeID", "text"),
+      column("ForSale", "boolean"),
+      column("Forrent", "boolean"),
+      column("Timecode", "boolean"),
+      column("invoice", "text"),
+      column("ScreenRatio", "numeric"),
+    ],
+  },
 ];
 
-export type StagingRow = Record<string, string | number | Date | null>;
+export type StagingRow = Record<
+  string,
+  string | number | boolean | Date | null
+>;
 
 /** Replaces the `legacy` schema with empty staging tables. */
 export async function createLegacyStaging(client: ClientBase): Promise<void> {

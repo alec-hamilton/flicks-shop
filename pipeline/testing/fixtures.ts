@@ -60,3 +60,70 @@ export function legacyRelease(
     ...row,
   };
 }
+
+export function legacyLocation(
+  locationid: string,
+  description: string | null = locationid.trim()
+): StagingRow {
+  return { locationid, description };
+}
+
+/** Each location code the old system uses, described as the spec names them. */
+export const legacyLocations: StagingRow[] = [
+  legacyLocation("IL", "Internal Lockup"),
+  legacyLocation("MA", "Main Store"),
+  legacyLocation("HI", "On Hire"),
+  legacyLocation("BO", "Booked drawer"),
+  legacyLocation("RD", "Request drawer"),
+  legacyLocation("GB", "Going back"),
+  legacyLocation("CA", "Ex-Rental Cabinet"),
+  legacyLocation("TO", "Lazy Dog"),
+  legacyLocation("BS", "Friendly Records"),
+  legacyLocation("DT", "Dead Title storage"),
+  legacyLocation("AR", "Awaiting replacement"),
+  legacyLocation("DA", "Damaged drawer"),
+  legacyLocation("TB", "To be replaced"),
+  legacyLocation("SL", "Search list"),
+  legacyLocation("MI", "Missing"),
+  legacyLocation("ST", "Stolen"),
+  legacyLocation("DE", "Deleted"),
+  legacyLocation("XX", "Unclassified"),
+];
+
+export function legacyStatus(
+  statusid: string,
+  description: string | null = statusid.trim()
+): StagingRow {
+  return { statusid, description };
+}
+
+/** Each status code the old system uses, described as the spec names them. */
+export const legacyStatuses: StagingRow[] = [
+  legacyStatus("OK", "OK"),
+  legacyStatus("CK", "To be checked"),
+  legacyStatus("RE", "To be replaced"),
+  legacyStatus("RO", "Replacement ordered"),
+  legacyStatus("RP", "Repairs"),
+  legacyStatus("SL", "Search list"),
+  legacyStatus("DA", "Damaged"),
+  legacyStatus("XX", "Unclassified"),
+];
+
+/** A legacy Copy (`Item`), in stock in the main store unless the row says otherwise. */
+export function legacyItem(
+  row: StagingRow & { itemid: string; releaseid: number }
+): StagingRow {
+  return {
+    boughtdate: "2005-09-15 00:00:00",
+    boughtprice: 12.99,
+    statusid: "OK",
+    locationid: "MA",
+    homeid: "MA",
+    forsale: false,
+    forrent: true,
+    timecode: false,
+    invoice: "INV-0042",
+    screenratio: 1.85,
+    ...row,
+  };
+}

@@ -1,16 +1,22 @@
 import type { Client } from "pg";
+import type { StagingRow } from "./staging";
 import {
   legacyCertification,
   legacyCertifications,
   legacyFormat,
   legacyFormats,
+  legacyItem,
+  legacyLocation,
+  legacyLocations,
   legacyRelease,
+  legacyStatuses,
   legacyTitle,
 } from "./testing/fixtures";
 import {
   connectTestDatabase,
   loadLegacyFixture,
   runTransform,
+  type LegacyFixture,
 } from "./testing/testDatabase";
 
 describe("transform", () => {
@@ -41,6 +47,29 @@ describe("transform", () => {
       "select source_table, source_key, reason from pipeline.rejected_row order by id"
     );
     return rows;
+  }
+
+  /** Titles 1234 and 5678 with a DVD Release each (10 and 20), and the given Copies. */
+  function withCopies(
+    item: StagingRow[],
+    fixture: LegacyFixture = {}
+  ): LegacyFixture {
+    return {
+      certification: legacyCertifications,
+      title: [
+        legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" }),
+        legacyTitle({ titleid: 5678, title1: "BRIEF ENCOUNTER" }),
+      ],
+      format: legacyFormats,
+      release: [
+        legacyRelease({ releaseid: 10, titleid: 1234 }),
+        legacyRelease({ releaseid: 20, titleid: 5678 }),
+      ],
+      location: legacyLocations,
+      status: legacyStatuses,
+      item,
+      ...fixture,
+    };
   }
 
   describe("Titles", () => {
@@ -665,6 +694,576 @@ describe("transform", () => {
     );
   });
 
+  describe("Copies", () => {
+    /** Each Copy with the Title it is reached through, by its Release. */
+    async function copies() {
+      const { rows } = await db.query(
+        `select c.*, r.title_number
+           from public.copy c
+           join public.release r on r.id = c.release_id
+          order by c.label`
+      );
+      return rows;
+    }
+
+    it("should carry each Copy over with its Release and its fields", async () => {
+      await loadLegacyFixture(
+        db,
+        withCopies([
+          legacyItem({
+            itemid: "1234-XA",
+            releaseid: 10,
+            boughtdate: "2005-09-15 00:00:00",
+            boughtprice: 12.99,
+            forsale: true,
+            forrent: false,
+            timecode: false,
+            invoice: "INV-0042",
+            screenratio: 2.35,
+          }),
+        ])
+      );
+
+      const run = await runTransform();
+
+      expect(run.exitCode).toBe(0);
+      expect(await copies()).toEqual([
+        {
+          id: expect.any(Number),
+          label: "1234-XA",
+          release_id: 10,
+          copy_state_code: "in_stock",
+          location_code: "MA",
+          bought_date: "2005-09-15",
+          bought_price_pence: 1299,
+          supplier_invoice_reference: "INV-0042",
+          screen_ratio: "2.35",
+          for_rent: false,
+          for_sale: true,
+          hidden_from_public: false,
+          title_number: 1234,
+        },
+      ]);
+    });
+
+    it("should keep a Copy label exactly, only trimmed and uppercased", async () => {
+      await loadLegacyFixture(
+        db,
+        withCopies([
+          legacyItem({ itemid: " 1234-xa ", releaseid: 10 }),
+          legacyItem({ itemid: "1234-Xb\t", releaseid: 10 }),
+          legacyItem({ itemid: "1234 xc", releaseid: 10 }),
+        ])
+      );
+
+      const run = await runTransform();
+
+      expect(run.exitCode).toBe(0);
+      expect((await copies()).map((c) => c.label)).toEqual([
+        "1234 XC",
+        "1234-XA",
+        "1234-XB",
+      ]);
+    });
+
+    it("should give each Copy the Copy state and Location its legacy codes call for", async () => {
+      // [legacy location, home and status codes] -> [Copy state, Location]
+      const cases: [string, string, string, string, string | null][] = [
+        // Each location code as where the Copy is now, with a home code that isn't a place.
+        ["MA", "XX", "OK", "in_stock", "MA"],
+        ["IL", "XX", "OK", "in_stock", "IL"],
+        ["DT", "XX", "OK", "in_stock", "DT"],
+        ["CA", "XX", "OK", "in_stock", "CA"],
+        ["TO", "XX", "OK", "in_stock", "TO"],
+        ["BS", "XX", "OK", "in_stock", "BS"],
+        ["HI", "XX", "OK", "in_stock", null],
+        ["BO", "XX", "OK", "in_stock", null],
+        ["RD", "XX", "OK", "in_stock", null],
+        ["GB", "XX", "OK", "in_stock", null],
+        ["SL", "XX", "OK", "in_stock", null],
+        ["XX", "XX", "OK", "in_stock", null],
+        ["AR", "XX", "OK", "damaged", null],
+        ["DA", "XX", "OK", "damaged", null],
+        ["TB", "XX", "OK", "damaged", null],
+        ["MI", "XX", "OK", "missing", null],
+        ["ST", "XX", "OK", "stolen", null],
+        ["DE", "XX", "OK", "retired", null],
+        // Each location code as the home code of a Copy now in Dead Title storage.
+        ["DT", "MA", "OK", "in_stock", "MA"],
+        ["DT", "IL", "OK", "in_stock", "IL"],
+        ["DT", "DT", "OK", "in_stock", "DT"],
+        ["DT", "CA", "OK", "in_stock", "CA"],
+        ["DT", "TO", "OK", "in_stock", "TO"],
+        ["DT", "BS", "OK", "in_stock", "BS"],
+        ["DT", "HI", "OK", "in_stock", "DT"],
+        ["DT", "BO", "OK", "in_stock", "DT"],
+        ["DT", "RD", "OK", "in_stock", "DT"],
+        ["DT", "GB", "OK", "in_stock", "DT"],
+        ["DT", "SL", "OK", "in_stock", "DT"],
+        ["DT", "AR", "OK", "in_stock", "DT"],
+        ["DT", "DA", "OK", "in_stock", "DT"],
+        ["DT", "TB", "OK", "in_stock", "DT"],
+        ["DT", "MI", "OK", "in_stock", "DT"],
+        ["DT", "ST", "OK", "in_stock", "DT"],
+        ["DT", "DE", "OK", "retired", "DT"],
+        // Each status code, in the main store.
+        ["MA", "MA", "OK", "in_stock", "MA"],
+        ["MA", "MA", "CK", "in_stock", "MA"],
+        ["MA", "MA", "RE", "damaged", "MA"],
+        ["MA", "MA", "RO", "damaged", "MA"],
+        ["MA", "MA", "RP", "in_stock", "MA"],
+        ["MA", "MA", "SL", "in_stock", "MA"],
+        ["MA", "MA", "DA", "damaged", "MA"],
+        ["MA", "MA", "XX", "in_stock", "MA"],
+        // The first matching rule wins.
+        ["MI", "DE", "DA", "retired", null],
+        ["MI", "MA", "DA", "missing", "MA"],
+        ["ST", "MA", "RE", "stolen", "MA"],
+        // Codes are trimmed and uppercased first.
+        ["mi ", "MA", "OK", "missing", "MA"],
+        ["MA", " de", "OK", "retired", "MA"],
+        ["MA", "MA", "ro", "damaged", "MA"],
+        ["hi", " Il", "OK", "in_stock", "IL"],
+      ];
+      const label = (i: number) => `1234-${String(i).padStart(2, "0")}`;
+      await loadLegacyFixture(
+        db,
+        withCopies(
+          cases.map(([locationid, homeid, statusid], i) =>
+            legacyItem({
+              itemid: label(i),
+              releaseid: 10,
+              locationid,
+              homeid,
+              statusid,
+            })
+          )
+        )
+      );
+
+      const run = await runTransform();
+
+      expect(run.exitCode).toBe(0);
+      const byLabel = new Map((await copies()).map((c) => [c.label, c]));
+      expect(
+        cases.map(([location, home, status], i) => {
+          const copy = byLabel.get(label(i));
+          return [location, home, status, copy?.copy_state_code, copy?.location_code];
+        })
+      ).toEqual(cases);
+    });
+
+    it("should reject the Copies of a rejected Release", async () => {
+      await loadLegacyFixture(
+        db,
+        withCopies(
+          [
+            legacyItem({ itemid: "1234-XA", releaseid: 10 }),
+            legacyItem({ itemid: "0-XA", releaseid: 30, locationid: "DE" }),
+            legacyItem({ itemid: "0-XB", releaseid: 30, locationid: "DE" }),
+          ],
+          {
+            release: [
+              legacyRelease({ releaseid: 10, titleid: 1234 }),
+              legacyRelease({ releaseid: 30, titleid: 0 }),
+            ],
+          }
+        )
+      );
+
+      const { exitCode, report } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect((await copies()).map((c) => c.label)).toEqual(["1234-XA"]);
+      expect(
+        (await rejects()).filter((r) => r.source_table === "legacy.item")
+      ).toEqual(
+        ["0-XA", "0-XB"].map((source_key) => ({
+          source_table: "legacy.item",
+          source_key,
+          reason: "Release was rejected",
+        }))
+      );
+      expect(report.tables).toContainEqual({
+        source: "legacy.item",
+        target: "public.copy",
+        read: 3,
+        written: 1,
+        dropped: {},
+        rejected: { "Release was rejected": 2 },
+        difference: 0,
+        balanced: true,
+      });
+    });
+
+    it("should move the Copies of a collapsed duplicate Release onto the kept Release", async () => {
+      await loadLegacyFixture(
+        db,
+        withCopies(
+          [
+            legacyItem({ itemid: "1234-XA", releaseid: 10 }),
+            legacyItem({ itemid: "1234-XB", releaseid: 11 }),
+            legacyItem({ itemid: "1234-XC", releaseid: 12 }),
+          ],
+          {
+            release: [
+              legacyRelease({ releaseid: 10, titleid: 1234, formatid: "DVD" }),
+              legacyRelease({ releaseid: 11, titleid: 1234, formatid: "dvd " }),
+              legacyRelease({ releaseid: 12, titleid: 1234, formatid: "BR" }),
+            ],
+          }
+        )
+      );
+
+      const run = await runTransform();
+
+      expect(run.exitCode).toBe(0);
+      expect(
+        (await copies()).map((c) => [c.label, c.release_id, c.title_number])
+      ).toEqual([
+        ["1234-XA", 10, 1234],
+        ["1234-XB", 10, 1234],
+        ["1234-XC", 12, 1234],
+      ]);
+    });
+
+    it.each([
+      [{ itemid: " " }, "Copy has no label", " "],
+      [{ itemid: null }, "Copy has no label", null],
+      [{ releaseid: 0 }, "Copy has no Release", "1234-XB"],
+      [{ releaseid: null }, "Copy has no Release", "1234-XB"],
+      [{ releaseid: 999 }, "Release ID is not a Release", "1234-XB"],
+      [{ boughtprice: -2.5 }, "Bought price is not positive", "1234-XB"],
+      [{ boughtprice: 0.001 }, "Bought price is not positive", "1234-XB"],
+      [{ screenratio: -1.85 }, "Screen ratio is not positive", "1234-XB"],
+    ])("should reject a Copy with %j: %s", async (row: StagingRow, reason, sourceKey) => {
+      await loadLegacyFixture(
+        db,
+        withCopies([
+          legacyItem({ itemid: "1234-XA", releaseid: 10 }),
+          // Retired, so rejecting it fails no hard check.
+          legacyItem({
+            itemid: "1234-XB",
+            releaseid: 10,
+            locationid: "DE",
+            ...row,
+          }),
+        ])
+      );
+
+      const { exitCode } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect((await copies()).map((c) => c.label)).toEqual(["1234-XA"]);
+      expect(await rejects()).toEqual([
+        { source_table: "legacy.item", source_key: sourceKey, reason },
+      ]);
+    });
+
+    it("should turn placeholder 0 and -1 values into none", async () => {
+      await loadLegacyFixture(
+        db,
+        withCopies([
+          legacyItem({ itemid: "1234-XA", releaseid: 10, boughtprice: 0, screenratio: 0 }),
+          legacyItem({ itemid: "1234-XB", releaseid: 10, boughtprice: -1, screenratio: -1 }),
+          legacyItem({ itemid: "1234-XC", releaseid: 10, boughtprice: null, screenratio: null }),
+        ])
+      );
+
+      const run = await runTransform();
+
+      expect(run.exitCode).toBe(0);
+      expect(
+        (await copies()).map((c) => [c.bought_price_pence, c.screen_ratio])
+      ).toEqual([
+        [null, null],
+        [null, null],
+        [null, null],
+      ]);
+    });
+
+    it("should treat an unset flag as off, as the old system does", async () => {
+      await loadLegacyFixture(
+        db,
+        withCopies([
+          legacyItem({
+            itemid: "1234-XA",
+            releaseid: 10,
+            forrent: null,
+            forsale: null,
+            timecode: null,
+          }),
+        ])
+      );
+
+      const run = await runTransform();
+
+      expect(run.exitCode).toBe(0);
+      expect(
+        (await copies()).map((c) => [c.for_rent, c.for_sale, c.hidden_from_public])
+      ).toEqual([[false, false, false]]);
+    });
+
+    it("should reject one of two Copy labels differing only by case, and list it in the report", async () => {
+      await loadLegacyFixture(
+        db,
+        withCopies([
+          // Retired, so rejecting either fails no hard check.
+          legacyItem({ itemid: "1234-xa", releaseid: 10, locationid: "DE" }),
+          legacyItem({ itemid: "1234-XA", releaseid: 10, locationid: "DE" }),
+        ])
+      );
+
+      const { exitCode, report, summary } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect((await copies()).map((c) => c.label)).toEqual(["1234-XA"]);
+      expect(await rejects()).toEqual([
+        {
+          source_table: "legacy.item",
+          source_key: "1234-xa",
+          reason: "Duplicate Copy label once trimmed and uppercased",
+        },
+      ]);
+      expect(report.copyLabelCollisions).toEqual([
+        { label: "1234-XA", kept: "1234-XA", rejected: "1234-xa" },
+      ]);
+      expect(summary).toContain(
+        [
+          "Copy labels colliding once trimmed and uppercased",
+          '  1234-XA: kept "1234-XA", rejected "1234-xa"',
+        ].join("\n")
+      );
+    });
+
+    it("should keep the in-stock Copy of those whose labels collide", async () => {
+      await loadLegacyFixture(
+        db,
+        withCopies([
+          legacyItem({ itemid: "1234-XA", releaseid: 10, locationid: "DE" }),
+          legacyItem({ itemid: " 1234-xa", releaseid: 10, locationid: "MI" }),
+          legacyItem({ itemid: "1234-Xa", releaseid: 10, locationid: "MA" }),
+        ])
+      );
+
+      const { exitCode, report } = await runTransform();
+
+      // The missing Copy is still lost, which fails the run.
+      expect(exitCode).toBe(1);
+      expect(
+        (await copies()).map((c) => [c.label, c.copy_state_code])
+      ).toEqual([["1234-XA", "in_stock"]]);
+      expect(report.copyLabelCollisions).toEqual([
+        { label: "1234-XA", kept: "1234-Xa", rejected: " 1234-xa" },
+        { label: "1234-XA", kept: "1234-Xa", rejected: "1234-XA" },
+      ]);
+    });
+
+    it.each(["HI", "BO", "RD", "GB"])(
+      "should never make the temporary drawer %s a Location, using the Copy's home code instead",
+      async (drawer) => {
+        await loadLegacyFixture(
+          db,
+          withCopies([
+            legacyItem({ itemid: "1234-XA", releaseid: 10, locationid: drawer, homeid: "IL" }),
+          ])
+        );
+
+        await runTransform();
+
+        expect((await copies()).map((c) => c.location_code)).toEqual(["IL"]);
+      }
+    );
+
+    it("should keep a Copy legacy marks Deleted (DE) as Retired, with its Copy label unchanged", async () => {
+      await loadLegacyFixture(
+        db,
+        withCopies([
+          legacyItem({ itemid: "1234-XA", releaseid: 10, locationid: "DE", homeid: "DE" }),
+          legacyItem({ itemid: "1234-XB", releaseid: 10, locationid: "MA", homeid: "DE" }),
+        ])
+      );
+
+      const run = await runTransform();
+
+      expect(run.exitCode).toBe(0);
+      expect(
+        (await copies()).map((c) => [c.label, c.copy_state_code, c.title_number])
+      ).toEqual([
+        ["1234-XA", "retired", 1234],
+        ["1234-XB", "retired", 1234],
+      ]);
+    });
+
+    it("should keep a relabelled Copy under its Release's Title, whatever its label says", async () => {
+      await loadLegacyFixture(
+        db,
+        withCopies([legacyItem({ itemid: "1234-XA", releaseid: 20 })])
+      );
+
+      const run = await runTransform();
+
+      expect(run.exitCode).toBe(0);
+      expect(
+        (await copies()).map((c) => [c.label, c.release_id, c.title_number])
+      ).toEqual([["1234-XA", 20, 5678]]);
+    });
+
+    it("should hide a Copy from the public when legacy marks it with Timecode", async () => {
+      await loadLegacyFixture(
+        db,
+        withCopies([
+          legacyItem({ itemid: "1234-XA", releaseid: 10, timecode: true }),
+          legacyItem({ itemid: "1234-XB", releaseid: 10, timecode: false }),
+        ])
+      );
+
+      await runTransform();
+
+      expect(
+        (await copies()).map((c) => [c.label, c.hidden_from_public])
+      ).toEqual([
+        ["1234-XA", true],
+        ["1234-XB", false],
+      ]);
+    });
+
+    it.each([
+      [1.99000001, 199],
+      [1.98999999, 199],
+      [12.995, 1300],
+    ])(
+      "should store the float bought price %d as %d pence",
+      async (pounds, pence) => {
+        await loadLegacyFixture(
+          db,
+          withCopies([
+            legacyItem({ itemid: "1234-XA", releaseid: 10, boughtprice: pounds }),
+          ])
+        );
+
+        await runTransform();
+
+        expect((await copies()).map((c) => c.bought_price_pence)).toEqual([pence]);
+      }
+    );
+  });
+
+  describe("Locations and Copy states", () => {
+    async function locations() {
+      const { rows } = await db.query(
+        "select * from public.location order by code"
+      );
+      return rows;
+    }
+
+    it("should keep only the places a Copy lives as Locations, dropping the other codes by a named rule", async () => {
+      await loadLegacyFixture(db, { location: legacyLocations });
+
+      const { exitCode, report, summary } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(await locations()).toEqual([
+        { code: "BS", description: "Friendly Records" },
+        { code: "CA", description: "Ex-Rental Cabinet" },
+        { code: "DT", description: "Dead Title storage" },
+        { code: "IL", description: "Internal Lockup" },
+        { code: "MA", description: "Main Store" },
+        { code: "TO", description: "Lazy Dog" },
+      ]);
+      expect(report.tables).toContainEqual({
+        source: "legacy.location",
+        target: "public.location",
+        read: 18,
+        written: 6,
+        dropped: { "Location code is not a place": 12 },
+        rejected: {},
+        difference: 0,
+        balanced: true,
+      });
+      expect(summary).toContain("    dropped 12: Location code is not a place");
+    });
+
+    it("should resolve codes differing only by case or trailing spaces to one Location", async () => {
+      await loadLegacyFixture(db, {
+        location: [
+          legacyLocation("ma ", "ma (duplicate)"),
+          legacyLocation("MA", "Main Store"),
+          legacyLocation("Il"),
+        ],
+      });
+
+      const { exitCode, report } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(await locations()).toEqual([
+        { code: "IL", description: "Il" },
+        { code: "MA", description: "Main Store" },
+      ]);
+      expect(report.tables).toContainEqual(
+        expect.objectContaining({
+          source: "legacy.location",
+          dropped: { "Duplicate Location code once trimmed and uppercased": 1 },
+          balanced: true,
+        })
+      );
+    });
+
+    it.each([" ", "0", "-1"])(
+      "should reject a Location with the blank or placeholder code %j",
+      async (code) => {
+        await loadLegacyFixture(db, {
+          location: [legacyLocation("MA"), legacyLocation(code, "None")],
+        });
+
+        const { exitCode } = await runTransform();
+
+        expect(exitCode).toBe(0);
+        expect(await locations()).toEqual([{ code: "MA", description: "MA" }]);
+        expect(await rejects()).toEqual([
+          {
+            source_table: "legacy.location",
+            source_key: code,
+            reason: "Location code is blank or a placeholder",
+          },
+        ]);
+      }
+    );
+
+    it("should have the five Copy states, and account for the legacy status codes they replace", async () => {
+      await loadLegacyFixture(db, { status: legacyStatuses });
+
+      const { exitCode, report, summary } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(
+        (await db.query("select * from public.copy_state order by code")).rows
+      ).toEqual([
+        { code: "damaged", description: "Damaged" },
+        { code: "in_stock", description: "In stock" },
+        { code: "missing", description: "Missing" },
+        { code: "retired", description: "Retired" },
+        { code: "stolen", description: "Stolen" },
+      ]);
+      expect(report.tables).toContainEqual({
+        source: "legacy.status",
+        target: null,
+        read: 8,
+        written: 0,
+        dropped: { "Status codes are mapped onto Copy states": 8 },
+        rejected: {},
+        difference: 0,
+        balanced: true,
+      });
+      expect(summary).toContain(
+        [
+          "  legacy.status -> no clean table",
+          "    read 8, written 0, dropped 8, rejected 0: ok",
+        ].join("\n")
+      );
+    });
+  });
+
   it("should give the same result when run twice", async () => {
     await loadLegacyFixture(db, {
       certification: [...legacyCertifications, legacyCertification("pg ")],
@@ -680,6 +1279,15 @@ describe("transform", () => {
         legacyRelease({ releaseid: 3, titleid: 2, formatid: "DVD" }),
         legacyRelease({ releaseid: 4, titleid: 3, formatid: "BR" }),
       ],
+      location: [...legacyLocations, legacyLocation("ma ")],
+      status: legacyStatuses,
+      item: [
+        legacyItem({ itemid: "1-XA", releaseid: 1 }),
+        legacyItem({ itemid: "1-XB", releaseid: 2, locationid: "HI" }),
+        legacyItem({ itemid: "1-xb", releaseid: 1, locationid: "DE" }),
+        legacyItem({ itemid: "2-XA", releaseid: 3, locationid: "DE" }),
+        legacyItem({ itemid: "3-XA", releaseid: 4, statusid: "DA" }),
+      ],
     });
 
     function everythingOut() {
@@ -688,6 +1296,9 @@ describe("transform", () => {
         "select * from public.title order by title_number",
         "select * from public.format order by code",
         "select * from public.release order by id",
+        "select * from public.location order by code",
+        "select * from public.copy_state order by code",
+        "select * from public.copy order by id",
         "select * from pipeline.rejected_row order by id",
         "select * from pipeline.dropped_row order by id",
       ];
@@ -699,9 +1310,15 @@ describe("transform", () => {
     const second = await runTransform();
 
     expect(await everythingOut()).toEqual(firstOut);
-    expect([second.report.tables, second.report.checks]).toEqual([
+    expect(first.report.copyLabelCollisions).toHaveLength(1);
+    expect([
+      second.report.tables,
+      second.report.checks,
+      second.report.copyLabelCollisions,
+    ]).toEqual([
       first.report.tables,
       first.report.checks,
+      first.report.copyLabelCollisions,
     ]);
   });
 
@@ -755,6 +1372,103 @@ describe("transform", () => {
       expect(summary).toContain("ok    No Title number differs from legacy");
     });
 
+    describe("Copy checks", () => {
+      const present =
+        "Every legacy Copy that isn't Retired is present with the same Copy label, under the same Title";
+      const inStock = "No in-stock Copy is rejected";
+      const counts =
+        "Copy counts per Copy state equal the counts the mapping predicts from the legacy codes";
+
+      /** Release 10 of Title 1234, Release 30 of Title 0 (not a Title), and the Copies. */
+      function withRejectedRelease(item: StagingRow[]): LegacyFixture {
+        return withCopies(item, {
+          release: [
+            legacyRelease({ releaseid: 10, titleid: 1234 }),
+            legacyRelease({ releaseid: 30, titleid: 0 }),
+          ],
+        });
+      }
+
+      it("should pass when every Copy that isn't Retired comes through in its Copy state", async () => {
+        await loadLegacyFixture(
+          db,
+          withRejectedRelease([
+            legacyItem({ itemid: "1234-XA", releaseid: 10, locationid: "MA" }),
+            legacyItem({ itemid: "1234-XB", releaseid: 10, locationid: "DA" }),
+            legacyItem({ itemid: "1234-XC", releaseid: 10, locationid: "MI" }),
+            legacyItem({ itemid: "1234-XD", releaseid: 10, locationid: "ST" }),
+            legacyItem({ itemid: "1234-XE", releaseid: 10, locationid: "DE" }),
+            // A Retired Copy may be rejected without failing a check.
+            legacyItem({ itemid: "0-XA", releaseid: 30, locationid: "DE" }),
+          ])
+        );
+
+        const { exitCode, report, summary } = await runTransform();
+
+        expect(exitCode).toBe(0);
+        for (const name of [present, inStock, counts]) {
+          expect(report.checks).toContainEqual({
+            name,
+            passed: true,
+            failures: 0,
+            examples: [],
+          });
+          expect(summary).toContain(`ok    ${name}`);
+        }
+      });
+
+      it("should fail the run when a Copy that isn't Retired is missing from the catalogue", async () => {
+        await loadLegacyFixture(
+          db,
+          withRejectedRelease([
+            legacyItem({ itemid: "1234-XA", releaseid: 10 }),
+            legacyItem({ itemid: "0-XA", releaseid: 30, locationid: "MI" }),
+          ])
+        );
+
+        const { exitCode, report } = await runTransform();
+
+        expect(exitCode).toBe(1);
+        expect(report.checks).toContainEqual({
+          name: present,
+          passed: false,
+          failures: 1,
+          examples: ["0-XA"],
+        });
+        expect(report.checks).toContainEqual(
+          expect.objectContaining({ name: inStock, passed: true })
+        );
+        expect(report.checks).toContainEqual({
+          name: counts,
+          passed: false,
+          failures: 1,
+          examples: ["missing: 1 predicted, 0 in the catalogue"],
+        });
+      });
+
+      it("should fail the run when an in-stock Copy is rejected", async () => {
+        await loadLegacyFixture(
+          db,
+          withRejectedRelease([
+            legacyItem({ itemid: "1234-XA", releaseid: 10 }),
+            legacyItem({ itemid: "0-XA", releaseid: 30, locationid: "MA" }),
+            legacyItem({ itemid: "0-XB", releaseid: 30, locationid: "DE" }),
+          ])
+        );
+
+        const { exitCode, report, summary } = await runTransform();
+
+        expect(exitCode).toBe(1);
+        expect(report.checks).toContainEqual({
+          name: inStock,
+          passed: false,
+          failures: 1,
+          examples: ["0-XA"],
+        });
+        expect(summary).toContain(`FAIL  ${inStock}: 1 failing, e.g. 0-XA`);
+      });
+    });
+
     it("should write the report as a readable summary and a machine-readable file", async () => {
       await loadLegacyFixture(db, {
         certification: legacyCertifications,
@@ -776,6 +1490,9 @@ describe("transform", () => {
         ["legacy.title", 2],
         ["legacy.format", 0],
         ["legacy.release", 0],
+        ["legacy.location", 0],
+        ["legacy.status", 0],
+        ["legacy.item", 0],
       ]);
       expect(summary).toContain(
         [

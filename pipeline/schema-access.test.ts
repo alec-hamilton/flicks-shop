@@ -8,12 +8,19 @@ import { connectTestDatabase, loadLegacyFixture } from "./testing/testDatabase";
 const expectedAccess: Record<string, "read" | "none"> = {
   "legacy.certification": "none",
   "legacy.format": "none",
+  "legacy.item": "none",
+  "legacy.location": "none",
   "legacy.release": "none",
+  "legacy.status": "none",
   "legacy.title": "none",
   "pipeline.dropped_row": "none",
   "pipeline.rejected_row": "none",
   "public.certification": "read",
+  // Labels and purchase prices stay off the public API.
+  "public.copy": "none",
+  "public.copy_state": "read",
   "public.format": "read",
+  "public.location": "read",
   "public.release": "read",
   "public.title": "read",
 };

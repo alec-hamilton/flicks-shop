@@ -2,6 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   total,
+  type CopyLabelCollision,
   type HardCheck,
   type LoadReconciliation,
   type Reconciliation,
@@ -32,7 +33,7 @@ function formatTable(table: TableAccounting): string[] {
     verdict = `FAIL, ${formatRows(table.difference)} more out than read`;
   }
   return [
-    `  ${table.source} -> ${table.target}`,
+    `  ${table.source} -> ${table.target ?? "no clean table"}`,
     `    ${counts}: ${verdict}`,
     ...Object.entries(table.dropped).map(
       ([rule, n]) => `    dropped ${formatCount(n)}: ${rule}`
@@ -53,6 +54,11 @@ function formatCheck(check: HardCheck): string {
   );
 }
 
+function formatCollision(collision: CopyLabelCollision): string {
+  const { label, kept, rejected } = collision;
+  return `  ${label}: kept ${JSON.stringify(kept)}, rejected ${JSON.stringify(rejected)}`;
+}
+
 function formatTransformSummary(reconciliation: Reconciliation): string {
   return [
     `Transform run ${reconciliation.startedAt}: ${
@@ -64,6 +70,11 @@ function formatTransformSummary(reconciliation: Reconciliation): string {
     "",
     "Hard checks",
     ...reconciliation.checks.map(formatCheck),
+    "",
+    "Copy labels colliding once trimmed and uppercased",
+    ...(reconciliation.copyLabelCollisions.length > 0
+      ? reconciliation.copyLabelCollisions.map(formatCollision)
+      : ["  none"]),
     "",
   ].join("\n");
 }
