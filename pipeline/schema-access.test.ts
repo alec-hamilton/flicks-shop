@@ -1,0 +1,125 @@
+import type { Client, DatabaseError } from "pg";
+import { connectTestDatabase, loadLegacyFixture } from "./testing/testDatabase";
+
+/**
+ * Every table in the catalogue database and what the public API roles may do with it.
+ * Closed by default: a new table fails the first test until it is listed here.
+ */
+const expectedAccess: Record<string, "read" | "none"> = {
+  "legacy.certification": "none",
+  "legacy.title": "none",
+  "pipeline.dropped_row": "none",
+  "pipeline.rejected_row": "none",
+  "public.certification": "read",
+  "public.title": "read",
+};
+
+/** Schemas that come with Supabase's Postgres image or CLI rather than our migrations. */
+const supabaseSchemas = [
+  "auth",
+  "extensions",
+  "graphql",
+  "graphql_public",
+  "information_schema",
+  "pg_catalog",
+  "pg_toast",
+  "pgbouncer",
+  "realtime",
+  "storage",
+  "supabase_migrations",
+  "vault",
+];
+
+const publicRoles = ["anon", "authenticated"];
+const insufficientPrivilege = "42501";
+
+const tables = Object.keys(expectedAccess);
+const readable = tables.filter((t) => expectedAccess[t] === "read");
+const unreadable = tables.filter((t) => expectedAccess[t] === "none");
+
+describe("public access", () => {
+  let db: Client;
+
+  beforeAll(async () => {
+    db = await connectTestDatabase();
+    // The staging schema sits in the same local database as the clean catalogue.
+    await loadLegacyFixture(db, {});
+  });
+
+  afterAll(async () => {
+    await db.end();
+  });
+
+  /** Runs a statement as a role and rolls it back. Returns the SQLSTATE it failed with, if any. */
+  async function attemptAs(role: string, sql: string): Promise<string | null> {
+    await db.query("begin");
+    try {
+      await db.query(`set local role ${role}`);
+      await db.query(sql);
+      return null;
+    } catch (error) {
+      return (error as DatabaseError).code ?? "unknown";
+    } finally {
+      await db.query("rollback");
+    }
+  }
+
+  async function updatableColumn(table: string): Promise<string> {
+    const [schema, name] = table.split(".");
+    const { rows } = await db.query(
+      `select column_name from information_schema.columns
+        where table_schema = $1 and table_name = $2
+          and is_identity = 'NO' and is_generated = 'NEVER'
+        order by ordinal_position limit 1`,
+      [schema, name]
+    );
+    return rows[0].column_name;
+  }
+
+  it("should have an access decision for every table", async () => {
+    const { rows } = await db.query(
+      `select n.nspname || '.' || c.relname as name
+         from pg_class c
+         join pg_namespace n on n.oid = c.relnamespace
+        where c.relkind in ('r', 'p', 'v', 'm', 'f')
+          and n.nspname <> all ($1)
+          and n.nspname not like 'pg_temp%'
+          and n.nspname not like 'pg_toast_temp%'
+        order by 1`,
+      [supabaseSchemas]
+    );
+
+    expect(rows.map((r) => r.name)).toEqual([...tables].sort());
+  });
+
+  describe.each(publicRoles)("the %s role", (role) => {
+    it.each(readable)("should be able to read %s", async (table) => {
+      expect(
+        await attemptAs(role, `select * from ${table} limit 1`)
+      ).toBeNull();
+    });
+
+    it.each(unreadable)("should not be able to read %s", async (table) => {
+      expect(await attemptAs(role, `select * from ${table} limit 1`)).toBe(
+        insufficientPrivilege
+      );
+    });
+
+    it.each(tables)("should not be able to write to %s", async (table) => {
+      const column = await updatableColumn(table);
+      const writes = [
+        `insert into ${table} default values`,
+        `update ${table} set ${column} = ${column} where false`,
+        `delete from ${table} where false`,
+        `truncate ${table}`,
+      ];
+
+      for (const sql of writes) {
+        expect([sql, await attemptAs(role, sql)]).toEqual([
+          sql,
+          insufficientPrivilege,
+        ]);
+      }
+    });
+  });
+});

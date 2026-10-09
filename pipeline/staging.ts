@@ -1,0 +1,96 @@
+import type { ClientBase } from "pg";
+
+/**
+ * The `legacy` staging schema: raw copies of the legacy catalogue tables, reduced to the
+ * columns the catalogue needs. `extract` fills it from SQL Server; tests fill it with fixtures.
+ * It lives only in the local Postgres and is never part of the Supabase migrations.
+ */
+
+type StagingType = "integer" | "text" | "timestamp";
+
+interface StagingColumn {
+  /** Column name in staging: the legacy name, lowercased. */
+  name: string;
+  /** Column name in SQL Server. */
+  source: string;
+  type: StagingType;
+}
+
+export interface StagingTable {
+  /** Table name in the `legacy` schema. */
+  name: string;
+  /** Schema-qualified table name in SQL Server. */
+  source: string;
+  /** The clean table its rows are written to. Reconciliation accounts for every row against it. */
+  target: string;
+  columns: StagingColumn[];
+}
+
+function column(source: string, type: StagingType): StagingColumn {
+  return { name: source.toLowerCase(), source, type };
+}
+
+export const legacyTables: StagingTable[] = [
+  {
+    name: "certification",
+    source: "CFusion.Certification",
+    target: "public.certification",
+    // Rank is dropped by the spec.
+    columns: [column("CertificationID", "text"), column("Description", "text")],
+  },
+  {
+    name: "title",
+    source: "CFusion.Title",
+    target: "public.title",
+    // Dropped by the spec: AVIFile and IMGFile (file references), IsNew, CertificationRank,
+    // and Certification (always empty; CertificationID is the one in use).
+    columns: [
+      column("TitleID", "integer"),
+      column("Title1", "text"),
+      column("Title2", "text"),
+      column("TitleAlpha", "text"),
+      column("Description", "text"),
+      column("Keywords", "text"),
+      column("CertificationID", "text"),
+      column("YearMade", "timestamp"),
+      column("LastOnTV", "timestamp"),
+      column("rating", "integer"),
+    ],
+  },
+];
+
+export type StagingRow = Record<string, string | number | Date | null>;
+
+/** Replaces the `legacy` schema with empty staging tables. */
+export async function createLegacyStaging(client: ClientBase): Promise<void> {
+  await client.query("drop schema if exists legacy cascade");
+  await client.query("create schema legacy");
+  for (const table of legacyTables) {
+    const columns = table.columns.map((c) => `${c.name} ${c.type}`).join(", ");
+    await client.query(`create table legacy.${table.name} (${columns})`);
+  }
+}
+
+/** Appends rows to a staging table. Keys are staging column names; missing ones are null. */
+export async function insertStagingRows(
+  client: ClientBase,
+  table: StagingTable,
+  rows: StagingRow[]
+): Promise<void> {
+  if (rows.length === 0) {
+    return;
+  }
+  await client.query(
+    `insert into legacy.${table.name}
+     select * from json_populate_recordset(null::legacy.${table.name}, $1::json)`,
+    [JSON.stringify(rows)]
+  );
+}
+
+export function stagingTable(name: string): StagingTable {
+  const table = legacyTables.find((t) => t.name === name);
+  if (!table) {
+    throw new Error(`No legacy staging table called ${name}`);
+  }
+  return table;
+}

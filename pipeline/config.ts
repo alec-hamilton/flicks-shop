@@ -1,0 +1,51 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { loadEnvFile } from "node:process";
+import type { config as SqlServerConfig } from "mssql";
+
+export const repoRoot = path.resolve(__dirname, "..");
+
+export type Environment = Record<string, string | undefined>;
+
+/** Loads secrets from the untracked `.env` at the repo root into `process.env`, if it exists. */
+export function loadDotEnv(): void {
+  const file = path.join(repoRoot, ".env");
+  if (existsSync(file)) {
+    loadEnvFile(file);
+  }
+}
+
+/**
+ * The local Postgres holding the staging schemas and the clean catalogue. Defaults to the one
+ * `supabase db start` runs. Use 127.0.0.1, not localhost: see `applyMigrations`.
+ */
+export function catalogueDatabaseUrl(env: Environment): string {
+  return (
+    env.CATALOGUE_DATABASE_URL ??
+    "postgresql://postgres:postgres@127.0.0.1:54422/postgres"
+  );
+}
+
+/** Where each run's reconciliation report goes. Untracked. */
+export function runsDir(env: Environment): string {
+  return env.RUNS_DIR ?? path.join(repoRoot, "runs");
+}
+
+/** The restored legacy backup, in the `flicks-mssql` container from docker-compose.yml. */
+export function legacyDatabaseConfig(env: Environment): SqlServerConfig {
+  const password = env.MSSQL_SA_PASSWORD;
+  if (!password) {
+    throw new Error(
+      "MSSQL_SA_PASSWORD is not set. It belongs in the untracked .env."
+    );
+  }
+  return {
+    server: "127.0.0.1",
+    port: 1433,
+    database: "20thCFX",
+    user: "sa",
+    password,
+    options: { encrypt: true, trustServerCertificate: true },
+    requestTimeout: 10 * 60 * 1000,
+  };
+}

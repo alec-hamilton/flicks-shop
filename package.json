@@ -1,0 +1,36 @@
+{
+  "name": "flicks-shop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Catalogue migration pipeline: legacy shop backup to the new Supabase catalogue",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "db:start": "supabase db start",
+    "db:stop": "supabase stop",
+    "extract": "tsx pipeline/cli.ts extract",
+    "transform": "tsx pipeline/cli.ts transform",
+    "typecheck": "tsc --noEmit",
+    "test": "jest",
+    "test:watch": "jest --watch"
+  },
+  "dependencies": {
+    "mssql": "12.7.2",
+    "pg": "8.23.0"
+  },
+  "devDependencies": {
+    "@types/jest": "30.0.0",
+    "@types/mssql": "12.3.0",
+    "@types/node": "22.20.4",
+    "@types/pg": "8.23.1",
+    "jest": "30.5.2",
+    "supabase": "2.98.2",
+    "ts-jest": "29.4.13",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3"
+  },
+  "overrides": {
+    "tar": "7.5.22"
+  }
+}

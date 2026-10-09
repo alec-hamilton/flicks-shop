@@ -1,6 +1,6 @@
-# Allowlist: only the agent-skills setup is tracked. Everything else in this
-# folder (ColdFusion code, DB backups, .env, CSV exports, local tooling) stays
-# local and must never be committed.
+# Allowlist: only the paths below are tracked. Everything else in this folder (ColdFusion
+# code, DB backups, .env, CSV exports, run reports, local tooling) stays local and must
+# never be committed.
 /*
 !/.gitignore
 !/AGENTS.md
@@ -10,6 +10,18 @@
 !/docs/agents/
 !/docs/adr/
 
+# The catalogue pipeline: Supabase schema, pipeline code and tests, override files.
+!/supabase/
+!/pipeline/
+!/overrides/
+!/package.json
+!/package-lock.json
+!/tsconfig.json
+!/jest.config.ts
+
 # Belt and braces, in case anything slips into an allowlisted path.
 .env
+.env.*
 *.bak
+node_modules/
+runs/
