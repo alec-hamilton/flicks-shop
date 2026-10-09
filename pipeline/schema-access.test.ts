@@ -2,8 +2,8 @@ import type { Client, DatabaseError } from "pg";
 import { connectTestDatabase, loadLegacyFixture } from "./testing/testDatabase";
 
 /**
- * Every table in the catalogue database and what the public API roles may do with it.
- * Closed by default: a new table fails the first test until it is listed here.
+ * Every table and view in the catalogue database and what the public API roles may do with it.
+ * Closed by default: a new one fails the first test until it is listed here.
  */
 const expectedAccess: Record<string, "read" | "none"> = {
   "legacy.certification": "none",
@@ -23,7 +23,15 @@ const expectedAccess: Record<string, "read" | "none"> = {
   "public.location": "read",
   "public.release": "read",
   "public.title": "read",
+  // Derived from Copies, which it reads with its owner's rights.
+  "public.title_visibility": "read",
 };
+
+/**
+ * The views among them. Postgres refuses every write through views like these whatever the
+ * grants, so trying one proves nothing: a role must hold no write privilege on them instead.
+ */
+const views = ["public.title_visibility"];
 
 /** Schemas that come with Supabase's Postgres image or CLI rather than our migrations. */
 const supabaseSchemas = [
@@ -47,6 +55,7 @@ const insufficientPrivilege = "42501";
 const tables = Object.keys(expectedAccess);
 const readable = tables.filter((t) => expectedAccess[t] === "read");
 const unreadable = tables.filter((t) => expectedAccess[t] === "none");
+const baseTables = tables.filter((t) => !views.includes(t));
 
 describe("public access", () => {
   let db: Client;
@@ -87,9 +96,9 @@ describe("public access", () => {
     return rows[0].column_name;
   }
 
-  it("should have an access decision for every table", async () => {
+  it("should have an access decision for every table and view", async () => {
     const { rows } = await db.query(
-      `select n.nspname || '.' || c.relname as name
+      `select n.nspname || '.' || c.relname as name, c.relkind = 'v' as "isView"
          from pg_class c
          join pg_namespace n on n.oid = c.relnamespace
         where c.relkind in ('r', 'p', 'v', 'm', 'f')
@@ -101,6 +110,9 @@ describe("public access", () => {
     );
 
     expect(rows.map((r) => r.name)).toEqual([...tables].sort());
+    expect(rows.filter((r) => r.isView).map((r) => r.name)).toEqual(
+      [...views].sort()
+    );
   });
 
   describe.each(publicRoles)("the %s role", (role) => {
@@ -116,7 +128,7 @@ describe("public access", () => {
       );
     });
 
-    it.each(tables)("should not be able to write to %s", async (table) => {
+    it.each(baseTables)("should not be able to write to %s", async (table) => {
       const column = await updatableColumn(table);
       const writes = [
         `insert into ${table} default values`,
@@ -131,6 +143,22 @@ describe("public access", () => {
           insufficientPrivilege,
         ]);
       }
+    });
+
+    it.each(views)("should hold no write privilege on %s", async (view) => {
+      // Column grants count: they allow inserts and updates too.
+      const { rows } = await db.query(
+        `select privilege
+           from unnest(array['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) privilege
+          where case
+                  when privilege in ('INSERT', 'UPDATE')
+                    then has_any_column_privilege($1, $2, privilege)
+                  else has_table_privilege($1, $2, privilege)
+                end`,
+        [role, view]
+      );
+
+      expect(rows.map((r) => r.privilege)).toEqual([]);
     });
   });
 });

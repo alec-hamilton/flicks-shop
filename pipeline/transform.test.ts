@@ -1264,6 +1264,131 @@ describe("transform", () => {
     });
   });
 
+  describe("Public visibility", () => {
+    /** Each Title's public visibility and latest bought date, read as the anon role. */
+    async function visibility() {
+      await db.query("begin");
+      try {
+        await db.query("set local role anon");
+        const { rows } = await db.query(
+          "select * from public.title_visibility order by title_number"
+        );
+        return rows;
+      } finally {
+        await db.query("rollback");
+      }
+    }
+
+    async function publiclyVisibleTitles() {
+      return (await visibility())
+        .filter((v) => v.publicly_visible)
+        .map((v) => v.title_number);
+    }
+
+    it("should make a Title with one in-stock Copy that isn't hidden publicly visible", async () => {
+      await loadLegacyFixture(
+        db,
+        withCopies([legacyItem({ itemid: "1234-XA", releaseid: 10 })])
+      );
+
+      const run = await runTransform();
+
+      expect(run.exitCode).toBe(0);
+      expect(await publiclyVisibleTitles()).toEqual([1234]);
+    });
+
+    it("should not make a Title publicly visible when its Copies are all Retired, damaged, missing or stolen", async () => {
+      await loadLegacyFixture(
+        db,
+        withCopies([
+          legacyItem({ itemid: "1234-XA", releaseid: 10, locationid: "DE" }),
+          legacyItem({ itemid: "1234-XB", releaseid: 10, locationid: "DA" }),
+          legacyItem({ itemid: "1234-XC", releaseid: 10, locationid: "MI" }),
+          legacyItem({ itemid: "1234-XD", releaseid: 10, locationid: "ST" }),
+          legacyItem({ itemid: "5678-XA", releaseid: 20 }),
+        ])
+      );
+
+      const run = await runTransform();
+
+      expect(run.exitCode).toBe(0);
+      expect(await publiclyVisibleTitles()).toEqual([5678]);
+    });
+
+    it("should not make a Title publicly visible when its only in-stock Copies are hidden", async () => {
+      await loadLegacyFixture(
+        db,
+        withCopies([
+          legacyItem({ itemid: "1234-XA", releaseid: 10, timecode: true }),
+          legacyItem({ itemid: "1234-XB", releaseid: 10, timecode: true }),
+          legacyItem({ itemid: "1234-XC", releaseid: 10, locationid: "DE" }),
+          legacyItem({ itemid: "5678-XA", releaseid: 20, timecode: true }),
+          legacyItem({ itemid: "5678-XB", releaseid: 20 }),
+        ])
+      );
+
+      await runTransform();
+
+      expect(await publiclyVisibleTitles()).toEqual([5678]);
+    });
+
+    it("should follow a change to a Copy in the clean catalogue without another transform", async () => {
+      await loadLegacyFixture(
+        db,
+        withCopies([
+          legacyItem({ itemid: "1234-XA", releaseid: 10 }),
+          legacyItem({ itemid: "5678-XA", releaseid: 20, timecode: true }),
+        ])
+      );
+      await runTransform();
+
+      // As the shop will once the catalogue is live.
+      await db.query(
+        "update public.copy set copy_state_code = 'damaged' where label = '1234-XA'"
+      );
+      await db.query(
+        "update public.copy set hidden_from_public = false where label = '5678-XA'"
+      );
+
+      expect(await publiclyVisibleTitles()).toEqual([5678]);
+    });
+
+    it("should give each Title the latest bought date of the Copies that make it publicly visible", async () => {
+      await loadLegacyFixture(
+        db,
+        withCopies([
+          legacyItem({ itemid: "1234-XA", releaseid: 10, boughtdate: "2005-09-15 00:00:00" }),
+          legacyItem({ itemid: "1234-XB", releaseid: 10, boughtdate: "2026-08-01 00:00:00" }),
+          legacyItem({ itemid: "1234-XC", releaseid: 10, boughtdate: null }),
+          // Newer, but neither can be rented from the public catalogue.
+          legacyItem({ itemid: "1234-XD", releaseid: 10, boughtdate: "2026-09-30 00:00:00", locationid: "DE" }),
+          legacyItem({ itemid: "1234-XE", releaseid: 10, boughtdate: "2026-10-01 00:00:00", timecode: true }),
+          legacyItem({ itemid: "5678-XA", releaseid: 20, boughtdate: "2026-09-01 00:00:00", statusid: "DA" }),
+        ])
+      );
+
+      await runTransform();
+
+      expect(
+        (await visibility()).map((v) => [v.title_number, v.latest_bought_date])
+      ).toEqual([
+        [1234, "2026-08-01"],
+        [5678, null],
+      ]);
+    });
+
+    it("should not make a Title with no Copies publicly visible", async () => {
+      await loadLegacyFixture(db, withCopies([]));
+
+      await runTransform();
+
+      expect(await visibility()).toEqual([
+        expect.objectContaining({ title_number: 1234, publicly_visible: false }),
+        expect.objectContaining({ title_number: 5678, publicly_visible: false }),
+      ]);
+    });
+  });
+
   it("should give the same result when run twice", async () => {
     await loadLegacyFixture(db, {
       certification: [...legacyCertifications, legacyCertification("pg ")],
@@ -1467,6 +1592,87 @@ describe("transform", () => {
         });
         expect(summary).toContain(`FAIL  ${inStock}: 1 failing, e.g. 0-XA`);
       });
+    });
+
+    describe("visibility check", () => {
+      const visible =
+        "Every Title that has an in-stock Copy is present and publicly visible, unless its in-stock Copies are hidden";
+
+      it("should fail the run when a Title with an in-stock Copy that isn't hidden isn't publicly visible", async () => {
+        await loadLegacyFixture(
+          db,
+          withCopies(
+            [
+              legacyItem({ itemid: "1234-XA", releaseid: 10 }),
+              legacyItem({ itemid: "5678-XA", releaseid: 20 }),
+            ],
+            {
+              // 1234's only Release is rejected, and 5678 itself.
+              title: [
+                legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" }),
+                legacyTitle({ titleid: 5678, title1: null }),
+              ],
+              release: [
+                legacyRelease({ releaseid: 10, titleid: 1234, formatid: "XBX" }),
+                legacyRelease({ releaseid: 20, titleid: 5678 }),
+              ],
+            }
+          )
+        );
+
+        const { exitCode, report, summary } = await runTransform();
+
+        expect(exitCode).toBe(1);
+        expect(report.checks).toContainEqual({
+          name: visible,
+          passed: false,
+          failures: 2,
+          examples: ["1234", "5678"],
+        });
+        expect(summary).toContain(`FAIL  ${visible}: 2 failing, e.g. 1234, 5678`);
+      });
+
+      it("should pass for a Title whose in-stock Copies are all hidden, or that has none in stock", async () => {
+        await loadLegacyFixture(
+          db,
+          withCopies([
+            legacyItem({ itemid: "1234-XA", releaseid: 10, timecode: true }),
+            legacyItem({ itemid: "1234-XB", releaseid: 10, timecode: true }),
+            legacyItem({ itemid: "5678-XA", releaseid: 20, locationid: "DE" }),
+            legacyItem({ itemid: "5678-XB", releaseid: 20, statusid: "DA" }),
+            legacyItem({ itemid: "5678-XC", releaseid: 20, locationid: "MI" }),
+            legacyItem({ itemid: "5678-XD", releaseid: 20, locationid: "ST" }),
+          ])
+        );
+
+        const { exitCode, report, summary } = await runTransform();
+
+        expect(exitCode).toBe(0);
+        expect(report.checks).toContainEqual({
+          name: visible,
+          passed: true,
+          failures: 0,
+          examples: [],
+        });
+        expect(summary).toContain(`ok    ${visible}`);
+      });
+    });
+
+    it("should report how many Titles are publicly visible", async () => {
+      await loadLegacyFixture(
+        db,
+        withCopies([
+          legacyItem({ itemid: "1234-XA", releaseid: 10 }),
+          legacyItem({ itemid: "5678-XA", releaseid: 20, timecode: true }),
+        ])
+      );
+
+      const { report, summary } = await runTransform();
+
+      expect(report.publiclyVisibleTitles).toBe(1);
+      expect(summary).toContain(
+        ["Public catalogue", "  1 Title publicly visible"].join("\n")
+      );
     });
 
     it("should write the report as a readable summary and a machine-readable file", async () => {

@@ -46,6 +46,18 @@ _Avoid_: Deleted
 The place a Copy lives: the main store, a storage room or a partner venue. A drawer a Copy passes through, such as the booked or request drawer, is never a Location.
 _Avoid_: Home, branch, drawer
 
+**Hidden**:
+A Copy kept off the public catalogue, though the shop still has it.
+_Avoid_: Timecode
+
+**Publicly visible**:
+A Title is publicly visible when it has at least one in-stock Copy that isn't hidden: the shop can rent it to anyone.
+_Avoid_: Available, active
+
+**New to rent**:
+A publicly visible Title the shop recently bought a Copy of, counting only the Copies that make it visible. How recently is the website's choice.
+_Avoid_: New release, is new
+
 ### Shop
 
 **Member**:

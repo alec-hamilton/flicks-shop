@@ -17,8 +17,13 @@ function formatCount(n: number): string {
   return n.toLocaleString("en-GB");
 }
 
+/** A count of something, e.g. "1 row" or "2,304 Titles". */
+function formatQuantity(n: number, noun: string): string {
+  return `${formatCount(n)} ${noun}${n === 1 ? "" : "s"}`;
+}
+
 function formatRows(n: number): string {
-  return `${formatCount(Math.abs(n))} row${Math.abs(n) === 1 ? "" : "s"}`;
+  return formatQuantity(Math.abs(n), "row");
 }
 
 function formatTable(table: TableAccounting): string[] {
@@ -75,6 +80,9 @@ function formatTransformSummary(reconciliation: Reconciliation): string {
     ...(reconciliation.copyLabelCollisions.length > 0
       ? reconciliation.copyLabelCollisions.map(formatCollision)
       : ["  none"]),
+    "",
+    "Public catalogue",
+    `  ${formatQuantity(reconciliation.publiclyVisibleTitles, "Title")} publicly visible`,
     "",
   ].join("\n");
 }

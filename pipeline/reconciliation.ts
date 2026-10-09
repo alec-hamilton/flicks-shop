@@ -45,6 +45,8 @@ export interface Reconciliation {
   tables: TableAccounting[];
   checks: HardCheck[];
   copyLabelCollisions: CopyLabelCollision[];
+  /** How many Titles have an in-stock Copy that isn't hidden from the public. */
+  publiclyVisibleTitles: number;
 }
 
 /** A legacy Copy label as the transform normalises it: trimmed and uppercased. */
@@ -153,6 +155,23 @@ const hardChecks = [
        where coalesce(p.n, 0) <> coalesce(c.n, 0)
        order by copy_state`,
   },
+  {
+    name: "Every Title that has an in-stock Copy is present and publicly visible, unless its in-stock Copies are hidden",
+    // A legacy Copy's Title is its legacy Release's, and legacy Timecode hides it.
+    failingKeys: `
+      select lr.titleid::text as key
+        from legacy.item s
+        join legacy.release lr on lr.releaseid = s.releaseid
+       where ${stateOfLegacyCopy} = 'in_stock'
+         and not coalesce(s.timecode, false)
+         and not exists (
+               select 1
+                 from public.title_visibility v
+                where v.title_number = lr.titleid
+                  and v.publicly_visible)
+       group by lr.titleid
+       order by lr.titleid`,
+  },
 ];
 
 const exampleCount = 10;
@@ -177,6 +196,13 @@ async function copyLabelCollisions(
       order by 1, r.source_key collate "C"`
   );
   return rows;
+}
+
+async function publiclyVisibleTitles(client: ClientBase): Promise<number> {
+  const { rows } = await client.query(
+    "select count(*)::int as n from public.title_visibility where publicly_visible"
+  );
+  return rows[0].n;
 }
 
 async function count(client: ClientBase, table: string): Promise<number> {
@@ -258,6 +284,7 @@ export async function reconcile(
     tables,
     checks,
     copyLabelCollisions: await copyLabelCollisions(client),
+    publiclyVisibleTitles: await publiclyVisibleTitles(client),
   };
 }
 

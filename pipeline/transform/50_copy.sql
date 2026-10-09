@@ -43,7 +43,8 @@ with cleaned as (
     -- The old system only counts a flag that is set.
     coalesce(s.forrent, false) as for_rent,
     coalesce(s.forsale, false) as for_sale,
-    -- Legacy Timecode marks a Copy hidden from the public.
+    -- Legacy Timecode marks a Copy hidden from the public. pipeline/reconciliation.ts states
+    -- this again for the hard checks, so a change here goes there too.
     coalesce(s.timecode, false) as hidden_from_public,
     to_jsonb(s) as source_row
   from legacy.item s
