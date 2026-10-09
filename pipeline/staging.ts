@@ -6,7 +6,7 @@ import type { ClientBase } from "pg";
  * It lives only in the local Postgres and is never part of the Supabase migrations.
  */
 
-type StagingType = "integer" | "text" | "timestamp";
+type StagingType = "integer" | "double precision" | "text" | "timestamp";
 
 interface StagingColumn {
   /** Column name in staging: the legacy name, lowercased. */
@@ -55,6 +55,31 @@ export const legacyTables: StagingTable[] = [
       column("YearMade", "timestamp"),
       column("LastOnTV", "timestamp"),
       column("rating", "integer"),
+    ],
+  },
+  {
+    name: "format",
+    source: "CFusion.Format",
+    target: "public.format",
+    // Dropped: navBarRank, formatList and abstract, which only drive the old site's navigation,
+    // and catType. The old system only uses a Release's own loan period on a film Format, but
+    // in the October 2026 backup every Format with Releases is a film Format.
+    columns: [column("FormatID", "text"), column("Description", "text")],
+  },
+  {
+    name: "release",
+    source: "CFusion.Release",
+    target: "public.release",
+    // Dropped by the spec: PriceBandID, ReleaseDate, Availability and the rental counters
+    // (RentalCount, rentalday7, rentalday31, rentalday365).
+    columns: [
+      column("ReleaseID", "integer"),
+      column("TitleID", "integer"),
+      column("FormatID", "text"),
+      column("Rental", "double precision"),
+      column("Overdue", "double precision"),
+      column("DefaultRentalPeriod", "integer"),
+      column("runningtime", "integer"),
     ],
   },
 ];

@@ -7,10 +7,14 @@ import { connectTestDatabase, loadLegacyFixture } from "./testing/testDatabase";
  */
 const expectedAccess: Record<string, "read" | "none"> = {
   "legacy.certification": "none",
+  "legacy.format": "none",
+  "legacy.release": "none",
   "legacy.title": "none",
   "pipeline.dropped_row": "none",
   "pipeline.rejected_row": "none",
   "public.certification": "read",
+  "public.format": "read",
+  "public.release": "read",
   "public.title": "read",
 };
 

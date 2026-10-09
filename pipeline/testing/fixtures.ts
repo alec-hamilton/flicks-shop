@@ -34,3 +34,29 @@ export function legacyTitle(row: StagingRow & { titleid: number }): StagingRow {
     ...row,
   };
 }
+
+export function legacyFormat(
+  formatid: string,
+  description: string | null = formatid.trim()
+): StagingRow {
+  return { formatid, description };
+}
+
+export const legacyFormats: StagingRow[] = [
+  legacyFormat("DVD", "DVD Only"),
+  legacyFormat("BR", "Blu-Ray"),
+  legacyFormat("VHS", "VHS Format"),
+];
+
+export function legacyRelease(
+  row: StagingRow & { releaseid: number; titleid: number }
+): StagingRow {
+  return {
+    formatid: "DVD",
+    rental: 3,
+    overdue: 1,
+    defaultrentalperiod: 7,
+    runningtime: 104,
+    ...row,
+  };
+}
