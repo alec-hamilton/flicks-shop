@@ -2,14 +2,17 @@ import { ConnectionPool } from "mssql";
 import { Client } from "pg";
 import {
   catalogueDatabaseUrl,
+  databaseLocation,
   legacyDatabaseConfig,
   runsDir,
+  supabaseDatabaseUrl,
   type Environment,
 } from "./config";
 import { extract } from "./extract";
+import { load } from "./load";
 import { applyMigrations } from "./migrations";
-import { reconcile } from "./reconciliation";
-import { formatSummary, writeReport } from "./report";
+import { reconcile, reconcileLoad } from "./reconciliation";
+import { formatSummary, writeReport, type Report } from "./report";
 import { transform } from "./transform";
 
 export interface MainOptions {
@@ -17,7 +20,18 @@ export interface MainOptions {
   log: (line: string) => void;
 }
 
-const usage = "Usage: tsx pipeline/cli.ts <extract | transform>";
+const usage = "Usage: tsx pipeline/cli.ts <extract | transform | load | run>";
+
+/** Writes a run's report, logs its summary and returns the exit code the report calls for. */
+async function finishRun(
+  report: Report,
+  { env, log }: MainOptions
+): Promise<number> {
+  const folder = await writeReport(runsDir(env), report);
+  log(formatSummary(report));
+  log(`Report written to ${folder}`);
+  return report.passed ? 0 : 1;
+}
 
 /** Legacy SQL Server -> `legacy` staging schema. */
 async function extractCommand({ env, log }: MainOptions): Promise<number> {
@@ -40,8 +54,8 @@ async function extractCommand({ env, log }: MainOptions): Promise<number> {
 }
 
 /** Staging -> clean catalogue, then reconciliation. Fails if any row is unaccounted for. */
-async function transformCommand({ env, log }: MainOptions): Promise<number> {
-  const databaseUrl = catalogueDatabaseUrl(env);
+async function transformCommand(options: MainOptions): Promise<number> {
+  const databaseUrl = catalogueDatabaseUrl(options.env);
   await applyMigrations(databaseUrl);
 
   const client = new Client({ connectionString: databaseUrl });
@@ -49,14 +63,59 @@ async function transformCommand({ env, log }: MainOptions): Promise<number> {
   try {
     const startedAt = new Date();
     await transform(client);
-    const reconciliation = await reconcile(client, startedAt);
-    const folder = await writeReport(runsDir(env), reconciliation);
-    log(formatSummary(reconciliation));
-    log(`Report written to ${folder}`);
-    return reconciliation.passed ? 0 : 1;
+    return await finishRun(await reconcile(client, startedAt), options);
   } finally {
     await client.end();
   }
+}
+
+/** Local clean catalogue -> Supabase, then reconciliation against Supabase. */
+async function loadCommand(options: MainOptions): Promise<number> {
+  const targetUrl = supabaseDatabaseUrl(options.env);
+  const local = new Client({
+    connectionString: catalogueDatabaseUrl(options.env),
+  });
+  await local.connect();
+  try {
+    const target = new Client({ connectionString: targetUrl });
+    await target.connect();
+    try {
+      const startedAt = new Date();
+      const loaded = await load(local, target);
+      const reconciliation = await reconcileLoad(
+        target,
+        databaseLocation(targetUrl),
+        loaded,
+        startedAt
+      );
+      return await finishRun(reconciliation, options);
+    } finally {
+      await target.end();
+    }
+  } finally {
+    await local.end();
+  }
+}
+
+/** Extract, transform and load, stopping at the first that fails. */
+async function runCommand(options: MainOptions): Promise<number> {
+  // Missing settings fail now rather than after a long extract.
+  legacyDatabaseConfig(options.env);
+  supabaseDatabaseUrl(options.env);
+
+  const stages = [
+    ["extract", extractCommand],
+    ["transform", transformCommand],
+    ["load", loadCommand],
+  ] as const;
+  for (const [name, stage] of stages) {
+    const exitCode = await stage(options);
+    if (exitCode !== 0) {
+      options.log(`Run stopped: ${name} failed.`);
+      return exitCode;
+    }
+  }
+  return 0;
 }
 
 /** Runs one pipeline command and returns its exit code. */
@@ -67,6 +126,10 @@ export function main(args: string[], options: MainOptions): Promise<number> {
       return extractCommand(options);
     case "transform":
       return transformCommand(options);
+    case "load":
+      return loadCommand(options);
+    case "run":
+      return runCommand(options);
     default:
       options.log(usage);
       return Promise.resolve(2);

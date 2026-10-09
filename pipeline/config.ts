@@ -26,6 +26,27 @@ export function catalogueDatabaseUrl(env: Environment): string {
   );
 }
 
+/**
+ * The Supabase Postgres that `load` replaces the catalogue in. It has no default, so a load
+ * only ever goes where `.env` says. During development, a local Supabase other than the local
+ * clean Postgres.
+ */
+export function supabaseDatabaseUrl(env: Environment): string {
+  const url = env.SUPABASE_DATABASE_URL;
+  if (!url) {
+    throw new Error(
+      "SUPABASE_DATABASE_URL is not set. It belongs in the untracked .env."
+    );
+  }
+  return url;
+}
+
+/** A database's host, port and name, without credentials, for reports. */
+export function databaseLocation(databaseUrl: string): string {
+  const { hostname, port, pathname } = new URL(databaseUrl);
+  return `${hostname}:${port || 5432}${pathname}`;
+}
+
 /** Where each run's reconciliation report goes. Untracked. */
 export function runsDir(env: Environment): string {
   return env.RUNS_DIR ?? path.join(repoRoot, "runs");

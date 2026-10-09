@@ -3,9 +3,14 @@ import path from "node:path";
 import {
   total,
   type HardCheck,
+  type LoadReconciliation,
   type Reconciliation,
+  type RowCountCheck,
   type TableAccounting,
 } from "./reconciliation";
+
+/** A run's report: a transform's reconciliation or a load's. */
+export type Report = Reconciliation | LoadReconciliation;
 
 function formatCount(n: number): string {
   return n.toLocaleString("en-GB");
@@ -48,8 +53,7 @@ function formatCheck(check: HardCheck): string {
   );
 }
 
-/** The readable summary of a reconciliation. */
-export function formatSummary(reconciliation: Reconciliation): string {
+function formatTransformSummary(reconciliation: Reconciliation): string {
   return [
     `Transform run ${reconciliation.startedAt}: ${
       reconciliation.passed ? "PASSED" : "FAILED"
@@ -64,24 +68,53 @@ export function formatSummary(reconciliation: Reconciliation): string {
   ].join("\n");
 }
 
+function formatRowCountCheck(check: RowCountCheck): string {
+  if (check.matched) {
+    return `  ok    ${check.table}: ${formatRows(check.local)}`;
+  }
+  return (
+    `  FAIL  ${check.table}: ${formatCount(check.local)} local, ` +
+    `${formatCount(check.target)} in Supabase`
+  );
+}
+
+function formatLoadSummary(load: LoadReconciliation): string {
+  return [
+    `Load run ${load.startedAt} into ${load.targetDatabase}: ${
+      load.passed ? "PASSED" : "FAILED"
+    }`,
+    "",
+    "Row counts in Supabase against the local clean catalogue",
+    ...load.tables.map(formatRowCountCheck),
+    "",
+  ].join("\n");
+}
+
+/** The readable summary of a run's report. */
+export function formatSummary(report: Report): string {
+  return report.command === "load"
+    ? formatLoadSummary(report)
+    : formatTransformSummary(report);
+}
+
 /**
  * Writes the readable summary and the machine-readable report into a new folder for this run,
  * and returns the folder.
  */
 export async function writeReport(
   runsDir: string,
-  reconciliation: Reconciliation
+  report: Report
 ): Promise<string> {
-  const stamp = reconciliation.startedAt.replace(/[:.]/g, "-");
-  const folder = path.join(runsDir, `${stamp}-${reconciliation.command}`);
+  const stamp = report.startedAt.replace(/[:.]/g, "-");
+  const folder = path.join(runsDir, `${stamp}-${report.command}`);
   await mkdir(folder, { recursive: true });
   await writeFile(
     path.join(folder, "reconciliation.json"),
-    `${JSON.stringify(reconciliation, null, 2)}\n`
+    `${JSON.stringify(report, null, 2)}\n`
   );
   await writeFile(
     path.join(folder, "reconciliation.txt"),
-    formatSummary(reconciliation)
+    formatSummary(report)
   );
   return folder;
 }

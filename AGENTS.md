@@ -9,9 +9,11 @@ Untracked, always: the ColdFusion code (`20cfx/`), database backups (`*.bak`), `
 
 ## Catalogue pipeline
 
-The one-way pipeline of ADR-0001. Run order: `./restore.sh`, `npm run db:start` (the local clean Postgres), `npm run extract`, `npm run transform`. Every `transform` writes a reconciliation report to `runs/` and exits non-zero if any staging row is unaccounted for or a hard check fails.
+The one-way pipeline of ADR-0001. Run order: `./restore.sh`, `npm run db:start` (the local clean Postgres), `npm run extract`, `npm run transform`, `npm run load`. `npm run run` chains the last three and stops at the first failure. `transform` and `load` each write a reconciliation report to `runs/` and exit non-zero when it fails: for `transform`, a staging row unaccounted for or a failed hard check; for `load`, a table whose row count in Supabase differs from local.
 
-The `legacy` staging schema is defined in `pipeline/staging.ts`, never in a migration, so it can't reach Supabase. Tests (`npm test`, needs Docker) run against a throwaway Supabase Postgres built from the real migrations. Transform tests load a synthetic fixture into staging, run `transform` and check only what comes out: clean tables, reject rows and the report. The access test holds every table's public access decision, so each new table gets an entry there.
+The `public` schema is the clean catalogue: `load` copies every table in it to the Supabase at `SUPABASE_DATABASE_URL` (in `.env`), replacing them all in one transaction. Staging and bookkeeping stay local because they live in other schemas: `legacy`, defined in `pipeline/staging.ts` and never in a migration, and `pipeline`. `load` refuses a target on different migrations and the local clean Postgres itself, so during development the target is a second local Supabase on other ports (this repo's own `supabase start` is the local clean Postgres).
+
+Tests (`npm test`, needs Docker) run against a throwaway Supabase Postgres built from the real migrations. Transform tests load a synthetic fixture into staging, run `transform` and check only what comes out: clean tables, reject rows and the report. `load` is a straight copy, deliberately untested (spec #1): its post-load row counts check it on every real run. The access test holds every table's public access decision, so each new table gets an entry there.
 
 ## Agent skills
 

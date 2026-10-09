@@ -1,4 +1,5 @@
 import type { ClientBase } from "pg";
+import type { LoadedTable } from "./load";
 import { legacyTables } from "./staging";
 
 /** How one staging table's rows were accounted for: read = written + dropped + rejected. */
@@ -133,5 +134,50 @@ export async function reconcile(
     passed: tables.every((t) => t.balanced) && checks.every((c) => c.passed),
     tables,
     checks,
+  };
+}
+
+/** One catalogue table's row count in the target Supabase against the local clean catalogue. */
+export interface RowCountCheck {
+  table: string;
+  local: number;
+  target: number;
+  matched: boolean;
+}
+
+export interface LoadReconciliation {
+  command: "load";
+  startedAt: string;
+  finishedAt: string;
+  /** Where the catalogue was loaded: host, port and database, without credentials. */
+  targetDatabase: string;
+  passed: boolean;
+  tables: RowCountCheck[];
+}
+
+/** Checks that each table in the target Supabase holds as many rows as were loaded into it. */
+export async function reconcileLoad(
+  target: ClientBase,
+  targetDatabase: string,
+  loaded: LoadedTable[],
+  startedAt: Date
+): Promise<LoadReconciliation> {
+  const tables: RowCountCheck[] = [];
+  for (const { table, rows } of loaded) {
+    const inTarget = await count(target, table);
+    tables.push({
+      table,
+      local: rows,
+      target: inTarget,
+      matched: inTarget === rows,
+    });
+  }
+  return {
+    command: "load",
+    startedAt: startedAt.toISOString(),
+    finishedAt: new Date().toISOString(),
+    targetDatabase,
+    passed: tables.every((t) => t.matched),
+    tables,
   };
 }
