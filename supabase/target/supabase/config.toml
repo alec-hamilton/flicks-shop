@@ -1,0 +1,42 @@
+# The local dev target for `npm run load`: a second local Supabase standing in for the
+# production project. It can't be this repo's own Supabase project (../../config.toml), because
+# that is the local clean Postgres the load reads from. Start it with `npm run target:start`.
+#
+# `migrations` here is a symlink to the real ones, so the target is built from the same
+# migrations. Ports are 545xx, clear of flicks-fe (543xx) and the local clean Postgres (544xx).
+# Only what checking a load needs runs: Postgres, the API and Studio.
+project_id = "flicks-shop-target"
+
+[api]
+port = 54521
+# As in ../../config.toml, so the API serves the loaded catalogue the way production will.
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54522
+shadow_port = 54520
+major_version = 17
+
+[db.seed]
+# The catalogue only ever arrives through `load`.
+enabled = false
+
+[studio]
+port = 54523
+
+[inbucket]
+enabled = false
+
+[storage]
+enabled = false
+
+[realtime]
+enabled = false
+
+[edge_runtime]
+enabled = false
+
+[analytics]
+enabled = false

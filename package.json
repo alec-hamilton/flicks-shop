@@ -9,6 +9,8 @@
   "scripts": {
     "db:start": "supabase db start",
     "db:stop": "supabase stop",
+    "target:start": "supabase start --workdir supabase/target && supabase migration up --workdir supabase/target",
+    "target:stop": "supabase stop --workdir supabase/target",
     "extract": "tsx pipeline/cli.ts extract",
     "transform": "tsx pipeline/cli.ts transform",
     "load": "tsx pipeline/cli.ts load",

@@ -66,6 +66,7 @@ async function checkMigrations(
         "Not loading: the target is not on the same migrations as the local clean schema.",
         ...missing.map((v) => `  not applied to the target: ${v}`),
         ...extra.map((v) => `  applied to the target only: ${v}`),
+        "For the local dev target, `npm run target:start` applies new migrations.",
       ].join("\n")
     );
   }
@@ -158,7 +159,8 @@ export async function load(
   if ((await databaseIdentity(local)) === (await databaseIdentity(target))) {
     throw new Error(
       "Not loading: the target is the local clean database itself. " +
-        "Point SUPABASE_DATABASE_URL at a different Supabase."
+        "Point SUPABASE_DATABASE_URL at a different Supabase, such as the local dev " +
+        "target (`npm run target:start`)."
     );
   }
   await checkMigrations(local, target);

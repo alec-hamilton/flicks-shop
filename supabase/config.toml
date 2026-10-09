@@ -1,5 +1,7 @@
 # For detailed configuration reference documentation, visit:
 # https://supabase.com/docs/guides/local-development/cli/config
+# This project is the local clean Postgres (`npm run db:start`), which the load reads from. The
+# Supabase the load writes to during development is the separate project in target/.
 # A string used to distinguish different Supabase projects on the same host. Ports are moved off
 # the defaults flicks-fe uses (543xx to 544xx, 8083 to 8183) so both can run at once.
 project_id = "flicks-shop"

@@ -28,8 +28,8 @@ export function catalogueDatabaseUrl(env: Environment): string {
 
 /**
  * The Supabase Postgres that `load` replaces the catalogue in. It has no default, so a load
- * only ever goes where `.env` says. During development, a local Supabase other than the local
- * clean Postgres.
+ * only ever goes where `.env` says. During development, the local dev target in
+ * `supabase/target` (`npm run target:start`).
  */
 export function supabaseDatabaseUrl(env: Environment): string {
   const url = env.SUPABASE_DATABASE_URL;
