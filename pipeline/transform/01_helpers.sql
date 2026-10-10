@@ -37,3 +37,18 @@ create or replace function pg_temp.clean_number(value numeric) returns numeric
 language sql immutable as $$
   select case when value in (0, -1) then null else value end
 $$;
+
+-- The Copy state a legacy Copy's location, home and status codes call for, each already a
+-- clean code. The first matching rule wins. pipeline/reconciliation.ts states the same mapping
+-- again for the hard checks, so a change here goes there too.
+create or replace function pg_temp.copy_state_code(location text, home text, status text)
+returns text
+language sql immutable as $$
+  select case
+    when 'DE' in (location, home) then 'retired'
+    when location = 'MI' then 'missing'
+    when location = 'ST' then 'stolen'
+    when status in ('DA', 'RE', 'RO') or location in ('DA', 'TB', 'AR') then 'damaged'
+    else 'in_stock'
+  end
+$$;

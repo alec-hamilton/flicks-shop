@@ -166,8 +166,6 @@ describe("transform", () => {
     });
 
     it.each([
-      [{ title1: null }, "Title has no name"],
-      [{ title1: "  " }, "Title has no name"],
       [{ certificationid: "X" }, "Certification code is not a Certification"],
       [{ yearmade: "1066-01-01 00:00:00" }, "Year made is out of range"],
       [{ rating: 7 }, "Rating is outside 1 to 5"],
@@ -210,8 +208,8 @@ describe("transform", () => {
         certification: legacyCertifications,
         title: [
           legacyTitle({ titleid: 1 }),
-          legacyTitle({ titleid: 2, title1: null }),
-          legacyTitle({ titleid: 3, title1: null }),
+          legacyTitle({ titleid: 2, yearmade: "1066-01-01 00:00:00" }),
+          legacyTitle({ titleid: 3, yearmade: "1067-01-01 00:00:00" }),
           legacyTitle({ titleid: 4, rating: 9 }),
         ],
       });
@@ -225,10 +223,581 @@ describe("transform", () => {
         read: 4,
         written: 1,
         dropped: {},
-        rejected: { "Rating is outside 1 to 5": 1, "Title has no name": 2 },
+        rejected: { "Rating is outside 1 to 5": 1, "Year made is out of range": 2 },
         difference: 0,
         balanced: true,
       });
+    });
+  });
+
+  describe("Junk Titles", () => {
+    it("should drop a junk Title with no Copies under a named rule, along with its Releases", async () => {
+      await loadLegacyFixture(
+        db,
+        withCopies([legacyItem({ itemid: "1234-XA", releaseid: 10 })], {
+          title: [
+            legacyTitle({ titleid: 0, title1: "TEST TITLE" }),
+            legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" }),
+            legacyTitle({ titleid: 2719, title1: null }),
+            legacyTitle({ titleid: 2723, title1: " " }),
+          ],
+          release: [
+            legacyRelease({ releaseid: 10, titleid: 1234 }),
+            legacyRelease({ releaseid: 12, titleid: 2719, formatid: "VHS" }),
+          ],
+        })
+      );
+
+      const { exitCode, report, summary } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect((await titles()).map((t) => t.title_number)).toEqual([1234]);
+      expect((await releases()).map((r) => r.id)).toEqual([10]);
+      expect(await rejects()).toEqual([]);
+      expect(report.tables).toContainEqual({
+        source: "legacy.title",
+        target: "public.title",
+        read: 4,
+        written: 1,
+        dropped: { "Junk Title with no Copies": 3 },
+        rejected: {},
+        difference: 0,
+        balanced: true,
+      });
+      expect(report.tables).toContainEqual({
+        source: "legacy.release",
+        target: "public.release",
+        read: 2,
+        written: 1,
+        dropped: { "Release of a dropped junk Title": 1 },
+        rejected: {},
+        difference: 0,
+        balanced: true,
+      });
+      expect(summary).toContain("    dropped 3: Junk Title with no Copies");
+    });
+
+    it("should treat a name on the junk-name list as junk from the next run, ignoring case and spacing", async () => {
+      await loadLegacyFixture(db, {
+        certification: legacyCertifications,
+        title: [
+          legacyTitle({ titleid: 1, title1: "THE THIRD MAN" }),
+          legacyTitle({ titleid: 5163, title1: "tc" }),
+          legacyTitle({ titleid: 15432, title1: " TC " }),
+          legacyTitle({ titleid: 800001, title1: "SSS  SALE SSS" }),
+        ],
+      });
+
+      await runTransform();
+      const before = (await titles()).map((t) => t.title_number);
+      const { exitCode, report } = await runTransform({
+        "junk-title-names.csv": "Name\ntc\nSSS SALE SSS\n",
+      });
+
+      expect(before).toEqual([1, 5163, 15432, 800001]);
+      expect(exitCode).toBe(0);
+      expect((await titles()).map((t) => t.title_number)).toEqual([1]);
+      expect(report.tables).toContainEqual(
+        expect.objectContaining({
+          source: "legacy.title",
+          written: 1,
+          dropped: { "Junk Title with no Copies": 3 },
+          balanced: true,
+        })
+      );
+    });
+
+    describe("with Copies", () => {
+      const junkList = "review-lists/staff/junk-looking-titles-with-copies.csv";
+      const junkNames = { "junk-title-names.csv": "Name\ntc\n" };
+
+      /**
+       * Titles 1234 and 5678 with a Copy each, and the "tc" Titles 5163, 9645 and 15432, with
+       * the given Copies. 5163 has Releases 30 (DVD) and 31 (VHS), 15432 has Release 40.
+       */
+      function withJunk(item: StagingRow[] = []): LegacyFixture {
+        return withCopies(
+          [
+            legacyItem({ itemid: "1234-XA", releaseid: 10 }),
+            legacyItem({ itemid: "5678-XA", releaseid: 20 }),
+            ...item,
+          ],
+          {
+            title: [
+              legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" }),
+              legacyTitle({ titleid: 5163, title1: "tc", title2: "BONUS FEATURES" }),
+              legacyTitle({ titleid: 5678, title1: "BRIEF ENCOUNTER" }),
+              legacyTitle({ titleid: 9645, title1: "tc" }),
+              legacyTitle({ titleid: 15432, title1: "TC" }),
+            ],
+            release: [
+              legacyRelease({ releaseid: 10, titleid: 1234 }),
+              legacyRelease({ releaseid: 20, titleid: 5678 }),
+              legacyRelease({ releaseid: 30, titleid: 5163, formatid: "DVD" }),
+              legacyRelease({ releaseid: 31, titleid: 5163, formatid: "VHS" }),
+              legacyRelease({ releaseid: 40, titleid: 15432 }),
+            ],
+          }
+        );
+      }
+
+      it("should keep a junk-looking Title with Copies and list it for Dave or staff, with the default Keep", async () => {
+        await loadLegacyFixture(
+          db,
+          withJunk([
+            legacyItem({ itemid: "5163-xb ", releaseid: 31, locationid: "DE" }),
+            legacyItem({ itemid: "5163-XA", releaseid: 30 }),
+          ])
+        );
+
+        const { exitCode, report, summary, reviewLists } =
+          await runTransform(junkNames);
+
+        expect(exitCode).toBe(0);
+        expect((await titles()).map((t) => t.title_number)).toEqual([
+          1234, 5163, 5678,
+        ]);
+        expect(reviewLists).toEqual({
+          [junkList]: [
+            "﻿Title number,Name,Second title,Looks like junk because,Copies,Copies not Retired,Copy labels,Default,Decision",
+            "5163,tc,BONUS FEATURES,Name is on the junk-name list,2,1,5163-XA 5163-XB,Keep,",
+            "",
+          ].join("\n"),
+        });
+        expect(report.reviewLists).toEqual([
+          {
+            file: junkList,
+            title: "Junk-looking Titles with Copies",
+            audience: "staff",
+            rows: 1,
+          },
+        ]);
+        expect(summary).toContain(
+          ["Review lists", `  ${junkList}: 1 row, for Dave or staff`].join("\n")
+        );
+      });
+
+      it("should write identical review lists when run again with no changes", async () => {
+        await loadLegacyFixture(
+          db,
+          withJunk([
+            legacyItem({ itemid: "15432-b", releaseid: 40 }),
+            legacyItem({ itemid: "5163-XB", releaseid: 31, locationid: "MI" }),
+            legacyItem({ itemid: "15432-A", releaseid: 40, locationid: "DE" }),
+            legacyItem({ itemid: "5163-XA", releaseid: 30 }),
+          ])
+        );
+
+        const first = await runTransform(junkNames);
+        const second = await runTransform(junkNames);
+
+        expect(first.reviewLists[junkList].split("\n").slice(1)).toEqual([
+          "5163,tc,BONUS FEATURES,Name is on the junk-name list,2,2,5163-XA 5163-XB,Keep,",
+          "15432,TC,,Name is on the junk-name list,2,1,15432-A 15432-B,Keep,",
+          "",
+        ]);
+        expect(second.reviewLists).toEqual(first.reviewLists);
+      });
+
+      it("should drop a junk-looking Title on a saved Drop when all its Copies are Retired, on every later run", async () => {
+        await loadLegacyFixture(
+          db,
+          withJunk([
+            legacyItem({ itemid: "5163-XA", releaseid: 30, locationid: "DE" }),
+            legacyItem({ itemid: "5163-XB", releaseid: 31, homeid: "DE" }),
+            legacyItem({ itemid: "15432-A", releaseid: 40 }),
+          ])
+        );
+        const listed = await runTransform(junkNames);
+        // The reviewer fills in one row and leaves the other blank.
+        const filledIn = listed.reviewLists[junkList].replace(
+          "5163-XA 5163-XB,Keep,",
+          "5163-XA 5163-XB,Keep,Drop"
+        );
+        const overrides = {
+          ...junkNames,
+          "junk-looking-titles-with-copies.csv": filledIn,
+        };
+
+        for (const later of [1, 2]) {
+          const run = await runTransform(overrides);
+
+          expect([later, run.exitCode]).toEqual([later, 0]);
+          expect(run.report.checks.every((c) => c.passed)).toBe(true);
+          expect((await titles()).map((t) => t.title_number)).toEqual([
+            1234, 5678, 15432,
+          ]);
+          expect(run.report.tables).toContainEqual(
+            expect.objectContaining({
+              source: "legacy.title",
+              dropped: {
+                "Junk Title dropped by a reviewer": 1,
+                "Junk Title with no Copies": 1,
+              },
+              rejected: {},
+              balanced: true,
+            })
+          );
+          expect(run.report.tables).toContainEqual(
+            expect.objectContaining({
+              source: "legacy.release",
+              written: 3,
+              dropped: { "Release of a dropped junk Title": 2 },
+              rejected: {},
+              balanced: true,
+            })
+          );
+          expect(run.report.tables).toContainEqual(
+            expect.objectContaining({
+              source: "legacy.item",
+              written: 3,
+              dropped: { "Copy of a dropped junk Title": 2 },
+              rejected: {},
+              balanced: true,
+            })
+          );
+        }
+      });
+
+      it("should fail the run on a Drop for a Title with a Copy that isn't Retired, naming the file and row", async () => {
+        await loadLegacyFixture(
+          db,
+          withJunk([
+            legacyItem({ itemid: "5163-XA", releaseid: 30, locationid: "DE" }),
+            legacyItem({ itemid: "5163-XB", releaseid: 31, locationid: "MI" }),
+            legacyItem({ itemid: "5163-XC", releaseid: 31, statusid: "DA" }),
+          ])
+        );
+
+        const { exitCode, report, summary } = await runTransform({
+          ...junkNames,
+          "junk-looking-titles-with-copies.csv": "Title number,Decision\n5163,Drop\n",
+        });
+
+        expect(exitCode).toBe(1);
+        expect((await titles()).map((t) => t.title_number)).toContain(5163);
+        expect(report.checks).toContainEqual({
+          name: "All override files are valid",
+          passed: false,
+          failures: 1,
+          examples: ["junk-looking-titles-with-copies.csv row 2"],
+        });
+        expect(report.invalidOverrides).toEqual([
+          {
+            file: "junk-looking-titles-with-copies.csv",
+            row: 2,
+            problem:
+              "Title 5163 has Copies that aren't Retired (5163-XB, 5163-XC), so it can't be dropped",
+          },
+        ]);
+        expect(summary).toContain(
+          [
+            "Invalid override files",
+            "  junk-looking-titles-with-copies.csv row 2: Title 5163 has Copies that aren't Retired (5163-XB, 5163-XC), so it can't be dropped",
+          ].join("\n")
+        );
+      });
+
+      const decisions = "junk-looking-titles-with-copies.csv";
+
+      it("should read a filled-in list as a spreadsheet saves it", async () => {
+        await loadLegacyFixture(
+          db,
+          withJunk([
+            legacyItem({ itemid: "5163-XA", releaseid: 30, locationid: "DE" }),
+            legacyItem({ itemid: "15432-A", releaseid: 40, locationid: "DE" }),
+          ])
+        );
+        const saved = [
+          "﻿Title number,Name,Second title,Looks like junk because,Copies,Copies not Retired,Copy labels,Default,Decision",
+          '15432,"TC, ""THE"" TEST",,"Name is on the\r\njunk-name list",1,0,15432-A,Keep,',
+          "5163,tc,BONUS FEATURES,Name is on the junk-name list,1,0,5163-XA,Keep, drop ",
+          "",
+        ].join("\r\n");
+
+        const { exitCode, report } = await runTransform({
+          ...junkNames,
+          [decisions]: saved,
+        });
+
+        expect(exitCode).toBe(0);
+        expect(report.invalidOverrides).toEqual([]);
+        expect((await titles()).map((t) => t.title_number)).toEqual([
+          1234, 5678, 15432,
+        ]);
+      });
+
+      it.each([
+        [
+          "with no Decision column",
+          { [decisions]: "Title number,Default\n5163,Drop\n" },
+          [{ file: decisions, row: 1, problem: "No Decision column" }],
+        ],
+        [
+          "with no Title number column",
+          { [decisions]: "Name,Decision\ntc,Drop\n" },
+          [{ file: decisions, row: 1, problem: "No Title number column" }],
+        ],
+        [
+          "with a decision that isn't Keep or Drop",
+          { [decisions]: "Title number,Decision\n5163,Bin it\n" },
+          [{ file: decisions, row: 2, problem: 'Decision "Bin it" is not Keep or Drop' }],
+        ],
+        [
+          "with a Title number that isn't a whole number",
+          { [decisions]: "Title number,Decision\n51 63,Drop\n" },
+          [{ file: decisions, row: 2, problem: 'Title number "51 63" is not a whole number' }],
+        ],
+        [
+          "with a row longer than the header",
+          { [decisions]: "Title number,Decision\n5163,Drop,Keep\n" },
+          [{ file: decisions, row: 2, problem: "More fields than the header has" }],
+        ],
+        [
+          "with a quoted field never closed",
+          { [decisions]: 'Title number,Decision\n15432,Keep\n5163,"Drop\n' },
+          [{ file: decisions, row: 3, problem: "A quoted field is never closed" }],
+        ],
+        [
+          "with an unknown Title number",
+          { [decisions]: "Title number,Decision\n99,Keep\n" },
+          [{ file: decisions, row: 2, problem: "Title 99 does not exist" }],
+        ],
+        [
+          "dropping a Title that isn't on its list",
+          // A Keep for one does no harm: Keep is the default.
+          { [decisions]: "Title number,Decision\n5163,Keep\n9645,Drop\n1234,Keep\n" },
+          [
+            {
+              file: decisions,
+              row: 3,
+              problem: "Title 9645 is not on the list of junk-looking Titles with Copies",
+            },
+          ],
+        ],
+        [
+          "with contradictory rows",
+          { [decisions]: "Title number,Decision\n5163,Keep\n15432,Keep\n5163,drop\n5163,Keep\n" },
+          [
+            { file: decisions, row: 2, problem: "Contradicts row 4" },
+            { file: decisions, row: 4, problem: "Contradicts rows 2 and 5" },
+            { file: decisions, row: 5, problem: "Contradicts row 4" },
+          ],
+        ],
+        [
+          "naming a Title on the bug list",
+          { "bug-title-numbers.csv": "Title number\n109272\n5163\n" },
+          [
+            {
+              file: "bug-title-numbers.csv",
+              row: 3,
+              problem: "Title 5163 is a Title, so an old-system bug didn't create it",
+            },
+          ],
+        ],
+        [
+          "with no Name column in the junk-name list",
+          { "junk-title-names.csv": "Title\ntc\n" },
+          [{ file: "junk-title-names.csv", row: 1, problem: "No Name column" }],
+        ],
+        [
+          "under an unknown name",
+          { "junk-titles.csv": "Name\ntc\n" },
+          [
+            {
+              file: "junk-titles.csv",
+              row: null,
+              problem:
+                "Not an override file: they are junk-title-names.csv, bug-title-numbers.csv and junk-looking-titles-with-copies.csv",
+            },
+          ],
+        ],
+      ])(
+        "should fail the run on an override file %s, naming the file and row",
+        async (_, files, invalidOverrides) => {
+          await loadLegacyFixture(
+            db,
+            withJunk([
+              legacyItem({ itemid: "5163-XA", releaseid: 30, locationid: "DE" }),
+              legacyItem({ itemid: "15432-A", releaseid: 40 }),
+            ])
+          );
+
+          const { exitCode, report, summary } = await runTransform({
+            ...junkNames,
+            ...files,
+          });
+
+          expect(exitCode).toBe(1);
+          expect(report.invalidOverrides).toEqual(invalidOverrides);
+          expect(report.checks).toContainEqual(
+            expect.objectContaining({
+              name: "All override files are valid",
+              passed: false,
+              failures: invalidOverrides.length,
+            })
+          );
+          const [first] = invalidOverrides;
+          const where = first.row === null ? first.file : `${first.file} row ${first.row}`;
+          expect(summary).toContain(`  ${where}: ${first.problem}`);
+          // Nothing in an invalid row is applied: both junk-looking Titles are still kept.
+          expect((await titles()).map((t) => t.title_number)).toEqual(
+            expect.arrayContaining([5163, 15432])
+          );
+        }
+      );
+
+      it("should keep a junk-looking Title with Copies whatever made it look like junk, rejecting it if it breaks a constraint", async () => {
+        await loadLegacyFixture(
+          db,
+          withCopies(
+            [
+              // Retired, so rejecting it fails no hard check.
+              legacyItem({ itemid: "2719-XA", releaseid: 11, locationid: "DE" }),
+              legacyItem({ itemid: "3001-XA", releaseid: 12 }),
+            ],
+            {
+              title: [
+                legacyTitle({ titleid: 2719, title1: " " }),
+                legacyTitle({ titleid: 3001, title1: "STOCK, TAKE" }),
+              ],
+              release: [
+                legacyRelease({ releaseid: 11, titleid: 2719 }),
+                legacyRelease({ releaseid: 12, titleid: 3001 }),
+              ],
+            }
+          )
+        );
+
+        const { exitCode, reviewLists } = await runTransform({
+          "junk-title-names.csv": 'Name\n"STOCK, TAKE"\n',
+        });
+
+        expect(exitCode).toBe(0);
+        expect((await titles()).map((t) => t.title_number)).toEqual([3001]);
+        expect(await rejects()).toEqual([
+          { source_table: "legacy.title", source_key: "2719", reason: "Title has no name" },
+          { source_table: "legacy.release", source_key: "11", reason: "Title number is not a Title" },
+          { source_table: "legacy.item", source_key: "2719-XA", reason: "Release was rejected" },
+        ]);
+        expect(reviewLists[junkList].split("\n").slice(1)).toEqual([
+          "2719,,,Name is blank,1,0,2719-XA,Keep,",
+          '3001,"STOCK, TAKE",,Name is on the junk-name list,1,1,3001-XA,Keep,',
+          "",
+        ]);
+      });
+    });
+  });
+
+  describe("Releases and Copies an old-system bug created", () => {
+    async function copyLabels() {
+      const { rows } = await db.query("select label from public.copy order by label");
+      return rows.map((r) => r.label);
+    }
+
+    it("should drop the Releases and Copies under Title 0 by a named rule, whatever their Copy state", async () => {
+      await loadLegacyFixture(
+        db,
+        withCopies(
+          [
+            legacyItem({ itemid: "1234-XA", releaseid: 10 }),
+            legacyItem({ itemid: "0-XA", releaseid: 30 }),
+            legacyItem({ itemid: "0-XB", releaseid: 30, locationid: "ST" }),
+            legacyItem({ itemid: "0-XC", releaseid: 30, locationid: "DE" }),
+            legacyItem({ itemid: "0-A", releaseid: 31 }),
+          ],
+          {
+            release: [
+              legacyRelease({ releaseid: 10, titleid: 1234 }),
+              legacyRelease({ releaseid: 20, titleid: 5678 }),
+              legacyRelease({ releaseid: 30, titleid: 0 }),
+              // The only Blu-ray Release.
+              legacyRelease({ releaseid: 31, titleid: 0, formatid: "BR" }),
+            ],
+          }
+        )
+      );
+
+      const { exitCode, report } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(report.checks.filter((c) => !c.passed)).toEqual([]);
+      expect((await releases()).map((r) => r.id)).toEqual([10, 20]);
+      expect(await copyLabels()).toEqual(["1234-XA"]);
+      expect(await rejects()).toEqual([]);
+      expect(report.tables).toContainEqual({
+        source: "legacy.release",
+        target: "public.release",
+        read: 4,
+        written: 2,
+        dropped: { "Release created by an old-system bug": 2 },
+        rejected: {},
+        difference: 0,
+        balanced: true,
+      });
+      expect(report.tables).toContainEqual({
+        source: "legacy.item",
+        target: "public.copy",
+        read: 5,
+        written: 1,
+        dropped: { "Copy record created by an old-system bug": 4 },
+        rejected: {},
+        difference: 0,
+        balanced: true,
+      });
+      expect(report.tables).toContainEqual(
+        expect.objectContaining({
+          source: "legacy.format",
+          written: 1,
+          dropped: { "Format has no Releases": 2 },
+        })
+      );
+    });
+
+    it("should drop those under a Title number on the bug list from the next run", async () => {
+      await loadLegacyFixture(
+        db,
+        withCopies(
+          [
+            legacyItem({ itemid: "1234-XA", releaseid: 10 }),
+            legacyItem({ itemid: "109272-A", releaseid: 3926, locationid: "ST" }),
+            legacyItem({ itemid: "109272-B", releaseid: 3926 }),
+            legacyItem({ itemid: "109272-E", releaseid: 3926, locationid: "DE" }),
+          ],
+          {
+            release: [
+              legacyRelease({ releaseid: 10, titleid: 1234 }),
+              legacyRelease({ releaseid: 3926, titleid: 109272, formatid: "VHS" }),
+            ],
+          }
+        )
+      );
+
+      const before = await runTransform();
+      const after = await runTransform({
+        "bug-title-numbers.csv": "Title number\n109272\n",
+      });
+
+      // Without it, they look like lost Copies of a Title that doesn't exist.
+      expect(before.exitCode).toBe(1);
+      expect(after.exitCode).toBe(0);
+      expect(await copyLabels()).toEqual(["1234-XA"]);
+      expect(after.report.tables).toContainEqual(
+        expect.objectContaining({
+          source: "legacy.release",
+          dropped: { "Release created by an old-system bug": 1 },
+          rejected: {},
+          balanced: true,
+        })
+      );
+      expect(after.report.tables).toContainEqual(
+        expect.objectContaining({
+          source: "legacy.item",
+          dropped: { "Copy record created by an old-system bug": 3 },
+          rejected: {},
+          balanced: true,
+        })
+      );
     });
   });
 
@@ -457,14 +1026,14 @@ describe("transform", () => {
         certification: legacyCertifications,
         title: [
           legacyTitle({ titleid: 1 }),
-          legacyTitle({ titleid: 2, title1: null }),
+          legacyTitle({ titleid: 2, rating: 9 }),
         ],
         format: legacyFormats,
         release: [
           legacyRelease({ releaseid: 10, titleid: 1 }),
           legacyRelease({ releaseid: 11, titleid: 2 }),
           legacyRelease({ releaseid: 12, titleid: 999 }),
-          legacyRelease({ releaseid: 13, titleid: 0 }),
+          legacyRelease({ releaseid: 13, titleid: 998 }),
         ],
       });
 
@@ -859,13 +1428,13 @@ describe("transform", () => {
         withCopies(
           [
             legacyItem({ itemid: "1234-XA", releaseid: 10 }),
-            legacyItem({ itemid: "0-XA", releaseid: 30, locationid: "DE" }),
-            legacyItem({ itemid: "0-XB", releaseid: 30, locationid: "DE" }),
+            legacyItem({ itemid: "999-XA", releaseid: 30, locationid: "DE" }),
+            legacyItem({ itemid: "999-XB", releaseid: 30, locationid: "DE" }),
           ],
           {
             release: [
               legacyRelease({ releaseid: 10, titleid: 1234 }),
-              legacyRelease({ releaseid: 30, titleid: 0 }),
+              legacyRelease({ releaseid: 30, titleid: 999 }),
             ],
           }
         )
@@ -878,7 +1447,7 @@ describe("transform", () => {
       expect(
         (await rejects()).filter((r) => r.source_table === "legacy.item")
       ).toEqual(
-        ["0-XA", "0-XB"].map((source_key) => ({
+        ["999-XA", "999-XB"].map((source_key) => ({
           source_table: "legacy.item",
           source_key,
           reason: "Release was rejected",
@@ -1504,12 +2073,12 @@ describe("transform", () => {
       const counts =
         "Copy counts per Copy state equal the counts the mapping predicts from the legacy codes";
 
-      /** Release 10 of Title 1234, Release 30 of Title 0 (not a Title), and the Copies. */
+      /** Release 10 of Title 1234, Release 30 of Title 999 (not a Title), and the Copies. */
       function withRejectedRelease(item: StagingRow[]): LegacyFixture {
         return withCopies(item, {
           release: [
             legacyRelease({ releaseid: 10, titleid: 1234 }),
-            legacyRelease({ releaseid: 30, titleid: 0 }),
+            legacyRelease({ releaseid: 30, titleid: 999 }),
           ],
         });
       }
@@ -1524,7 +2093,7 @@ describe("transform", () => {
             legacyItem({ itemid: "1234-XD", releaseid: 10, locationid: "ST" }),
             legacyItem({ itemid: "1234-XE", releaseid: 10, locationid: "DE" }),
             // A Retired Copy may be rejected without failing a check.
-            legacyItem({ itemid: "0-XA", releaseid: 30, locationid: "DE" }),
+            legacyItem({ itemid: "999-XA", releaseid: 30, locationid: "DE" }),
           ])
         );
 
@@ -1547,7 +2116,7 @@ describe("transform", () => {
           db,
           withRejectedRelease([
             legacyItem({ itemid: "1234-XA", releaseid: 10 }),
-            legacyItem({ itemid: "0-XA", releaseid: 30, locationid: "MI" }),
+            legacyItem({ itemid: "999-XA", releaseid: 30, locationid: "MI" }),
           ])
         );
 
@@ -1558,7 +2127,7 @@ describe("transform", () => {
           name: present,
           passed: false,
           failures: 1,
-          examples: ["0-XA"],
+          examples: ["999-XA"],
         });
         expect(report.checks).toContainEqual(
           expect.objectContaining({ name: inStock, passed: true })
@@ -1576,8 +2145,8 @@ describe("transform", () => {
           db,
           withRejectedRelease([
             legacyItem({ itemid: "1234-XA", releaseid: 10 }),
-            legacyItem({ itemid: "0-XA", releaseid: 30, locationid: "MA" }),
-            legacyItem({ itemid: "0-XB", releaseid: 30, locationid: "DE" }),
+            legacyItem({ itemid: "999-XA", releaseid: 30, locationid: "MA" }),
+            legacyItem({ itemid: "999-XB", releaseid: 30, locationid: "DE" }),
           ])
         );
 
@@ -1588,9 +2157,9 @@ describe("transform", () => {
           name: inStock,
           passed: false,
           failures: 1,
-          examples: ["0-XA"],
+          examples: ["999-XA"],
         });
-        expect(summary).toContain(`FAIL  ${inStock}: 1 failing, e.g. 0-XA`);
+        expect(summary).toContain(`FAIL  ${inStock}: 1 failing, e.g. 999-XA`);
       });
     });
 
@@ -1680,7 +2249,7 @@ describe("transform", () => {
         certification: legacyCertifications,
         title: [
           legacyTitle({ titleid: 1 }),
-          legacyTitle({ titleid: 2, title1: null }),
+          legacyTitle({ titleid: 2, rating: 9 }),
         ],
       });
 
@@ -1689,6 +2258,7 @@ describe("transform", () => {
       expect(files.sort()).toEqual([
         "reconciliation.json",
         "reconciliation.txt",
+        "review-lists",
       ]);
       expect(report.passed).toBe(true);
       expect(report.tables.map((t) => [t.source, t.read])).toEqual([
@@ -1704,9 +2274,11 @@ describe("transform", () => {
         [
           "  legacy.title -> public.title",
           "    read 2, written 1, dropped 0, rejected 1: ok",
-          "    rejected 1: Title has no name",
+          "    rejected 1: Rating is outside 1 to 5",
         ].join("\n")
       );
+      expect(summary).toContain("ok    All override files are valid");
+      expect(summary).toContain(["Invalid override files", "  none"].join("\n"));
     });
   });
 });

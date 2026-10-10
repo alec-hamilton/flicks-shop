@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Client, types } from "pg";
@@ -61,18 +61,44 @@ export interface TransformRun {
   summary: string;
   /** Every file the run wrote to its run folder. */
   files: string[];
+  /** Each review list's content, keyed by its path in the run folder. */
+  reviewLists: Record<string, string>;
 }
 
-/** Runs the `transform` command against the test database, as the CLI would. */
-export async function runTransform(): Promise<TransformRun> {
+/** Override files to run with: each file's content, keyed by its name in the overrides folder. */
+export type OverrideFiles = Record<string, string>;
+
+/**
+ * Runs the `transform` command against the test database, as the CLI would, with exactly the
+ * given override files.
+ */
+export async function runTransform(
+  overrides: OverrideFiles = {}
+): Promise<TransformRun> {
+  const overridesDir = await mkdtemp(
+    path.join(tmpdir(), "flicks-shop-overrides-")
+  );
+  for (const [name, content] of Object.entries(overrides)) {
+    await writeFile(path.join(overridesDir, name), content);
+  }
   const runs = await mkdtemp(path.join(tmpdir(), "flicks-shop-runs-"));
   const exitCode = await main(["transform"], {
-    env: { CATALOGUE_DATABASE_URL: testDatabaseUrl(), RUNS_DIR: runs },
+    env: {
+      CATALOGUE_DATABASE_URL: testDatabaseUrl(),
+      RUNS_DIR: runs,
+      OVERRIDES_DIR: overridesDir,
+    },
     log: () => undefined,
   });
   const [runFolder] = await readdir(runs);
   const folder = path.join(runs, runFolder);
   const files = await readdir(folder);
+  const reviewLists: Record<string, string> = {};
+  for (const file of await readdir(folder, { recursive: true })) {
+    if (file.endsWith(".csv")) {
+      reviewLists[file] = await readFile(path.join(folder, file), "utf8");
+    }
+  }
   return {
     exitCode,
     report: JSON.parse(
@@ -80,5 +106,6 @@ export async function runTransform(): Promise<TransformRun> {
     ),
     summary: await readFile(path.join(folder, "reconciliation.txt"), "utf8"),
     files,
+    reviewLists,
   };
 }

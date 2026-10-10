@@ -1,0 +1,94 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import type { ClientBase } from "pg";
+import { formatCsv } from "./csv";
+
+/**
+ * Review lists: judgement calls the transform leaves to a person. Each row has a default
+ * decision, so the run never waits for one. The transform writes each list as a CSV into its
+ * run folder, with the facts a reviewer needs, the default and an empty Decision column. A
+ * filled-in list saved in the overrides folder under the same file name is applied by every
+ * later run; rows left blank keep their default.
+ */
+
+/** Who answers a review list. Each audience's lists go in a folder of their own. */
+export const audiences = {
+  developer: "the developer",
+  staff: "Dave or staff",
+} as const;
+
+export type Audience = keyof typeof audiences;
+
+export interface ReviewList {
+  /** How the transform's steps name it, and its file name without `.csv`. */
+  name: string;
+  /** What the report calls it. */
+  title: string;
+  audience: Audience;
+  /** The facts' columns, in order. The transform's steps key each row's facts by them. */
+  facts: string[];
+}
+
+export const junkLookingTitles: ReviewList = {
+  name: "junk-looking-titles-with-copies",
+  title: "Junk-looking Titles with Copies",
+  audience: "staff",
+  facts: [
+    "Title number",
+    "Name",
+    "Second title",
+    "Looks like junk because",
+    "Copies",
+    "Copies not Retired",
+    "Copy labels",
+  ],
+};
+
+export const reviewLists: ReviewList[] = [junkLookingTitles];
+
+/** A list's file name, in a run's folder and in the overrides folder. */
+export function reviewListFile(list: ReviewList): string {
+  return `${list.name}.csv`;
+}
+
+/** Where a list is written, relative to its run's folder. */
+export function reviewListPath(list: ReviewList): string {
+  return path.join("review-lists", list.audience, reviewListFile(list));
+}
+
+function factText(
+  list: ReviewList,
+  facts: Record<string, unknown>,
+  column: string
+): string {
+  if (!(column in facts)) {
+    throw new Error(`A row of the ${list.name} review list has no ${column}`);
+  }
+  const value = facts[column];
+  return value === null ? "" : String(value);
+}
+
+/** Writes every review list the transform made into a run's folder, even an empty one. */
+export async function writeReviewLists(
+  client: ClientBase,
+  folder: string
+): Promise<void> {
+  for (const list of reviewLists) {
+    const { rows } = await client.query(
+      `select facts, default_decision from pipeline.review_list_row
+        where list = $1 order by id`,
+      [list.name]
+    );
+    const csv = formatCsv([
+      [...list.facts, "Default", "Decision"],
+      ...rows.map((r) => [
+        ...list.facts.map((column) => factText(list, r.facts, column)),
+        r.default_decision,
+        "",
+      ]),
+    ]);
+    const file = path.join(folder, reviewListPath(list));
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, csv);
+  }
+}

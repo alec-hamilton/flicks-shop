@@ -8,7 +8,10 @@ import {
   type Reconciliation,
   type RowCountCheck,
   type TableAccounting,
+  type WrittenReviewList,
 } from "./reconciliation";
+import type { InvalidOverride } from "./overrides";
+import { audiences } from "./reviewLists";
 
 /** A run's report: a transform's reconciliation or a load's. */
 export type Report = Reconciliation | LoadReconciliation;
@@ -59,9 +62,18 @@ function formatCheck(check: HardCheck): string {
   );
 }
 
+function formatInvalidOverride({ file, row, problem }: InvalidOverride): string {
+  return `  ${row === null ? file : `${file} row ${row}`}: ${problem}`;
+}
+
 function formatCollision(collision: CopyLabelCollision): string {
   const { label, kept, rejected } = collision;
   return `  ${label}: kept ${JSON.stringify(kept)}, rejected ${JSON.stringify(rejected)}`;
+}
+
+function formatReviewList(list: WrittenReviewList): string {
+  const rows = formatQuantity(list.rows, "row");
+  return `  ${list.file}: ${rows}, for ${audiences[list.audience]}`;
 }
 
 function formatTransformSummary(reconciliation: Reconciliation): string {
@@ -76,6 +88,11 @@ function formatTransformSummary(reconciliation: Reconciliation): string {
     "Hard checks",
     ...reconciliation.checks.map(formatCheck),
     "",
+    "Invalid override files",
+    ...(reconciliation.invalidOverrides.length > 0
+      ? reconciliation.invalidOverrides.map(formatInvalidOverride)
+      : ["  none"]),
+    "",
     "Copy labels colliding once trimmed and uppercased",
     ...(reconciliation.copyLabelCollisions.length > 0
       ? reconciliation.copyLabelCollisions.map(formatCollision)
@@ -83,6 +100,9 @@ function formatTransformSummary(reconciliation: Reconciliation): string {
     "",
     "Public catalogue",
     `  ${formatQuantity(reconciliation.publiclyVisibleTitles, "Title")} publicly visible`,
+    "",
+    "Review lists",
+    ...reconciliation.reviewLists.map(formatReviewList),
     "",
   ].join("\n");
 }

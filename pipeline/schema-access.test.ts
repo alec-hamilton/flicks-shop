@@ -14,7 +14,9 @@ const expectedAccess: Record<string, "read" | "none"> = {
   "legacy.status": "none",
   "legacy.title": "none",
   "pipeline.dropped_row": "none",
+  "pipeline.invalid_override": "none",
   "pipeline.rejected_row": "none",
+  "pipeline.review_list_row": "none",
   "public.certification": "read",
   // Labels and purchase prices stay off the public API.
   "public.copy": "none",

@@ -29,6 +29,13 @@ with cleaned as (
     -- The old system lends for 2 days when a Release has no loan period of its own.
     coalesce(pg_temp.clean_number(s.defaultrentalperiod), 2) as loan_period_days,
     pg_temp.clean_number(s.runningtime) as running_time_minutes,
+    coalesce(s.titleid in (select title_number from bug_title_number), false)
+      as created_by_bug,
+    -- Its Title was dropped as junk, so it goes too.
+    coalesce(
+      s.titleid in (select title_number from title_candidate where drop_rule is not null),
+      false
+    ) as of_dropped_junk_title,
     to_jsonb(s) as source_row
   from legacy.release s
 ),
@@ -37,6 +44,7 @@ checked as (
     c.*,
     -- The first constraint of public.release the row breaks, if any.
     case
+      when c.created_by_bug or c.of_dropped_junk_title then null
       when not exists (select 1 from public.title t where t.title_number = c.title_number)
         then 'Title number is not a Title'
       when c.format_code is null then 'Release has no Format'
@@ -54,6 +62,8 @@ select
   -- A Title has one Release per Format. Where legacy has more, the Releases that are otherwise
   -- fine collapse into the lowest-numbered one. Their Copies move onto it with the Copy step.
   case
+    when k.created_by_bug then 'Release created by an old-system bug'
+    when k.of_dropped_junk_title then 'Release of a dropped junk Title'
     when k.reject_reason is null
      and k.id > min(k.id) filter (where k.reject_reason is null)
                  over (partition by k.title_number, k.format_code)
@@ -75,7 +85,10 @@ select
     when f.rank > 1 then 'Duplicate Format code once trimmed and uppercased'
     when not exists (
            select 1 from release_candidate r
-            where r.format_code = f.code and r.reject_reason is null)
+            where r.format_code = f.code
+              and r.reject_reason is null
+              and not r.created_by_bug
+              and not r.of_dropped_junk_title)
       then 'Format has no Releases'
   end as drop_rule
 from format_candidate f

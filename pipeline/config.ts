@@ -47,6 +47,11 @@ export function databaseLocation(databaseUrl: string): string {
   return `${hostname}:${port || 5432}${pathname}`;
 }
 
+/** The override files every transform applies. Tracked. */
+export function overridesDir(env: Environment): string {
+  return env.OVERRIDES_DIR ?? path.join(repoRoot, "overrides");
+}
+
 /** Where each run's reconciliation report goes. Untracked. */
 export function runsDir(env: Environment): string {
   return env.RUNS_DIR ?? path.join(repoRoot, "runs");

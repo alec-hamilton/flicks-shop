@@ -1,5 +1,7 @@
 import type { ClientBase } from "pg";
 import type { LoadedTable } from "./load";
+import type { InvalidOverride } from "./overrides";
+import { reviewListPath, reviewLists, type Audience } from "./reviewLists";
 import { legacyTables } from "./staging";
 
 /** How one staging table's rows were accounted for: read = written + dropped + rejected. */
@@ -37,6 +39,15 @@ export interface CopyLabelCollision {
   rejected: string;
 }
 
+/** A review list the run wrote. */
+export interface WrittenReviewList {
+  /** Its path in the run's folder. */
+  file: string;
+  title: string;
+  audience: Audience;
+  rows: number;
+}
+
 export interface Reconciliation {
   command: "transform";
   startedAt: string;
@@ -44,9 +55,11 @@ export interface Reconciliation {
   passed: boolean;
   tables: TableAccounting[];
   checks: HardCheck[];
+  invalidOverrides: InvalidOverride[];
   copyLabelCollisions: CopyLabelCollision[];
   /** How many Titles have an in-stock Copy that isn't hidden from the public. */
   publiclyVisibleTitles: number;
+  reviewLists: WrittenReviewList[];
 }
 
 /** A legacy Copy label as the transform normalises it: trimmed and uppercased. */
@@ -57,7 +70,7 @@ function normalisedLabel(column: string): string {
 /**
  * The Copy state the mapping gives a legacy Copy, as SQL over its legacy codes. `codeColumn`
  * turns a staging column name into the SQL that reads it. Written out here again rather than
- * shared with the transform (transform/50_copy.sql), so the checks hold the transform to the
+ * shared with the transform (transform/01_helpers.sql), so the checks hold the transform to the
  * mapping.
  */
 function legacyCopyState(codeColumn: (name: string) => string): string {
@@ -75,10 +88,25 @@ function legacyCopyState(codeColumn: (name: string) => string): string {
 
 /** The state of the legacy Copy `s`, a row of legacy.item. */
 const stateOfLegacyCopy = legacyCopyState((name) => `s.${name}`);
-/** The state of the rejected legacy Copy `r`, a row of pipeline.rejected_row. */
-const stateOfRejectedCopy = legacyCopyState(
+/** The state of the legacy Copy `r` left out, a row of pipeline.rejected_row or dropped_row. */
+const stateOfLeftOutCopy = legacyCopyState(
   (name) => `r.source_row->>'${name}'`
 );
+
+/**
+ * The rule the transform drops a Copy record by when an old-system bug created it under a
+ * Title number that was never a Title (transform/20_title.sql and 50_copy.sql). It was never a
+ * disc the shop owns, so no Copy check counts it, whatever its Copy state.
+ */
+const createdByBugRule = "Copy record created by an old-system bug";
+
+/** Whether the legacy Copy `s` is a record an old-system bug created. */
+const createdByBug = `exists (
+  select 1
+    from pipeline.dropped_row d
+   where d.source_table = 'legacy.item'
+     and d.source_key = s.itemid
+     and d.rule = '${createdByBugRule}')`;
 
 /** Each hard check, as a query returning the key of every failing row. */
 const hardChecks = [
@@ -104,6 +132,7 @@ const hardChecks = [
       select s.itemid as key
         from legacy.item s
        where ${stateOfLegacyCopy} <> 'retired'
+         and not ${createdByBug}
          and (exists (
                 select 1
                   from pipeline.rejected_row r
@@ -124,23 +153,27 @@ const hardChecks = [
       select r.source_key as key
         from pipeline.rejected_row r
        where r.source_table = 'legacy.item'
-         and ${stateOfRejectedCopy} = 'in_stock'
+         and ${stateOfLeftOutCopy} = 'in_stock'
        order by r.source_key collate "C"`,
   },
   {
     name: "Copy counts per Copy state equal the counts the mapping predicts from the legacy codes",
-    // Every legacy Copy is predicted except a Retired one that was rejected, which loses no
-    // Copy the shop still has.
+    // Every legacy Copy is predicted except a Retired one that was rejected or dropped, which
+    // loses no Copy the shop still has.
     failingKeys: `
       with predicted as (
         select copy_state, sum(n)::int as n
           from (select ${stateOfLegacyCopy} as copy_state, 1 as n
                   from legacy.item s
+                 where not ${createdByBug}
                 union all
                 select 'retired', -1
-                  from pipeline.rejected_row r
+                  from (select source_table, source_row from pipeline.rejected_row
+                        union all
+                        select source_table, source_row from pipeline.dropped_row
+                         where rule <> '${createdByBugRule}') r
                  where r.source_table = 'legacy.item'
-                   and ${stateOfRejectedCopy} = 'retired') legacy_copy
+                   and ${stateOfLeftOutCopy} = 'retired') legacy_copy
          group by copy_state
       ),
       catalogue as (
@@ -164,6 +197,7 @@ const hardChecks = [
         join legacy.release lr on lr.releaseid = s.releaseid
        where ${stateOfLegacyCopy} = 'in_stock'
          and not coalesce(s.timecode, false)
+         and not ${createdByBug}
          and not exists (
                select 1
                  from public.title_visibility v
@@ -172,9 +206,30 @@ const hardChecks = [
        group by lr.titleid
        order by lr.titleid`,
   },
+  {
+    name: "All override files are valid",
+    failingKeys: `
+      select case
+               when row_in_file is null then file
+               else format('%s row %s', file, row_in_file)
+             end as key
+        from pipeline.invalid_override
+       order by file, row_in_file nulls first, id`,
+  },
 ];
 
 const exampleCount = 10;
+
+async function invalidOverrides(
+  client: ClientBase
+): Promise<InvalidOverride[]> {
+  const { rows } = await client.query(
+    `select file, row_in_file as row, problem
+       from pipeline.invalid_override
+      order by file, row_in_file nulls first, id`
+  );
+  return rows;
+}
 
 async function copyLabelCollisions(
   client: ClientBase
@@ -203,6 +258,21 @@ async function publiclyVisibleTitles(client: ClientBase): Promise<number> {
     "select count(*)::int as n from public.title_visibility where publicly_visible"
   );
   return rows[0].n;
+}
+
+async function writtenReviewLists(
+  client: ClientBase
+): Promise<WrittenReviewList[]> {
+  const { rows } = await client.query(
+    "select list, count(*)::int as n from pipeline.review_list_row group by list"
+  );
+  const counts = new Map(rows.map((r) => [r.list, r.n]));
+  return reviewLists.map((list) => ({
+    file: reviewListPath(list),
+    title: list.title,
+    audience: list.audience,
+    rows: counts.get(list.name) ?? 0,
+  }));
 }
 
 async function count(client: ClientBase, table: string): Promise<number> {
@@ -283,8 +353,10 @@ export async function reconcile(
     passed: tables.every((t) => t.balanced) && checks.every((c) => c.passed),
     tables,
     checks,
+    invalidOverrides: await invalidOverrides(client),
     copyLabelCollisions: await copyLabelCollisions(client),
     publiclyVisibleTitles: await publiclyVisibleTitles(client),
+    reviewLists: await writtenReviewLists(client),
   };
 }
 

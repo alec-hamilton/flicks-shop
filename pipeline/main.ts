@@ -4,6 +4,7 @@ import {
   catalogueDatabaseUrl,
   databaseLocation,
   legacyDatabaseConfig,
+  overridesDir,
   runsDir,
   supabaseDatabaseUrl,
   type Environment,
@@ -11,8 +12,10 @@ import {
 import { extract } from "./extract";
 import { load } from "./load";
 import { applyMigrations } from "./migrations";
+import { readOverrides } from "./overrides";
 import { reconcile, reconcileLoad } from "./reconciliation";
 import { formatSummary, writeReport, type Report } from "./report";
+import { writeReviewLists } from "./reviewLists";
 import { transform } from "./transform";
 
 export interface MainOptions {
@@ -22,12 +25,17 @@ export interface MainOptions {
 
 const usage = "Usage: tsx pipeline/cli.ts <extract | transform | load | run>";
 
-/** Writes a run's report, logs its summary and returns the exit code the report calls for. */
+/**
+ * Writes a run's report, and whatever else the run writes alongside it, logs its summary and
+ * returns the exit code the report calls for.
+ */
 async function finishRun(
   report: Report,
-  { env, log }: MainOptions
+  { env, log }: MainOptions,
+  writeAlongside: (folder: string) => Promise<void> = async () => undefined
 ): Promise<number> {
   const folder = await writeReport(runsDir(env), report);
+  await writeAlongside(folder);
   log(formatSummary(report));
   log(`Report written to ${folder}`);
   return report.passed ? 0 : 1;
@@ -53,17 +61,23 @@ async function extractCommand({ env, log }: MainOptions): Promise<number> {
   }
 }
 
-/** Staging -> clean catalogue, then reconciliation. Fails if any row is unaccounted for. */
+/**
+ * Staging and override files -> clean catalogue, then reconciliation. Fails if any row is
+ * unaccounted for.
+ */
 async function transformCommand(options: MainOptions): Promise<number> {
   const databaseUrl = catalogueDatabaseUrl(options.env);
   await applyMigrations(databaseUrl);
+  const overrides = await readOverrides(overridesDir(options.env));
 
   const client = new Client({ connectionString: databaseUrl });
   await client.connect();
   try {
     const startedAt = new Date();
-    await transform(client);
-    return await finishRun(await reconcile(client, startedAt), options);
+    await transform(client, overrides);
+    return await finishRun(await reconcile(client, startedAt), options, (folder) =>
+      writeReviewLists(client, folder)
+    );
   } finally {
     await client.end();
   }
