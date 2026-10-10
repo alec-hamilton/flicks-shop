@@ -115,6 +115,10 @@ function formatTransformSummary(reconciliation: Reconciliation): string {
     "",
     "Public catalogue",
     `  ${formatQuantity(reconciliation.publiclyVisibleTitles, "Title")} publicly visible`,
+    `  ${formatQuantity(
+      reconciliation.inStockTitlesWithoutLanguage,
+      "in-stock Title"
+    )} with no Language`,
     "",
     "Popularity",
     ...formatPopularity(reconciliation.popularity),

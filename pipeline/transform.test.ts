@@ -7,11 +7,14 @@ import {
   legacyFormats,
   legacyItem,
   legacyItemAudit,
+  legacyLanguage,
+  legacyLanguages,
   legacyLocation,
   legacyLocations,
   legacyRelease,
   legacyRent,
   legacyRental,
+  legacySpoken,
   legacyStatuses,
   legacyTitle,
 } from "./testing/fixtures";
@@ -361,21 +364,19 @@ describe("transform", () => {
         expect((await titles()).map((t) => t.title_number)).toEqual([
           1234, 5163, 5678,
         ]);
-        expect(reviewLists).toEqual({
-          [junkList]: [
+        expect(reviewLists[junkList]).toEqual(
+          [
             "﻿Title number,Name,Second title,Looks like junk because,Copies,Copies not Retired,Copy labels,Default,Decision",
             "5163,tc,BONUS FEATURES,Name is on the junk-name list,2,1,5163-XA 5163-XB,Keep,",
             "",
-          ].join("\n"),
+          ].join("\n")
+        );
+        expect(report.reviewLists).toContainEqual({
+          file: junkList,
+          title: "Junk-looking Titles with Copies",
+          audience: "staff",
+          rows: 1,
         });
-        expect(report.reviewLists).toEqual([
-          {
-            file: junkList,
-            title: "Junk-looking Titles with Copies",
-            audience: "staff",
-            rows: 1,
-          },
-        ]);
         expect(summary).toContain(
           ["Review lists", `  ${junkList}: 1 row, for Dave or staff`].join("\n")
         );
@@ -612,7 +613,7 @@ describe("transform", () => {
               file: "junk-titles.csv",
               row: null,
               problem:
-                "Not an override file: they are junk-title-names.csv, bug-title-numbers.csv and junk-looking-titles-with-copies.csv",
+                "Not an override file: they are junk-title-names.csv, bug-title-numbers.csv, junk-looking-titles-with-copies.csv and language-disagreements.csv",
             },
           ],
         ],
@@ -2226,6 +2227,417 @@ describe("transform", () => {
     });
   });
 
+  describe("Languages", () => {
+    async function languages() {
+      const { rows } = await db.query("select * from public.language order by code");
+      return rows;
+    }
+
+    /** Each Title's Languages, as [Title number, Language code, main]. */
+    async function titleLanguages() {
+      const { rows } = await db.query(
+        "select * from public.title_language order by title_number, language_code"
+      );
+      return rows.map((r) => [r.title_number, r.language_code, r.is_main]);
+    }
+
+    it("should key each Language by its legacy code trimmed and uppercased, with no ISO 639-1 code yet", async () => {
+      await loadLegacyFixture(db, {
+        language: [
+          legacyLanguage("GB", "English"),
+          legacyLanguage("Ar", "Arabic"),
+          legacyLanguage("ko ", " Korean"),
+          // One code to SQL Server, which ignores case and trailing spaces.
+          legacyLanguage("ar ", "Arabic (duplicate)"),
+          legacyLanguage(" ", "Blank"),
+        ],
+      });
+
+      const { exitCode, report } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(await languages()).toEqual([
+        { code: "AR", description: "Arabic", iso_639_1_code: null },
+        { code: "GB", description: "English", iso_639_1_code: null },
+        { code: "KO", description: "Korean", iso_639_1_code: null },
+      ]);
+      expect(report.tables).toContainEqual({
+        source: "legacy.language",
+        target: "public.language",
+        read: 5,
+        written: 3,
+        dropped: { "Duplicate Language code once trimmed and uppercased": 1 },
+        rejected: { "Language code is blank or a placeholder": 1 },
+        difference: 0,
+        balanced: true,
+      });
+    });
+
+    it("should lift a Release's Languages to its Title, with the one it marks as main", async () => {
+      await loadLegacyFixture(
+        db,
+        withCopies([], {
+          language: legacyLanguages,
+          spoken: [
+            legacySpoken(1, 10, "gb "),
+            legacySpoken(2, 10, "FR", false),
+            legacySpoken(3, 20, "JA", null),
+          ],
+        })
+      );
+
+      const { exitCode, report } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(await titleLanguages()).toEqual([
+        [1234, "FR", false],
+        [1234, "GB", true],
+        // The only Language a Title has is its main one, marked or not.
+        [5678, "JA", true],
+      ]);
+      expect(report.tables).toContainEqual({
+        source: "legacy.spoken",
+        target: "public.title_language",
+        read: 3,
+        written: 3,
+        dropped: {},
+        rejected: {},
+        difference: 0,
+        balanced: true,
+      });
+    });
+
+    it("should leave a Title with no Language without one, and report how many in-stock Titles have none", async () => {
+      await loadLegacyFixture(
+        db,
+        withCopies(
+          [
+            legacyItem({ itemid: "1234-XA", releaseid: 10 }),
+            // Hidden, but still in stock.
+            legacyItem({ itemid: "5678-XA", releaseid: 20, timecode: true }),
+            legacyItem({ itemid: "9-XA", releaseid: 90, locationid: "DE" }),
+          ],
+          {
+            title: [
+              legacyTitle({ titleid: 9, title1: "THE LADYKILLERS" }),
+              legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" }),
+              legacyTitle({ titleid: 5678, title1: "BRIEF ENCOUNTER" }),
+            ],
+            release: [
+              legacyRelease({ releaseid: 10, titleid: 1234 }),
+              legacyRelease({ releaseid: 20, titleid: 5678 }),
+              legacyRelease({ releaseid: 90, titleid: 9 }),
+            ],
+            language: legacyLanguages,
+            spoken: [legacySpoken(1, 10, "GB")],
+          }
+        )
+      );
+
+      const { exitCode, report, summary } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(await titleLanguages()).toEqual([[1234, "GB", true]]);
+      expect(report.inStockTitlesWithoutLanguage).toBe(1);
+      expect(summary).toContain(
+        [
+          "Public catalogue",
+          "  1 Title publicly visible",
+          "  1 in-stock Title with no Language",
+        ].join("\n")
+      );
+    });
+
+    it("should drop a Language row of a deleted Release under a named rule", async () => {
+      await loadLegacyFixture(
+        db,
+        withCopies([], {
+          language: legacyLanguages,
+          spoken: [legacySpoken(1, 10, "GB"), legacySpoken(2, 99, "FR")],
+        })
+      );
+
+      const { exitCode, report, summary } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(await titleLanguages()).toEqual([[1234, "GB", true]]);
+      expect(report.tables).toContainEqual(
+        expect.objectContaining({
+          source: "legacy.spoken",
+          written: 1,
+          dropped: { "Language of a deleted Release": 1 },
+          rejected: {},
+          balanced: true,
+        })
+      );
+      expect(summary).toContain("    dropped 1: Language of a deleted Release");
+    });
+
+    it("should account for every Language row it can't lift to a Title in the catalogue", async () => {
+      await loadLegacyFixture(
+        db,
+        withCopies([], {
+          title: [
+            legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" }),
+            legacyTitle({ titleid: 2719, title1: null }),
+          ],
+          release: [
+            legacyRelease({ releaseid: 10, titleid: 1234 }),
+            // Rejected, though its Title is in the catalogue.
+            legacyRelease({ releaseid: 11, titleid: 1234, formatid: "XBX" }),
+            legacyRelease({ releaseid: 20, titleid: 1234, formatid: "VHS" }),
+            legacyRelease({ releaseid: 30, titleid: 0 }),
+            legacyRelease({ releaseid: 31, titleid: 2719 }),
+            legacyRelease({ releaseid: 32, titleid: 999 }),
+          ],
+          language: legacyLanguages,
+          spoken: [
+            legacySpoken(1, 10, "GB"),
+            legacySpoken(2, 11, "FR", false),
+            legacySpoken(3, null, "GB"),
+            legacySpoken(4, 30, "GB"),
+            legacySpoken(5, 31, "GB"),
+            legacySpoken(6, 32, "GB"),
+            legacySpoken(7, 20, "ZZ"),
+            legacySpoken(8, 20, " "),
+          ],
+        })
+      );
+
+      const { exitCode, report } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(await titleLanguages()).toEqual([
+        [1234, "FR", false],
+        [1234, "GB", true],
+      ]);
+      expect(report.tables).toContainEqual({
+        source: "legacy.spoken",
+        target: "public.title_language",
+        read: 8,
+        written: 2,
+        dropped: {
+          "Language of a Release an old-system bug created": 1,
+          "Language of a dropped junk Title": 1,
+        },
+        rejected: {
+          "Language code is not a Language": 1,
+          "Language row has no Language": 1,
+          "Language row has no Release": 1,
+          "Release's Title is not in the catalogue": 1,
+        },
+        difference: 0,
+        balanced: true,
+      });
+    });
+
+    describe("when a Title's Releases disagree", () => {
+      const disagreements = "review-lists/developer/language-disagreements.csv";
+
+      /**
+       * Title 1234 with Releases 10 (DVD), 11 (VHS) and 12 (Blu-ray), Title 5678 with Releases
+       * 20 (DVD) and 21 (VHS), and the given Language rows.
+       */
+      function withReleaseLanguages(spoken: StagingRow[]): LegacyFixture {
+        return withCopies([], {
+          release: [
+            legacyRelease({ releaseid: 10, titleid: 1234, formatid: "DVD" }),
+            legacyRelease({ releaseid: 11, titleid: 1234, formatid: "VHS" }),
+            legacyRelease({ releaseid: 12, titleid: 1234, formatid: "BR" }),
+            legacyRelease({ releaseid: 20, titleid: 5678, formatid: "DVD" }),
+            legacyRelease({ releaseid: 21, titleid: 5678, formatid: "VHS" }),
+          ],
+          language: legacyLanguages,
+          spoken,
+        });
+      }
+
+      it("should give the Title the union of their Languages and the main Language most of them mark, and list it for the developer with that default", async () => {
+        await loadLegacyFixture(
+          db,
+          withReleaseLanguages([
+            legacySpoken(1, 10, "GB"),
+            legacySpoken(2, 11, "FR"),
+            legacySpoken(3, 11, "GB", false),
+            legacySpoken(4, 12, "FR"),
+            legacySpoken(5, 12, "GE", false),
+            // 5678's Releases agree on its main Language, so it isn't listed.
+            legacySpoken(6, 20, "JA"),
+            legacySpoken(7, 21, "JA"),
+            legacySpoken(8, 21, "GB", false),
+          ])
+        );
+
+        const { exitCode, report, summary, reviewLists } = await runTransform();
+
+        expect(exitCode).toBe(0);
+        expect(await titleLanguages()).toEqual([
+          [1234, "FR", true],
+          [1234, "GB", false],
+          [1234, "GE", false],
+          [5678, "GB", false],
+          [5678, "JA", true],
+        ]);
+        expect(report.tables).toContainEqual(
+          expect.objectContaining({
+            source: "legacy.spoken",
+            read: 8,
+            written: 5,
+            dropped: { "Duplicate Language of the same Title": 3 },
+            rejected: {},
+            balanced: true,
+          })
+        );
+        expect(reviewLists[disagreements]).toEqual(
+          [
+            "﻿Title number,Name,Languages,Main Language by Release,Default,Decision",
+            '1234,THE THIRD MAN,"FR (French), GB (English), GE (German)",10 DVD: GB; 11 VHS: FR; 12 BR: FR,FR,',
+            "",
+          ].join("\n")
+        );
+        expect(report.reviewLists).toContainEqual({
+          file: disagreements,
+          title: "Language disagreements",
+          audience: "developer",
+          rows: 1,
+        });
+        expect(summary).toContain(`  ${disagreements}: 1 row, for the developer`);
+      });
+
+      it.each([
+        [
+          "two Releases each mark a different one main, to the lower-numbered Release's",
+          [legacySpoken(1, 10, "FR", false), legacySpoken(2, 10, "GB"), legacySpoken(3, 11, "FR")],
+          "GB",
+          '"FR (French), GB (English)",10 DVD: GB; 11 VHS: FR,GB,',
+        ],
+        [
+          "one Release marks two main, to its first row",
+          [legacySpoken(5, 10, "JA"), legacySpoken(6, 10, "GB")],
+          "JA",
+          '"GB (English), JA (Japanese)","10 DVD: GB, JA",JA,',
+        ],
+        [
+          "none is marked main, to the first row of the lowest-numbered Release",
+          [legacySpoken(7, 11, "ES", false), legacySpoken(8, 10, "GE", false), legacySpoken(9, 10, "ES", false)],
+          "GE",
+          '"ES (Spanish), GE (German)",10 DVD: none; 11 VHS: none,GE,',
+        ],
+      ])(
+        "should settle a tie when %s, and list the Title",
+        async (_, spoken, main, listed) => {
+          await loadLegacyFixture(db, withReleaseLanguages(spoken));
+
+          const { exitCode, reviewLists } = await runTransform();
+
+          expect(exitCode).toBe(0);
+          expect(
+            (await titleLanguages()).filter(([, , isMain]) => isMain)
+          ).toEqual([[1234, main, true]]);
+          expect(reviewLists[disagreements].split("\n").slice(1)).toEqual([
+            `1234,THE THIRD MAN,${listed}`,
+            "",
+          ]);
+        }
+      );
+
+      it("should make a saved Language decision the Title's main Language on every later run", async () => {
+        await loadLegacyFixture(
+          db,
+          withReleaseLanguages([
+            legacySpoken(1, 10, "GB"),
+            legacySpoken(2, 11, "FR"),
+            legacySpoken(3, 12, "FR"),
+          ])
+        );
+        const listed = await runTransform();
+        // A decision copied forward twice says the same thing twice.
+        const filledIn = listed.reviewLists[disagreements]
+          .replace("FR,\n", "FR, gb \n")
+          .concat("1234,,,,,GB\n");
+
+        for (const later of [1, 2]) {
+          const run = await runTransform({
+            "language-disagreements.csv": filledIn,
+          });
+
+          expect([later, run.exitCode]).toEqual([later, 0]);
+          expect(run.report.invalidOverrides).toEqual([]);
+          expect(await titleLanguages()).toEqual([
+            [1234, "FR", false],
+            [1234, "GB", true],
+          ]);
+          // Still listed, with the default its Releases call for.
+          expect(run.reviewLists[disagreements]).toEqual(
+            listed.reviewLists[disagreements]
+          );
+        }
+      });
+
+      const decisions = "language-disagreements.csv";
+
+      it.each([
+        [
+          "naming an unknown Title",
+          "Title number,Decision\n99,GB\n",
+          [{ file: decisions, row: 2, problem: "Title 99 is not in the catalogue" }],
+        ],
+        [
+          "naming an unknown Language",
+          "Title number,Decision\n1234,zz\n",
+          [{ file: decisions, row: 2, problem: 'Language code "ZZ" is not a Language' }],
+        ],
+        [
+          "naming a Language the Title doesn't have",
+          "Title number,Decision\n1234,JA\n",
+          [
+            {
+              file: decisions,
+              row: 2,
+              problem: "Language JA is not one of Title 1234's Languages: FR, GB",
+            },
+          ],
+        ],
+        [
+          "for a Title with no Languages",
+          "Title number,Decision\n5678,GB\n",
+          [{ file: decisions, row: 2, problem: "Title 5678 has no Languages" }],
+        ],
+        [
+          "with contradictory rows",
+          "Title number,Decision\n1234,GB\n1234, gb\n1234,FR\n",
+          [
+            { file: decisions, row: 2, problem: "Contradicts row 4" },
+            { file: decisions, row: 3, problem: "Contradicts row 4" },
+            { file: decisions, row: 4, problem: "Contradicts rows 2 and 3" },
+          ],
+        ],
+      ])(
+        "should fail the run on a Language decision %s, naming the file and row",
+        async (_, file, invalidOverrides) => {
+          await loadLegacyFixture(
+            db,
+            withReleaseLanguages([
+              legacySpoken(1, 10, "GB"),
+              legacySpoken(2, 11, "FR"),
+              legacySpoken(3, 12, "FR"),
+            ])
+          );
+
+          const { exitCode, report } = await runTransform({ [decisions]: file });
+
+          expect(exitCode).toBe(1);
+          expect(report.invalidOverrides).toEqual(invalidOverrides);
+          // An invalid decision decides nothing: the main Language is the computed one.
+          expect(await titleLanguages()).toEqual([
+            [1234, "FR", true],
+            [1234, "GB", false],
+          ]);
+        }
+      );
+    });
+  });
+
   it("should give the same result when run twice", async () => {
     await loadLegacyFixture(db, {
       certification: [...legacyCertifications, legacyCertification("pg ")],
@@ -2259,6 +2671,14 @@ describe("transform", () => {
         legacyRental("9-XA"),
       ],
       rent: [legacyRent("1"), legacyRent("3"), legacyRent("7")],
+      language: [...legacyLanguages, legacyLanguage("gb ")],
+      spoken: [
+        legacySpoken(1, 1, "GB"),
+        legacySpoken(2, 1, "FR", false),
+        legacySpoken(3, 2, "FR"),
+        legacySpoken(4, 3, "GB"),
+        legacySpoken(5, 77, "GB"),
+      ],
     });
 
     function everythingOut() {
@@ -2270,8 +2690,11 @@ describe("transform", () => {
         "select * from public.location order by code",
         "select * from public.copy_state order by code",
         "select * from public.copy order by id",
+        "select * from public.language order by code",
+        "select * from public.title_language order by title_number, language_code",
         "select * from pipeline.rejected_row order by id",
         "select * from pipeline.dropped_row order by id",
+        "select * from pipeline.review_list_row order by id",
       ];
       return Promise.all(queries.map(async (q) => (await db.query(q)).rows));
     }
@@ -2282,6 +2705,10 @@ describe("transform", () => {
 
     expect(await everythingOut()).toEqual(firstOut);
     expect(first.report.copyLabelCollisions).toHaveLength(1);
+    expect(first.report.reviewLists).toContainEqual(
+      expect.objectContaining({ title: "Language disagreements", rows: 1 })
+    );
+    expect(second.reviewLists).toEqual(first.reviewLists);
     expect([
       second.report.tables,
       second.report.checks,
@@ -2548,6 +2975,8 @@ describe("transform", () => {
         ["legacy.location", 0],
         ["legacy.status", 0],
         ["legacy.item", 0],
+        ["legacy.language", 0],
+        ["legacy.spoken", 0],
         ["legacy.rental", 0],
         ["legacy.rent", 0],
         ["legacy.itemaudit", 0],

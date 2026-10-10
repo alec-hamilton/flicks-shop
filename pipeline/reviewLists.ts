@@ -44,7 +44,17 @@ export const junkLookingTitles: ReviewList = {
   ],
 };
 
-export const reviewLists: ReviewList[] = [junkLookingTitles];
+export const languageDisagreements: ReviewList = {
+  name: "language-disagreements",
+  title: "Language disagreements",
+  audience: "developer",
+  facts: ["Title number", "Name", "Languages", "Main Language by Release"],
+};
+
+export const reviewLists: ReviewList[] = [
+  junkLookingTitles,
+  languageDisagreements,
+];
 
 /** A list's file name, in a run's folder and in the overrides folder. */
 export function reviewListFile(list: ReviewList): string {

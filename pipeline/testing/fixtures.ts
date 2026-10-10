@@ -128,6 +128,32 @@ export function legacyItem(
   };
 }
 
+export function legacyLanguage(
+  languageid: string,
+  description: string | null = languageid.trim()
+): StagingRow {
+  return { languageid, description };
+}
+
+/** Languages under their legacy codes, in which English is GB. */
+export const legacyLanguages: StagingRow[] = [
+  legacyLanguage("GB", "English"),
+  legacyLanguage("FR", "French"),
+  legacyLanguage("GE", "German"),
+  legacyLanguage("JA", "Japanese"),
+  legacyLanguage("ES", "Spanish"),
+];
+
+/** A legacy Language row (`Spoken`): a Language legacy records against a Release, main or not. */
+export function legacySpoken(
+  id: number,
+  releaseid: number | null,
+  languageid: string | null,
+  isprimary: boolean | null = true
+): StagingRow {
+  return { id, releaseid, languageid, isprimary };
+}
+
 /** A legacy Rental, reduced to the Copy label it was of and when it went out. */
 export function legacyRental(
   itemid: string | null,

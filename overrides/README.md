@@ -35,6 +35,12 @@ file or row decides nothing until it is fixed.
 - **`junk-looking-titles-with-copies.csv`** (Title number, Decision). The review list of
   junk-looking Titles with Copies, for Dave or staff. Keep, the default, or Drop. Drop is valid
   only for a Title on the list whose Copies are all Retired.
+- **`language-disagreements.csv`** (Title number, Decision). The review list of Titles whose
+  Releases leave the main Language in doubt, for the developer: they mark more than one
+  Language as main, or none while giving more than one. The default is the one most of its
+  Releases mark as main. A Decision is the legacy code of the Language that is the Title's
+  main Language (English is `GB`). It must be one of the Title's Languages, and it holds
+  whether or not the Title is still on the list.
 
 ## Order
 

@@ -71,6 +71,8 @@ export interface Reconciliation {
   copyLabelCollisions: CopyLabelCollision[];
   /** How many Titles have an in-stock Copy that isn't hidden from the public. */
   publiclyVisibleTitles: number;
+  /** How many Titles have an in-stock Copy but no Language, for TMDB to fill later. */
+  inStockTitlesWithoutLanguage: number;
   popularity: Popularity;
   reviewLists: WrittenReviewList[];
 }
@@ -287,6 +289,20 @@ async function publiclyVisibleTitles(client: ClientBase): Promise<number> {
   return rows[0].n;
 }
 
+async function inStockTitlesWithoutLanguage(
+  client: ClientBase
+): Promise<number> {
+  const { rows } = await client.query(
+    `select count(distinct r.title_number)::int as n
+       from public.copy c
+       join public.release r on r.id = c.release_id
+      where c.copy_state_code = 'in_stock'
+        and not exists (
+              select 1 from public.title_language l where l.title_number = r.title_number)`
+  );
+  return rows[0].n;
+}
+
 /** Every rental history table's Rentals: attributed, or left out as unattributable. */
 async function popularity(
   client: ClientBase,
@@ -424,6 +440,7 @@ export async function reconcile(
     invalidOverrides: await invalidOverrides(client),
     copyLabelCollisions: await copyLabelCollisions(client),
     publiclyVisibleTitles: await publiclyVisibleTitles(client),
+    inStockTitlesWithoutLanguage: await inStockTitlesWithoutLanguage(client),
     popularity: await popularity(client, tables),
     reviewLists: await writtenReviewLists(client),
   };

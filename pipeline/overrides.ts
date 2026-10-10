@@ -2,7 +2,11 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import type { ClientBase } from "pg";
 import { CsvError, parseCsv } from "./csv";
-import { junkLookingTitles, reviewListFile } from "./reviewLists";
+import {
+  junkLookingTitles,
+  languageDisagreements,
+  reviewListFile,
+} from "./reviewLists";
 
 /**
  * Override files: decisions people make about the catalogue, which every `transform` applies so
@@ -102,13 +106,42 @@ const junkTitleDecisions: OverrideFile = {
   },
 };
 
+/** Each decision names a Title's main Language, by its legacy code. */
+const languageDecisions: OverrideFile = {
+  file: reviewListFile(languageDisagreements),
+  columns: ["Title number", "Decision"],
+  table: "override_language_decision",
+  tableColumns: { title_number: "integer", language_code: "text" },
+  read: (fields) => {
+    // Normalised as the transform normalises Language codes.
+    const languageCode = fields.Decision.trim().toUpperCase();
+    if (languageCode === "") {
+      return null;
+    }
+    const titleNumber = readTitleNumber(fields["Title number"]);
+    if (typeof titleNumber !== "number") {
+      return titleNumber;
+    }
+    return {
+      key: String(titleNumber),
+      values: { title_number: titleNumber, language_code: languageCode },
+    };
+  },
+};
+
 /**
  * Every override file, in the order overrides apply: Title merges, junk and keep decisions,
  * credit and person decisions, Language decisions, TMDB decisions, then website-edit
  * decisions. The transform's steps apply each where it belongs, in that order, so a decision
- * meets the catalogue the earlier ones made. Only junk and keep decisions exist so far.
+ * meets the catalogue the earlier ones made. Only junk and keep decisions and Language
+ * decisions exist so far.
  */
-const overrideFiles = [junkTitleNames, bugTitleNumbers, junkTitleDecisions];
+const overrideFiles = [
+  junkTitleNames,
+  bugTitleNumbers,
+  junkTitleDecisions,
+  languageDecisions,
+];
 
 /** Something wrong with an override file. The run fails, and the file or row decides nothing. */
 export interface InvalidOverride {

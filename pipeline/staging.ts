@@ -137,6 +137,25 @@ export const legacyTables: StagingTable[] = [
       column("ScreenRatio", "numeric"),
     ],
   },
+  {
+    name: "language",
+    source: "CFusion.Language",
+    target: "public.language",
+    columns: [column("LanguageID", "text"), column("Description", "text")],
+  },
+  {
+    // Language rows: the Languages legacy records against each Release, which the transform
+    // lifts to the Release's Title.
+    name: "spoken",
+    source: "CFusion.Spoken",
+    target: "public.title_language",
+    columns: [
+      column("ID", "integer"),
+      column("ReleaseID", "integer"),
+      column("LanguageID", "text"),
+      column("IsPrimary", "boolean"),
+    ],
+  },
   // Rental history, for popularity only. The catalogue pipeline handles no personal data it
   // doesn't need, so it never extracts Member, note, transaction, review, log or password
   // columns: the history is reduced to what was rented and when.
