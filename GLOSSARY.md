@@ -42,10 +42,6 @@ _Avoid_: Status, location
 The Copy state of a Copy the shop no longer rents out but still keeps a record of.
 _Avoid_: Deleted
 
-**Location**:
-The place a Copy lives: the main store, a storage room or a partner venue. A drawer a Copy passes through, such as the booked or request drawer, is never a Location.
-_Avoid_: Home, branch, drawer
-
 **Hidden**:
 A Copy kept off the public catalogue, though the shop still has it.
 _Avoid_: Timecode
@@ -68,14 +64,30 @@ _Avoid_: Customer, card, account
 The number on a Member's card that identifies them.
 _Avoid_: Card ID, card number
 
+**Balance**:
+What a Member owes the shop or holds in credit with it: the sum of their Balance entries. Negative means the Member owes.
+_Avoid_: Account, credit
+
+**Balance entry**:
+One charge, payment or adjustment on a Member's Balance.
+_Avoid_: Transaction, till line
+
+**Special terms**:
+A Member's own rental price, which replaces the Release's price whenever they rent.
+_Avoid_: SpecTerms, discount
+
 **Staff**:
 A person who works in the shop and runs the admin. Being Staff does not make someone a Member.
 _Avoid_: Admin, user
 
 **Rental**:
-One loan of one Copy to one Member, from when it goes out until it is returned.
+One loan of one Copy to one Member, from when it goes out until it is returned or never returned.
 _Avoid_: Hire, booking
 
+**Never returned**:
+How a Rental ends when its Copy didn't come back and the shop has stopped expecting it.
+_Avoid_: Lost, written off
+
 **Out**:
-A Copy is Out when it has a Rental that hasn't been returned.
+A Copy is Out when it has a Rental that hasn't ended: not yet returned, and not Never returned.
 _Avoid_: On hire
