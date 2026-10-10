@@ -5,6 +5,7 @@ import {
   type CopyLabelCollision,
   type HardCheck,
   type LoadReconciliation,
+  type Popularity,
   type Reconciliation,
   type RowCountCheck,
   type TableAccounting,
@@ -71,6 +72,20 @@ function formatCollision(collision: CopyLabelCollision): string {
   return `  ${label}: kept ${JSON.stringify(kept)}, rejected ${JSON.stringify(rejected)}`;
 }
 
+function formatPopularity(popularity: Popularity): string[] {
+  const { attributed, attributedBy, titlesRented, unattributable } = popularity;
+  return [
+    `  ${formatQuantity(attributed, "Rental")} attributed, to ${formatQuantity(
+      titlesRented,
+      "Title"
+    )}`,
+    ...Object.entries(attributedBy).map(
+      ([attribution, n]) => `    ${formatCount(n)}: ${attribution}`
+    ),
+    `  ${formatQuantity(unattributable, "Rental")} unattributable`,
+  ];
+}
+
 function formatReviewList(list: WrittenReviewList): string {
   const rows = formatQuantity(list.rows, "row");
   return `  ${list.file}: ${rows}, for ${audiences[list.audience]}`;
@@ -100,6 +115,9 @@ function formatTransformSummary(reconciliation: Reconciliation): string {
     "",
     "Public catalogue",
     `  ${formatQuantity(reconciliation.publiclyVisibleTitles, "Title")} publicly visible`,
+    "",
+    "Popularity",
+    ...formatPopularity(reconciliation.popularity),
     "",
     "Review lists",
     ...reconciliation.reviewLists.map(formatReviewList),

@@ -24,13 +24,22 @@ function quotedSourceName(table: StagingTable): string {
     .join(".");
 }
 
+/** The SQL Server query whose rows a staging table copies. */
+function sourceQuery(table: StagingTable): string {
+  const columns = table.columns
+    .map((c) => `[${c.source}] as [${c.name}]`)
+    .join(", ");
+  const distinct = table.distinct ? "distinct " : "";
+  return `select ${distinct}${columns} from ${quotedSourceName(table)}`;
+}
+
 async function countSourceRows(
   legacy: ConnectionPool,
   table: StagingTable
 ): Promise<number> {
   const result = await legacy
     .request()
-    .query(`select count(*) as n from ${quotedSourceName(table)}`);
+    .query(`select count(*) as n from (${sourceQuery(table)}) source`);
   return result.recordset[0].n;
 }
 
@@ -39,12 +48,9 @@ async function copyTable(
   catalogue: ClientBase,
   table: StagingTable
 ): Promise<number> {
-  const columns = table.columns
-    .map((c) => `[${c.source}] as [${c.name}]`)
-    .join(", ");
   const request = legacy.request();
   const rows = request.toReadableStream();
-  request.query(`select ${columns} from ${quotedSourceName(table)}`);
+  request.query(sourceQuery(table));
 
   let copied = 0;
   let batch: StagingRow[] = [];
@@ -61,9 +67,10 @@ async function copyTable(
 }
 
 /**
- * Replaces the `legacy` staging schema with a fresh copy of the legacy catalogue tables, in one
- * transaction, so running it twice gives the same staging. Only ever selects from SQL Server.
- * Fails, keeping the previous staging, if any table's row count differs from SQL Server's.
+ * Replaces the `legacy` staging schema with a fresh copy of the legacy catalogue tables and
+ * rental history, in one transaction, so running it twice gives the same staging. Only ever
+ * selects from SQL Server. Fails, keeping the previous staging, if any table's row count differs
+ * from SQL Server's.
  */
 export function extract(
   legacy: ConnectionPool,

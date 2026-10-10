@@ -54,6 +54,10 @@ _Avoid_: Available, active
 A publicly visible Title the shop recently bought a Copy of, counting only the Copies that make it visible. How recently is the website's choice.
 _Avoid_: New release, is new
 
+**All-time rental count**:
+How many Rentals a Title has had, on any of its Copies, across the shop's whole rental history. A count only, it identifies no Member.
+_Avoid_: Rental counter, hire count
+
 ### Shop
 
 **Member**:

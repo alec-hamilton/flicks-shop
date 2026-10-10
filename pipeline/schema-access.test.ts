@@ -9,10 +9,14 @@ const expectedAccess: Record<string, "read" | "none"> = {
   "legacy.certification": "none",
   "legacy.format": "none",
   "legacy.item": "none",
+  "legacy.itemaudit": "none",
   "legacy.location": "none",
   "legacy.release": "none",
+  "legacy.rent": "none",
+  "legacy.rental": "none",
   "legacy.status": "none",
   "legacy.title": "none",
+  "pipeline.attributed_rental": "none",
   "pipeline.dropped_row": "none",
   "pipeline.invalid_override": "none",
   "pipeline.rejected_row": "none",
@@ -24,6 +28,7 @@ const expectedAccess: Record<string, "read" | "none"> = {
   "public.format": "read",
   "public.location": "read",
   "public.release": "read",
+  // With its all-time rental count, a count that identifies no one.
   "public.title": "read",
   // Derived from Copies, which it reads with its owner's rights.
   "public.title_visibility": "read",

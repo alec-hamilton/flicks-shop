@@ -1,9 +1,10 @@
 import type { ClientBase } from "pg";
 
 /**
- * The `legacy` staging schema: raw copies of the legacy catalogue tables, reduced to the
- * columns the catalogue needs. `extract` fills it from SQL Server; tests fill it with fixtures.
- * It lives only in the local Postgres and is never part of the Supabase migrations.
+ * The `legacy` staging schema: raw copies of the legacy catalogue tables and rental history,
+ * reduced to the columns the catalogue needs. `extract` fills it from SQL Server; tests fill it
+ * with fixtures. It lives only in the local Postgres and is never part of the Supabase
+ * migrations.
  */
 
 type StagingType =
@@ -28,16 +29,25 @@ export interface StagingTable {
   /** Schema-qualified table name in SQL Server. */
   source: string;
   /**
-   * The clean table its rows are written to. Reconciliation accounts for every row against it.
-   * Null for a legacy lookup with no clean table, whose rows are all dropped by a named rule.
+   * The clean table its rows are written to, or for rental history `allTimeRentalCount`, which
+   * its rows are counted in. Reconciliation accounts for every row against it. Null for a
+   * legacy table with no clean table, whose rows are all dropped by a named rule.
    */
   target: string | null;
+  /** Copied as its distinct rows, for a table where only which values occur matters. */
+  distinct?: boolean;
   columns: StagingColumn[];
 }
 
 function column(source: string, type: StagingType): StagingColumn {
   return { name: source.toLowerCase(), source, type };
 }
+
+/**
+ * Where rental history goes: not a row each, but a count toward the Title each Rental is
+ * attributed to.
+ */
+export const allTimeRentalCount = "public.title.all_time_rental_count";
 
 export const legacyTables: StagingTable[] = [
   {
@@ -126,6 +136,41 @@ export const legacyTables: StagingTable[] = [
       column("invoice", "text"),
       column("ScreenRatio", "numeric"),
     ],
+  },
+  // Rental history, for popularity only. The catalogue pipeline handles no personal data it
+  // doesn't need, so it never extracts Member, note, transaction, review, log or password
+  // columns: the history is reduced to what was rented and when.
+  {
+    name: "rental",
+    source: "CFusion.Rental",
+    target: allTimeRentalCount,
+    // ItemID is the Copy label. Dropped: MemberID, NoteID and ReservationID, the due and return
+    // dates, the costs, and RentalID.
+    columns: [column("ItemID", "text"), column("OutDate", "timestamp")],
+  },
+  {
+    // The 1997–2001 system's Rentals.
+    name: "rent",
+    source: "dbo.Rent",
+    target: allTimeRentalCount,
+    // Movie_number became the Title number. date_hired counts days from 31 December 1967; the
+    // Dat_Hired_* columns are empty in the October 2026 backup. Dropped: Member_Number, Comment,
+    // CategoryID, the money columns and everything about the return.
+    columns: [
+      column("Movie_number", "text"),
+      column("Tape_Number", "text"),
+      column("date_hired", "integer"),
+    ],
+  },
+  {
+    // The Copy audit log outlives the Copies the old system hard-deleted, so it tells a
+    // Rental of one from a Rental of a label that was never a Copy's.
+    name: "itemaudit",
+    source: "dbo.ItemAudit",
+    target: null,
+    // Only which labels it records matters, so not its millions of state changes.
+    distinct: true,
+    columns: [column("ItemID", "text")],
   },
 ];
 

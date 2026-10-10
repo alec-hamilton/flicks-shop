@@ -127,3 +127,28 @@ export function legacyItem(
     ...row,
   };
 }
+
+/** A legacy Rental, reduced to the Copy label it was of and when it went out. */
+export function legacyRental(
+  itemid: string | null,
+  outdate: string | null = "2012-03-02 00:00:00"
+): StagingRow {
+  return { itemid, outdate };
+}
+
+/** A Copy label in the legacy Copy audit log (`ItemAudit`). */
+export function legacyItemAudit(itemid: string): StagingRow {
+  return { itemid };
+}
+
+/**
+ * A Rental from the 1997–2001 system (`dbo.Rent`), reduced to the Title number and Copy label
+ * rented and the day it went out, which that system counted from 31 December 1967.
+ */
+export function legacyRent(
+  movie_number: string | null,
+  tape_number: string | null = movie_number && `${movie_number.trim()}-A`,
+  date_hired: number | null = 11689
+): StagingRow {
+  return { movie_number, tape_number, date_hired };
+}

@@ -6,9 +6,12 @@ import {
   legacyFormat,
   legacyFormats,
   legacyItem,
+  legacyItemAudit,
   legacyLocation,
   legacyLocations,
   legacyRelease,
+  legacyRent,
+  legacyRental,
   legacyStatuses,
   legacyTitle,
 } from "./testing/fixtures";
@@ -107,6 +110,7 @@ describe("transform", () => {
           year_made: 1949,
           rating: 5,
           last_shown_on_tv: "2005-12-26 23:15:00",
+          all_time_rental_count: 0,
         },
       ]);
     });
@@ -1958,6 +1962,270 @@ describe("transform", () => {
     });
   });
 
+  describe("Popularity", () => {
+    /** Each Title's number and all-time rental count. */
+    async function rentalCounts() {
+      const { rows } = await db.query(
+        "select title_number, all_time_rental_count from public.title order by title_number"
+      );
+      return rows.map((r) => [r.title_number, r.all_time_rental_count]);
+    }
+
+    it("should count a Rental of an existing Copy toward its Release's Title, even when its label names another Title", async () => {
+      await loadLegacyFixture(
+        db,
+        withCopies(
+          [
+            legacyItem({ itemid: "1234-XA", releaseid: 10 }),
+            // Relabelled: its label names Title 1234, but its Release is 5678's.
+            legacyItem({ itemid: "1234-XB", releaseid: 20 }),
+          ],
+          {
+            rental: [
+              legacyRental("1234-XA"),
+              legacyRental(" 1234-xa"),
+              legacyRental("1234-XB"),
+            ],
+          }
+        )
+      );
+
+      await runTransform();
+
+      expect(await rentalCounts()).toEqual([
+        [1234, 2],
+        [5678, 1],
+      ]);
+    });
+
+    it("should count a Rental of a hard-deleted Copy toward the Title its label's Title number names", async () => {
+      await loadLegacyFixture(
+        db,
+        withCopies([legacyItem({ itemid: "1234-XA", releaseid: 10 })], {
+          // The audit log outlives the Copies it records.
+          itemaudit: [
+            legacyItemAudit("1234-XA"),
+            legacyItemAudit("1234-XB"),
+            legacyItemAudit("5678-a "),
+          ],
+          rental: [
+            legacyRental("1234-XA"),
+            legacyRental("1234-XB"),
+            legacyRental("5678-A"),
+          ],
+        })
+      );
+
+      await runTransform();
+
+      expect(await rentalCounts()).toEqual([
+        [1234, 2],
+        [5678, 1],
+      ]);
+    });
+
+    it("should count each Rental it can't attribute to a Title as unattributable, accounting for every Rental", async () => {
+      await loadLegacyFixture(
+        db,
+        withCopies(
+          [
+            legacyItem({ itemid: "1234-XA", releaseid: 10 }),
+            // Its Release's Title isn't a Title. Retired, so rejecting it fails no hard check.
+            legacyItem({ itemid: "999-XA", releaseid: 30, locationid: "DE" }),
+          ],
+          {
+            release: [
+              legacyRelease({ releaseid: 10, titleid: 1234 }),
+              legacyRelease({ releaseid: 20, titleid: 5678 }),
+              legacyRelease({ releaseid: 30, titleid: 999 }),
+            ],
+            itemaudit: [
+              legacyItemAudit("1234-XA"),
+              legacyItemAudit("1234-XB"),
+              legacyItemAudit("999-XB"),
+              legacyItemAudit("XB-1234"),
+            ],
+            rental: [
+              legacyRental("1234-XA"),
+              legacyRental("1234-XB"),
+              legacyRental("999-XA"),
+              // Hard-deleted Copies whose labels name no Title.
+              legacyRental("999-XB"),
+              legacyRental("XB-1234"),
+              // Labels that were never a Copy's.
+              legacyRental("1234-XC"),
+              legacyRental(null),
+            ],
+          }
+        )
+      );
+
+      const { exitCode, report, summary } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(await rentalCounts()).toEqual([
+        [1234, 2],
+        [5678, 0],
+      ]);
+      expect(report.tables).toContainEqual({
+        source: "legacy.rental",
+        target: "public.title.all_time_rental_count",
+        read: 7,
+        written: 2,
+        dropped: {
+          "Unattributable Rental: its Copy's Title is not in the catalogue": 1,
+          "Unattributable Rental: its hard-deleted Copy's label names no Title": 2,
+          "Unattributable Rental: its label was never a Copy's": 2,
+        },
+        rejected: {},
+        difference: 0,
+        balanced: true,
+      });
+      expect(report.tables).toContainEqual({
+        source: "legacy.itemaudit",
+        target: null,
+        read: 4,
+        written: 0,
+        dropped: { "Copy audit log labels only identify hard-deleted Copies": 4 },
+        rejected: {},
+        difference: 0,
+        balanced: true,
+      });
+      expect(summary).toContain(
+        [
+          "  legacy.rental -> public.title.all_time_rental_count",
+          "    read 7, written 2, dropped 5, rejected 0: ok",
+        ].join("\n")
+      );
+      expect(report.checks).toContainEqual({
+        name: "Every Title's all-time rental count is the number of Rentals attributed to it",
+        passed: true,
+        failures: 0,
+        examples: [],
+      });
+    });
+
+    it("should count a Rental of a Copy the catalogue leaves out toward its Title, when that Title is in the catalogue", async () => {
+      await loadLegacyFixture(
+        db,
+        withCopies(
+          [
+            legacyItem({ itemid: "1234-XA", releaseid: 10 }),
+            // Rejected, and Retired so rejecting it fails no hard check.
+            legacyItem({ itemid: "1234-XB", releaseid: 10, locationid: "DE", boughtprice: -2.5 }),
+          ],
+          { rental: [legacyRental("1234-XA"), legacyRental("1234-XB")] }
+        )
+      );
+
+      const { exitCode } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(await rentalCounts()).toEqual([
+        [1234, 2],
+        [5678, 0],
+      ]);
+    });
+
+    it("should count a Rental of a label two Copies share, once trimmed and uppercased, toward the Title of the Copy the catalogue keeps", async () => {
+      await loadLegacyFixture(
+        db,
+        withCopies(
+          [
+            // Retired, so the in-stock one is kept and rejecting this fails no hard check.
+            legacyItem({ itemid: "1234-XA", releaseid: 10, locationid: "DE" }),
+            legacyItem({ itemid: "1234-xa", releaseid: 20 }),
+          ],
+          { rental: [legacyRental("1234-XA")] }
+        )
+      );
+
+      const { exitCode } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(await rentalCounts()).toEqual([
+        [1234, 0],
+        [5678, 1],
+      ]);
+    });
+
+    it("should count a pre-2001 Rental toward the Title its Title number names, and as unattributable otherwise", async () => {
+      await loadLegacyFixture(
+        db,
+        withCopies([], {
+          rent: [
+            legacyRent("1234"),
+            legacyRent("1234", "1234-B"),
+            legacyRent("5678      "),
+            // Title numbers that aren't a Title's.
+            legacyRent("999"),
+            legacyRent("12A4"),
+            legacyRent(null, "1234-A"),
+          ],
+        })
+      );
+
+      const { exitCode, report } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(await rentalCounts()).toEqual([
+        [1234, 2],
+        [5678, 1],
+      ]);
+      expect(report.tables).toContainEqual({
+        source: "legacy.rent",
+        target: "public.title.all_time_rental_count",
+        read: 6,
+        written: 3,
+        dropped: {
+          "Unattributable pre-2001 Rental: its Title number is not a Title": 3,
+        },
+        rejected: {},
+        difference: 0,
+        balanced: true,
+      });
+    });
+
+    it("should report how many Rentals were attributed and how, and how many were unattributable", async () => {
+      await loadLegacyFixture(
+        db,
+        withCopies([legacyItem({ itemid: "1234-XA", releaseid: 10 })], {
+          itemaudit: [legacyItemAudit("5678-XB")],
+          rental: [
+            legacyRental("1234-XA"),
+            legacyRental("1234-XA"),
+            legacyRental("5678-XB"),
+            legacyRental("1234-XZ"),
+          ],
+          rent: [legacyRent("1234"), legacyRent("999")],
+        })
+      );
+
+      const { report, summary } = await runTransform();
+
+      expect(report.popularity).toEqual({
+        attributed: 4,
+        attributedBy: {
+          "Pre-2001 Rental, by its Title number": 1,
+          "Rental of a hard-deleted Copy, by its label's Title number": 1,
+          "Rental of an existing Copy, through its Release": 2,
+        },
+        titlesRented: 2,
+        unattributable: 2,
+      });
+      expect(summary).toContain(
+        [
+          "Popularity",
+          "  4 Rentals attributed, to 2 Titles",
+          "    1: Pre-2001 Rental, by its Title number",
+          "    1: Rental of a hard-deleted Copy, by its label's Title number",
+          "    2: Rental of an existing Copy, through its Release",
+          "  2 Rentals unattributable",
+        ].join("\n")
+      );
+    });
+  });
+
   it("should give the same result when run twice", async () => {
     await loadLegacyFixture(db, {
       certification: [...legacyCertifications, legacyCertification("pg ")],
@@ -1982,6 +2250,15 @@ describe("transform", () => {
         legacyItem({ itemid: "2-XA", releaseid: 3, locationid: "DE" }),
         legacyItem({ itemid: "3-XA", releaseid: 4, statusid: "DA" }),
       ],
+      itemaudit: [legacyItemAudit("1-XA"), legacyItemAudit("3-XZ")],
+      rental: [
+        legacyRental("1-XA"),
+        legacyRental("1-xb"),
+        legacyRental("3-XZ"),
+        legacyRental("2-XA"),
+        legacyRental("9-XA"),
+      ],
+      rent: [legacyRent("1"), legacyRent("3"), legacyRent("7")],
     });
 
     function everythingOut() {
@@ -2009,10 +2286,12 @@ describe("transform", () => {
       second.report.tables,
       second.report.checks,
       second.report.copyLabelCollisions,
+      second.report.popularity,
     ]).toEqual([
       first.report.tables,
       first.report.checks,
       first.report.copyLabelCollisions,
+      first.report.popularity,
     ]);
   });
 
@@ -2269,6 +2548,9 @@ describe("transform", () => {
         ["legacy.location", 0],
         ["legacy.status", 0],
         ["legacy.item", 0],
+        ["legacy.rental", 0],
+        ["legacy.rent", 0],
+        ["legacy.itemaudit", 0],
       ]);
       expect(summary).toContain(
         [

@@ -2,12 +2,12 @@ import type { ClientBase } from "pg";
 import type { LoadedTable } from "./load";
 import type { InvalidOverride } from "./overrides";
 import { reviewListPath, reviewLists, type Audience } from "./reviewLists";
-import { legacyTables } from "./staging";
+import { allTimeRentalCount, legacyTables } from "./staging";
 
 /** How one staging table's rows were accounted for: read = written + dropped + rejected. */
 export interface TableAccounting {
   source: string;
-  /** Null for a legacy lookup with no clean table. */
+  /** As the staging table names it. Null for a legacy table with no clean table. */
   target: string | null;
   read: number;
   written: number;
@@ -48,6 +48,18 @@ export interface WrittenReviewList {
   rows: number;
 }
 
+/** The rental history behind the Titles' all-time rental counts. */
+export interface Popularity {
+  /** Rentals counted toward a Title's all-time rental count. */
+  attributed: number;
+  /** The same, by how they were attributed to their Title. */
+  attributedBy: Record<string, number>;
+  /** How many Titles have been rented at least once. */
+  titlesRented: number;
+  /** Rentals that couldn't be attributed to a Title in the catalogue. */
+  unattributable: number;
+}
+
 export interface Reconciliation {
   command: "transform";
   startedAt: string;
@@ -59,6 +71,7 @@ export interface Reconciliation {
   copyLabelCollisions: CopyLabelCollision[];
   /** How many Titles have an in-stock Copy that isn't hidden from the public. */
   publiclyVisibleTitles: number;
+  popularity: Popularity;
   reviewLists: WrittenReviewList[];
 }
 
@@ -207,6 +220,20 @@ const hardChecks = [
        order by lr.titleid`,
   },
   {
+    name: "Every Title's all-time rental count is the number of Rentals attributed to it",
+    // Ties the Rentals the row accounting counts as written to the catalogue's counts.
+    failingKeys: `
+      select title_number::text as key
+        from public.title t
+        full join (
+          select title_number, sum(rentals) as rentals
+            from pipeline.attributed_rental
+           group by title_number
+        ) a using (title_number)
+       where t.all_time_rental_count is distinct from coalesce(a.rentals, 0)
+       order by title_number`,
+  },
+  {
     name: "All override files are valid",
     failingKeys: `
       select case
@@ -260,6 +287,30 @@ async function publiclyVisibleTitles(client: ClientBase): Promise<number> {
   return rows[0].n;
 }
 
+/** Every rental history table's Rentals: attributed, or left out as unattributable. */
+async function popularity(
+  client: ClientBase,
+  tables: TableAccounting[]
+): Promise<Popularity> {
+  const rentalTables = tables.filter((t) => t.target === allTimeRentalCount);
+  const { rows } = await client.query(
+    `select attribution, sum(rentals)::int as n from pipeline.attributed_rental
+      group by attribution order by attribution`
+  );
+  const { rows: rented } = await client.query(
+    "select count(*)::int as n from public.title where all_time_rental_count > 0"
+  );
+  return {
+    attributed: rentalTables.reduce((sum, t) => sum + t.written, 0),
+    attributedBy: Object.fromEntries(rows.map((r) => [r.attribution, r.n])),
+    titlesRented: rented[0].n,
+    unattributable: rentalTables.reduce(
+      (sum, t) => sum + total(t.dropped) + total(t.rejected),
+      0
+    ),
+  };
+}
+
 async function writtenReviewLists(
   client: ClientBase
 ): Promise<WrittenReviewList[]> {
@@ -300,6 +351,23 @@ export function total(counts: Record<string, number>): number {
   return Object.values(counts).reduce((sum, n) => sum + n, 0);
 }
 
+/** How many of a staging table's rows went into its target: rows written, or Rentals counted. */
+async function countWritten(
+  client: ClientBase,
+  source: string,
+  target: string | null
+): Promise<number> {
+  if (target === allTimeRentalCount) {
+    const { rows } = await client.query(
+      `select coalesce(sum(rentals), 0)::int as n from pipeline.attributed_rental
+        where source_table = $1`,
+      [source]
+    );
+    return rows[0].n;
+  }
+  return target ? count(client, target) : 0;
+}
+
 /** Accounts for every staging row after a transform. */
 export async function reconcile(
   client: ClientBase,
@@ -309,7 +377,7 @@ export async function reconcile(
   for (const { name, target } of legacyTables) {
     const source = `legacy.${name}`;
     const read = await count(client, source);
-    const written = target ? await count(client, target) : 0;
+    const written = await countWritten(client, source, target);
     const dropped = await countsBy(
       client,
       "pipeline.dropped_row",
@@ -356,6 +424,7 @@ export async function reconcile(
     invalidOverrides: await invalidOverrides(client),
     copyLabelCollisions: await copyLabelCollisions(client),
     publiclyVisibleTitles: await publiclyVisibleTitles(client),
+    popularity: await popularity(client, tables),
     reviewLists: await writtenReviewLists(client),
   };
 }
