@@ -23,6 +23,15 @@ Every run checks the override files: their columns and values, rows that contrad
 and what they refer to. Any problem fails the run, and the report names the file and row. That
 file or row decides nothing until it is fixed.
 
+The "Uncertain TMDB matches" list, for Dave or staff, comes from `npm run seed-tmdb` instead, in
+its own run folder, and its decisions are recorded in `tmdb-matches.csv` rather than saved here.
+Each row numbers the TMDB films and TV series that could be the Title, with their TMDB pages. A
+Decision is a candidate's number, or None. Record a filled-in list with
+`npm run seed-tmdb -- <path to the list>`: each decision is recorded as confirmed, naming the
+chosen candidate or, for None, no film or series, and later runs keep it. Blank rows stay
+uncertain, which counts as no match, and come back on the next list. A list with any problem
+records nothing, and the run names its file and row. A later list can change a decision.
+
 ## The files
 
 - **`junk-title-names.csv`** (Name). A Title with one of these names, ignoring case and spacing,
@@ -52,6 +61,18 @@ file or row decides nothing until it is fixed.
   Releases mark as main. A Decision is the legacy code of the Language that is the Title's
   main Language (English is `GB`). It must be one of the Title's Languages, and it holds
   whether or not the Title is still on the list.
+- **`tmdb-matches.csv`** (Title number, Status, Media type, TMDB ID, Poster path, Original
+  language, Candidates). Written by `npm run seed-tmdb`, a row per Title it has searched TMDB for.
+  Status is confirmed (a reviewer's decision), automatic (exactly one film or TV series TMDB
+  found has the Title's name or second title, ignoring case, accents, spacing and punctuation,
+  and a year within one of its year made), uncertain (candidates, no decision yet) or none
+  (TMDB found nothing). An automatic row names the match by Media type (`movie` or `tv`, as TMDB
+  has it) and TMDB ID, with its poster path and original language, and so does a confirmed row
+  unless the reviewer said none of the candidates is the Title. Candidates holds, as JSON,
+  what an uncertain Title could be. Name, Second title and Year made are what was searched
+  with. The seeder never searches again for a Title with a row, so delete a row to have the next
+  run search for it. Each row must name a Title legacy has; one the catalogue leaves out decides
+  nothing.
 - **`placeholder-lookups.csv`** (Lookup, Code, Decision). The review list of lookup rows the
   pipeline recreated for codes legacy uses but has no row for, for the developer: the Category
   codes Titles use that legacy has no Category for, and the Role IDs credits use that legacy

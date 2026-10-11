@@ -47,6 +47,17 @@ export function databaseLocation(databaseUrl: string): string {
   return `${hostname}:${port || 5432}${pathname}`;
 }
 
+/** TMDB's API Read Access Token, which `seed-tmdb` searches with. */
+export function tmdbToken(env: Environment): string {
+  const token = env.TMDB_TOKEN;
+  if (!token) {
+    throw new Error(
+      "TMDB_TOKEN is not set. It belongs in the untracked .env: TMDB's API Read Access Token."
+    );
+  }
+  return token;
+}
+
 /** The override files every transform applies. Tracked. */
 export function overridesDir(env: Environment): string {
   return env.OVERRIDES_DIR ?? path.join(repoRoot, "overrides");

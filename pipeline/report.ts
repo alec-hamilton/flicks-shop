@@ -19,12 +19,16 @@ import { audiences } from "./reviewLists";
 /** A run's report: a transform's reconciliation or a load's. */
 export type Report = Reconciliation | LoadReconciliation;
 
-function formatCount(n: number): string {
+export function formatCount(n: number): string {
   return n.toLocaleString("en-GB");
 }
 
 /** A count of something, e.g. "1 row" or "2,304 Titles". */
-function formatQuantity(n: number, noun: string, plural = `${noun}s`): string {
+export function formatQuantity(
+  n: number,
+  noun: string,
+  plural = `${noun}s`
+): string {
   return `${formatCount(n)} ${n === 1 ? noun : plural}`;
 }
 
@@ -65,7 +69,12 @@ function formatCheck(check: HardCheck): string {
   );
 }
 
-function formatInvalidOverride({ file, row, problem }: InvalidOverride): string {
+/** An invalid override file or row, as a line of a summary. */
+export function formatInvalidOverride({
+  file,
+  row,
+  problem,
+}: InvalidOverride): string {
   return `  ${row === null ? file : `${file} row ${row}`}: ${problem}`;
 }
 
@@ -111,7 +120,8 @@ function formatCredits(credits: Credits): string[] {
   ];
 }
 
-function formatReviewList(list: WrittenReviewList): string {
+/** A review list a run wrote, as a line of a summary. */
+export function formatReviewList(list: WrittenReviewList): string {
   const rows = formatQuantity(list.rows, "row");
   return `  ${list.file}: ${rows}, for ${audiences[list.audience]}`;
 }
@@ -189,6 +199,18 @@ export function formatSummary(report: Report): string {
     : formatTransformSummary(report);
 }
 
+/** Makes a new folder for a run of a command, named for when it started, and returns it. */
+export async function makeRunFolder(
+  runsDir: string,
+  startedAt: string,
+  command: string
+): Promise<string> {
+  const stamp = startedAt.replace(/[:.]/g, "-");
+  const folder = path.join(runsDir, `${stamp}-${command}`);
+  await mkdir(folder, { recursive: true });
+  return folder;
+}
+
 /**
  * Writes the readable summary and the machine-readable report into a new folder for this run,
  * and returns the folder.
@@ -197,9 +219,7 @@ export async function writeReport(
   runsDir: string,
   report: Report
 ): Promise<string> {
-  const stamp = report.startedAt.replace(/[:.]/g, "-");
-  const folder = path.join(runsDir, `${stamp}-${report.command}`);
-  await mkdir(folder, { recursive: true });
+  const folder = await makeRunFolder(runsDir, report.startedAt, report.command);
   await writeFile(
     path.join(folder, "reconciliation.json"),
     `${JSON.stringify(report, null, 2)}\n`

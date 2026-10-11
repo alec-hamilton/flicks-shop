@@ -1,5 +1,5 @@
 import type { Client } from "pg";
-import { parseCsv } from "./csv";
+import { formatCsv, parseCsv } from "./csv";
 import type { StagingRow } from "./staging";
 import {
   legacyAdultCategoryList,
@@ -626,7 +626,7 @@ describe("transform", () => {
               file: "junk-titles.csv",
               row: null,
               problem:
-                "Not an override file: they are junk-title-names.csv, bug-title-numbers.csv, junk-looking-titles-with-copies.csv, possible-duplicate-people.csv, duplicate-credits.csv, language-disagreements.csv and placeholder-lookups.csv",
+                "Not an override file: they are junk-title-names.csv, bug-title-numbers.csv, junk-looking-titles-with-copies.csv, possible-duplicate-people.csv, duplicate-credits.csv, language-disagreements.csv, tmdb-matches.csv and placeholder-lookups.csv",
             },
           ],
         ],
@@ -4081,6 +4081,156 @@ describe("transform", () => {
         }
       );
     });
+  });
+
+  describe("TMDB matches", () => {
+    const tmdbMatches = "tmdb-matches.csv";
+    const header = [
+      "Title number",
+      "Status",
+      "Media type",
+      "TMDB ID",
+      "Poster path",
+      "Original language",
+      "Candidates",
+    ];
+    const ladykillers = JSON.stringify([
+      {
+        media_type: "movie",
+        id: 5506,
+        title: "The Ladykillers",
+        original_title: "The Ladykillers",
+        year: 1955,
+        poster_path: null,
+        original_language: "en",
+      },
+    ]);
+
+    /** Titles 1234, 4411 and 5678, and the junk Title 9645, which has no Copies and is dropped. */
+    const withTitles: LegacyFixture = {
+      certification: legacyCertifications,
+      title: [
+        legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" }),
+        legacyTitle({ titleid: 4411, title1: "HAMLET" }),
+        legacyTitle({ titleid: 5678, title1: "THE LADYKILLERS" }),
+        legacyTitle({ titleid: 9645, title1: "tc" }),
+      ],
+    };
+
+    function file(...rows: string[][]): string {
+      return formatCsv([header, ...rows]);
+    }
+
+    it("should accept a file a person wrote, with or without facts, deciding nothing for a Title the catalogue leaves out", async () => {
+      // 4411 is confirmed as none of its candidates.
+      await loadLegacyFixture(db, withTitles);
+
+      const { exitCode, report } = await runTransform({
+        "junk-title-names.csv": "Name\ntc\n",
+        [tmdbMatches]: file(
+          ["1234", "automatic", "movie", "1092", "/third-man.jpg", "en", ""],
+          ["5678", "Confirmed", "movie", "5506", "", "", ladykillers],
+          ["4411", "confirmed", "", "", "", "", ladykillers],
+          ["9645", "none", "", "", "", "", ""],
+          ["5678", "confirmed", "movie", "5506", "", "", ""],
+          ["", "", "", "", "", "", ""]
+        ),
+      });
+
+      expect(report.invalidOverrides).toEqual([]);
+      expect(exitCode).toBe(0);
+      expect((await titles()).map((t) => t.title_number)).toEqual([
+        1234, 4411, 5678,
+      ]);
+    });
+
+    it.each([
+      [
+        "with no Status column",
+        "Title number,Media type,TMDB ID,Poster path,Original language,Candidates\n1234,movie,1092,,,\n",
+        [{ row: 1, problem: "No Status column" }],
+      ],
+      [
+        "with a Status that isn't one",
+        file(["1234", "probable", "movie", "1092", "", "", ""]),
+        [{ row: 2, problem: 'Status "probable" is not confirmed, automatic, uncertain or none' }],
+      ],
+      [
+        "with a match that isn't a film or series",
+        file(["1234", "automatic", "person", "1092", "", "", ""]),
+        [{ row: 2, problem: 'Media type "person" is not movie or tv' }],
+      ],
+      [
+        "with an automatic match that names no film or series",
+        file(["1234", "automatic", "", "", "", "", ""]),
+        [{ row: 2, problem: 'Media type "" is not movie or tv' }],
+      ],
+      [
+        "with a match with no TMDB ID",
+        file(["1234", "confirmed", "movie", "", "", "", ""]),
+        [{ row: 2, problem: 'TMDB ID "" is not a whole number' }],
+      ],
+      [
+        "with a poster path that isn't TMDB's",
+        file(["1234", "automatic", "movie", "1092", "https://example.com/third-man.jpg", "", ""]),
+        [{ row: 2, problem: 'Poster path "https://example.com/third-man.jpg" is not a TMDB poster path' }],
+      ],
+      [
+        "with an original language that isn't a two-letter code",
+        file(["1234", "automatic", "movie", "1092", "", "English", ""]),
+        [{ row: 2, problem: 'Original language "English" is not a two-letter code' }],
+      ],
+      [
+        "with an uncertain match that names a film",
+        file(["5678", "uncertain", "movie", "5506", "", "", ladykillers]),
+        [
+          {
+            row: 2,
+            problem:
+              "Status uncertain names no TMDB film or series, so Media type, TMDB ID, Poster path and Original language must be blank",
+          },
+        ],
+      ],
+      [
+        "with an uncertain match with no candidates",
+        file(["5678", "uncertain", "", "", "", "", ""]),
+        [{ row: 2, problem: "An uncertain match has no Candidates" }],
+      ],
+      [
+        "with candidates that aren't TMDB candidates",
+        file(["5678", "uncertain", "", "", "", "", '[{"id":5506}]']),
+        [{ row: 2, problem: "Candidates is not a list of TMDB candidates" }],
+      ],
+      [
+        "naming a Title that doesn't exist",
+        file(["99", "none", "", "", "", "", ""]),
+        [{ row: 2, problem: "Title 99 does not exist" }],
+      ],
+      [
+        "with contradictory rows",
+        file(
+          ["1234", "automatic", "movie", "1092", "", "", ""],
+          ["1234", "none", "", "", "", "", ""]
+        ),
+        [
+          { row: 2, problem: "Contradicts row 3" },
+          { row: 3, problem: "Contradicts row 2" },
+        ],
+      ],
+    ])(
+      "should fail the run on a TMDB override file %s, naming the file and row",
+      async (_, content, problems) => {
+        await loadLegacyFixture(db, withTitles);
+
+        const { exitCode, report, summary } = await runTransform({ [tmdbMatches]: content });
+
+        expect(exitCode).toBe(1);
+        const invalidOverrides = problems.map((p) => ({ file: tmdbMatches, ...p }));
+        expect(report.invalidOverrides).toEqual(invalidOverrides);
+        const [first] = invalidOverrides;
+        expect(summary).toContain(`  ${first.file} row ${first.row}: ${first.problem}`);
+      }
+    );
   });
 
   describe("Case and spacing collisions", () => {

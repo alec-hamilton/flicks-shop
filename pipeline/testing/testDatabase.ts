@@ -10,6 +10,8 @@ import {
   stagingTable,
   type StagingRow,
 } from "../staging";
+import type { Clock, TmdbClient } from "../tmdb";
+import { fakeClock } from "./tmdb";
 
 export function testDatabaseUrl(): string {
   const url = process.env.TEST_DATABASE_URL;
@@ -108,4 +110,80 @@ export async function runTransform(
     files,
     reviewLists,
   };
+}
+
+export interface SeedTmdbRun {
+  exitCode: number;
+  /** What the command logged, a line at a time. */
+  log: string[];
+  /** The override files after the run, keyed by name. */
+  overrides: OverrideFiles;
+  /** Every file the run wrote to its run folder, keyed by its path there. None if it wrote none. */
+  files: Record<string, string>;
+}
+
+export interface SeedTmdbRunOptions {
+  /** Override files to run with, keyed by name. */
+  overrides?: OverrideFiles;
+  /** The overrides folder to run with, for the test to look in mid-run. A new one if not given. */
+  overridesDir?: string;
+  /** Arguments after `seed-tmdb`. */
+  args?: string[];
+  clock?: Clock;
+  signal?: AbortSignal;
+}
+
+/**
+ * Runs the `seed-tmdb` command against the test database's clean catalogue, as the CLI would,
+ * with a fake TMDB client and exactly the given override files.
+ */
+export async function runSeedTmdb(
+  tmdb: TmdbClient,
+  {
+    overrides = {},
+    overridesDir,
+    args = [],
+    clock = fakeClock(),
+    signal,
+  }: SeedTmdbRunOptions = {}
+): Promise<SeedTmdbRun> {
+  overridesDir ??= await mkdtemp(path.join(tmpdir(), "flicks-shop-overrides-"));
+  for (const [name, content] of Object.entries(overrides)) {
+    await writeFile(path.join(overridesDir, name), content);
+  }
+  const runs = await mkdtemp(path.join(tmpdir(), "flicks-shop-runs-"));
+  const log: string[] = [];
+  const exitCode = await main(["seed-tmdb", ...args], {
+    env: {
+      CATALOGUE_DATABASE_URL: testDatabaseUrl(),
+      RUNS_DIR: runs,
+      OVERRIDES_DIR: overridesDir,
+    },
+    log: (line) => log.push(...line.split("\n")),
+    tmdb,
+    clock,
+    signal,
+  });
+  const [runFolder] = await readdir(runs);
+  return {
+    exitCode,
+    log,
+    overrides: await readFiles(overridesDir),
+    files: runFolder ? await readFiles(path.join(runs, runFolder)) : {},
+  };
+}
+
+/** Every file under a folder, keyed by its path there. */
+async function readFiles(folder: string): Promise<Record<string, string>> {
+  const files: Record<string, string> = {};
+  for (const entry of await readdir(folder, {
+    recursive: true,
+    withFileTypes: true,
+  })) {
+    if (entry.isFile()) {
+      const file = path.join(entry.parentPath, entry.name);
+      files[path.relative(folder, file)] = await readFile(file, "utf8");
+    }
+  }
+  return files;
 }

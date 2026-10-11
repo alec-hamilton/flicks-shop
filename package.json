@@ -13,6 +13,7 @@
     "target:stop": "supabase stop --workdir supabase/target",
     "extract": "tsx pipeline/cli.ts extract",
     "transform": "tsx pipeline/cli.ts transform",
+    "seed-tmdb": "tsx pipeline/cli.ts seed-tmdb",
     "load": "tsx pipeline/cli.ts load",
     "run": "tsx pipeline/cli.ts run",
     "typecheck": "tsc --noEmit",

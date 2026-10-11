@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import type { ClientBase } from "pg";
@@ -10,6 +11,15 @@ import {
   possibleDuplicatePeople,
   reviewListFile,
 } from "./reviewLists";
+import { tmdbMediaTypes } from "./tmdb";
+import {
+  parseCandidates,
+  tmdbMatchColumns,
+  tmdbMatchesFile,
+  tmdbMatchStatuses,
+  type TmdbEntry,
+  type TmdbMatch,
+} from "./tmdbMatches";
 
 /**
  * Override files: decisions people make about the catalogue, which every `transform` applies so
@@ -22,7 +32,7 @@ import {
  */
 
 /** A row's values, keyed by the column of its temporary table. */
-type Values = Record<string, string | number>;
+type Values = Record<string, string | number | null>;
 
 /**
  * What one row says: its values, or what is wrong with it. Rows with the same `key` decide the
@@ -30,17 +40,27 @@ type Values = Record<string, string | number>;
  */
 type Reading = { values: Values; key?: string } | { problem: string };
 
-interface OverrideFile {
-  /** Its name in the overrides folder. */
+/** A CSV file of decisions, as a person saves it. */
+interface DecisionFile {
+  /** What problems with it call it: for an override file, its name in the overrides folder. */
   file: string;
   /** Columns the file must have. Any others, such as a review list's facts, are ignored. */
   columns: string[];
-  /** The temporary table the transform's steps read the file's rows from. */
-  table: string;
-  /** That table's columns, after `file` and `row_in_file`, with their SQL types. */
-  tableColumns: Record<string, "integer" | "text">;
   /** Reads one row's fields, by column. Null for a row that decides nothing. */
   read(fields: Record<string, string>): Reading | null;
+}
+
+interface OverrideFile extends DecisionFile {
+  /** The temporary table the transform's steps read the file's rows from. */
+  table: string;
+  /**
+   * That table's columns, after `file` and `row_in_file`, with their SQL types. A column is not
+   * null unless its type says null.
+   */
+  tableColumns: Record<
+    string,
+    "integer" | "text" | "integer null" | "text null"
+  >;
 }
 
 const largestInteger = 2 ** 31 - 1;
@@ -275,13 +295,142 @@ const placeholderDecisions: OverrideFile = {
   },
 };
 
+/** The match a confirmed or automatic row of the TMDB override file records, or what is wrong. */
+function readTmdbEntry(
+  fields: Record<string, string>
+): TmdbEntry | { problem: string } {
+  const mediaType = tmdbMediaTypes.find(
+    (t) => t === fields["Media type"].trim()
+  );
+  if (!mediaType) {
+    return {
+      problem: `Media type "${fields["Media type"]}" is not movie or tv`,
+    };
+  }
+  const id = readWholeNumber("TMDB ID", fields["TMDB ID"]);
+  if (typeof id !== "number") {
+    return id;
+  }
+  if (id <= 0) {
+    return { problem: `TMDB ID "${fields["TMDB ID"]}" is not positive` };
+  }
+  const posterPath = fields["Poster path"].trim();
+  if (posterPath !== "" && !/^\/\S+$/.test(posterPath)) {
+    return {
+      problem: `Poster path "${fields["Poster path"]}" is not a TMDB poster path`,
+    };
+  }
+  const language = fields["Original language"].trim();
+  if (language !== "" && !/^[a-z]{2}$/.test(language)) {
+    return {
+      problem: `Original language "${fields["Original language"]}" is not a two-letter code`,
+    };
+  }
+  return {
+    media_type: mediaType,
+    id,
+    poster_path: posterPath || null,
+    original_language: language || null,
+  };
+}
+
+/** One row of the TMDB override file, or what is wrong with it. Null for a blank row. */
+function readTmdbMatch(
+  fields: Record<string, string>
+): TmdbMatch | { problem: string } | null {
+  if (Object.values(fields).every((field) => field.trim() === "")) {
+    return null;
+  }
+  const titleNumber = readTitleNumber(fields["Title number"]);
+  if (typeof titleNumber !== "number") {
+    return titleNumber;
+  }
+  const written = fields.Status.trim();
+  const status = tmdbMatchStatuses.find((s) => s === written.toLowerCase());
+  if (!status) {
+    return {
+      problem: `Status "${written}" is not confirmed, automatic, uncertain or none`,
+    };
+  }
+  const candidates = parseCandidates(fields.Candidates);
+  if (!candidates) {
+    return { problem: "Candidates is not a list of TMDB candidates" };
+  }
+  const namesOne = [
+    "Media type",
+    "TMDB ID",
+    "Poster path",
+    "Original language",
+  ].some((column) => fields[column].trim() !== "");
+  let tmdb: TmdbEntry | null = null;
+  // A confirmed match names none when a reviewer said none of the candidates is the Title.
+  if (status === "automatic" || (status === "confirmed" && namesOne)) {
+    const entry = readTmdbEntry(fields);
+    if ("problem" in entry) {
+      return entry;
+    }
+    tmdb = entry;
+  } else if (status !== "confirmed" && namesOne) {
+    return {
+      problem: `Status ${status} names no TMDB film or series, so Media type, TMDB ID, Poster path and Original language must be blank`,
+    };
+  }
+  if (status === "uncertain" && candidates.length === 0) {
+    return { problem: "An uncertain match has no Candidates" };
+  }
+  return {
+    titleNumber,
+    name: fields.Name ?? "",
+    secondTitle: fields["Second title"] ?? "",
+    yearMade: fields["Year made"] ?? "",
+    status,
+    tmdb,
+    candidates,
+  };
+}
+
+/**
+ * What `seed-tmdb` found on TMDB for each Title, and what reviewers chose among its candidates.
+ * The seeder writes it (pipeline/tmdbMatches.ts).
+ */
+const tmdbMatches: OverrideFile = {
+  file: tmdbMatchesFile,
+  columns: tmdbMatchColumns,
+  table: "override_tmdb_match",
+  tableColumns: {
+    title_number: "integer",
+    status: "text",
+    media_type: "text null",
+    tmdb_id: "integer null",
+    poster_path: "text null",
+    original_language: "text null",
+  },
+  read: (fields) => {
+    const reading = readTmdbMatch(fields);
+    if (!reading || "problem" in reading) {
+      return reading;
+    }
+    const { titleNumber, status, tmdb } = reading;
+    return {
+      key: String(titleNumber),
+      values: {
+        title_number: titleNumber,
+        status,
+        media_type: tmdb?.media_type ?? null,
+        tmdb_id: tmdb?.id ?? null,
+        poster_path: tmdb?.poster_path ?? null,
+        original_language: tmdb?.original_language ?? null,
+      },
+    };
+  },
+};
+
 /**
  * Every override file, in the order overrides apply: Title merges, junk and keep decisions,
  * credit and person decisions, Language decisions, TMDB decisions, then website-edit
  * decisions. The transform's steps apply each where it belongs, in that order, so a decision
- * meets the catalogue the earlier ones made. Title merges, TMDB decisions and website-edit
- * decisions don't exist yet. Placeholder decisions only name lookups, which no other decision
- * depends on.
+ * meets the catalogue the earlier ones made. Title merges and website-edit decisions don't
+ * exist yet. Placeholder decisions only name lookups, which no other decision depends on.
  */
 const overrideFiles = [
   junkTitleNames,
@@ -290,12 +439,13 @@ const overrideFiles = [
   personDecisions,
   creditDecisions,
   languageDecisions,
+  tmdbMatches,
   placeholderDecisions,
 ];
 
 /** Something wrong with an override file. The run fails, and the file or row decides nothing. */
 export interface InvalidOverride {
-  /** Its name in the overrides folder. */
+  /** Its name in the overrides folder, or the path of a filled-in list as given. */
   file: string;
   /** As a spreadsheet numbers it: the header is row 1. Null for a problem with the whole file. */
   row: number | null;
@@ -323,11 +473,18 @@ function formatRows(rows: number[]): string {
   return `rows ${rows.slice(0, -1).join(", ")} and ${rows[rows.length - 1]}`;
 }
 
-/** Reads one override file into its valid rows and its problems. */
-async function readOverrideFile(
-  dir: string,
-  kind: OverrideFile
-): Promise<{ rows: OverrideRow[]; problems: InvalidOverride[] }> {
+/** A valid row of a decision file: its fields, by column, and its values. */
+interface ReadRow {
+  row: number;
+  fields: Record<string, string>;
+  values: Values;
+}
+
+/** Reads a decision file at a path into its valid rows and its problems. */
+async function readDecisionFile(
+  file: string,
+  kind: DecisionFile
+): Promise<{ rows: ReadRow[]; problems: InvalidOverride[] }> {
   const problem = (row: number | null, text: string) => ({
     rows: [],
     problems: [{ file: kind.file, row, problem: text }],
@@ -335,7 +492,7 @@ async function readOverrideFile(
 
   let records: string[][];
   try {
-    records = parseCsv(await readFile(path.join(dir, kind.file), "utf8"));
+    records = parseCsv(await readFile(file, "utf8"));
   } catch (error) {
     if (error instanceof CsvError) {
       return problem(error.row, error.message);
@@ -350,10 +507,10 @@ async function readOverrideFile(
   }
 
   const problems: InvalidOverride[] = [];
-  const readRows: { row: number; values: Values; key?: string }[] = [];
-  body.forEach((fields, i) => {
+  const readRows: (ReadRow & { key?: string })[] = [];
+  body.forEach((record, i) => {
     const row = i + 2;
-    if (fields.slice(columns.length).some((field) => field.trim() !== "")) {
+    if (record.slice(columns.length).some((field) => field.trim() !== "")) {
       problems.push({
         file: kind.file,
         row,
@@ -361,13 +518,14 @@ async function readOverrideFile(
       });
       return;
     }
-    const reading = kind.read(
-      Object.fromEntries(columns.map((column, j) => [column, fields[j] ?? ""]))
+    const fields = Object.fromEntries(
+      columns.map((column, j) => [column, record[j] ?? ""])
     );
+    const reading = kind.read(fields);
     if (reading && "problem" in reading) {
       problems.push({ file: kind.file, row, problem: reading.problem });
     } else if (reading) {
-      readRows.push({ row, ...reading });
+      readRows.push({ row, fields, ...reading });
     }
   });
 
@@ -395,11 +553,7 @@ async function readOverrideFile(
   return {
     rows: readRows
       .filter(({ row }) => !contradicted.has(row))
-      .map(({ row, values }) => ({
-        file: kind.file,
-        row_in_file: row,
-        ...values,
-      })),
+      .map(({ row, fields, values }) => ({ row, fields, values })),
     problems: problems.sort((a, b) => (a.row ?? 0) - (b.row ?? 0)),
   };
 }
@@ -427,12 +581,42 @@ export async function readOverrides(dir: string): Promise<Overrides> {
   };
   for (const kind of overrideFiles) {
     const { rows, problems } = present.includes(kind.file)
-      ? await readOverrideFile(dir, kind)
+      ? await readDecisionFile(path.join(dir, kind.file), kind)
       : { rows: [], problems: [] };
-    overrides.rows.set(kind.table, rows);
+    overrides.rows.set(
+      kind.table,
+      rows.map(({ row, values }) => ({
+        file: kind.file,
+        row_in_file: row,
+        ...values,
+      }))
+    );
     overrides.problems.push(...problems);
   }
   return overrides;
+}
+
+/**
+ * Reads the TMDB override file in a folder, checked as every transform checks it: its matches,
+ * one per Title number, or its problems. A file that isn't there has no matches.
+ */
+export async function readTmdbMatches(
+  dir: string
+): Promise<{ matches: TmdbMatch[]; problems: InvalidOverride[] }> {
+  if (!existsSync(path.join(dir, tmdbMatches.file))) {
+    return { matches: [], problems: [] };
+  }
+  const { rows, problems } = await readDecisionFile(
+    path.join(dir, tmdbMatches.file),
+    tmdbMatches
+  );
+  const matches = new Map<number, TmdbMatch>();
+  for (const { fields } of rows) {
+    // Valid rows of one Title agree on what they decide.
+    const match = readTmdbMatch(fields) as TmdbMatch;
+    matches.set(match.titleNumber, match);
+  }
+  return { matches: [...matches.values()], problems };
 }
 
 /**
@@ -446,7 +630,10 @@ export async function loadOverrides(
 ): Promise<void> {
   for (const kind of overrideFiles) {
     const columns = Object.entries(kind.tableColumns)
-      .map(([name, type]) => `${name} ${type} not null`)
+      .map(
+        ([name, type]) =>
+          `${name} ${type.endsWith(" null") ? type : `${type} not null`}`
+      )
       .join(", ");
     await client.query(
       `create temp table ${kind.table} (
@@ -472,4 +659,56 @@ export async function recordInvalidOverrides(
        from json_to_recordset($1::json) as p(file text, row integer, problem text)`,
     [JSON.stringify(overrides.problems)]
   );
+}
+
+/** A decision on the "Uncertain TMDB matches" list: a candidate's number, or null for None. */
+export interface TmdbDecision {
+  /** As a spreadsheet numbers it: the header is row 1. */
+  row: number;
+  titleNumber: number;
+  candidate: number | null;
+}
+
+/**
+ * Reads a filled-in "Uncertain TMDB matches" list, checking its shape: its decisions, or its
+ * problems. Problems name the file as `file` is written.
+ */
+export async function readTmdbDecisions(
+  file: string
+): Promise<{ decisions: TmdbDecision[]; problems: InvalidOverride[] }> {
+  const { rows, problems } = await readDecisionFile(file, {
+    file,
+    columns: ["Title number", "Decision"],
+    read: (fields) => {
+      const written = fields.Decision.trim();
+      if (written === "") {
+        return null;
+      }
+      const titleNumber = readTitleNumber(fields["Title number"]);
+      if (typeof titleNumber !== "number") {
+        return titleNumber;
+      }
+      let candidate: number | null = null;
+      if (written.toLowerCase() !== "none") {
+        if (!/^\d+$/.test(written) || Number(written) === 0) {
+          return {
+            problem: `Decision "${written}" is not None or a candidate's number`,
+          };
+        }
+        candidate = Number(written);
+      }
+      return {
+        key: String(titleNumber),
+        values: { title_number: titleNumber, candidate },
+      };
+    },
+  });
+  return {
+    decisions: rows.map(({ row, values }) => ({
+      row,
+      titleNumber: values.title_number as number,
+      candidate: values.candidate as number | null,
+    })),
+    problems,
+  };
 }

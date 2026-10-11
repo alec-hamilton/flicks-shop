@@ -7,6 +7,7 @@ import {
   overridesDir,
   runsDir,
   supabaseDatabaseUrl,
+  tmdbToken,
   type Environment,
 } from "./config";
 import { extract } from "./extract";
@@ -16,14 +17,32 @@ import { readOverrides } from "./overrides";
 import { reconcile, reconcileLoad } from "./reconciliation";
 import { formatSummary, writeReport, type Report } from "./report";
 import { writeReviewLists } from "./reviewLists";
+import {
+  catalogueTitles,
+  formatSeedingSummary,
+  seedingPassed,
+  seedTmdb,
+} from "./seedTmdb";
+import {
+  systemClock,
+  TmdbHttpClient,
+  type Clock,
+  type TmdbClient,
+} from "./tmdb";
 import { transform } from "./transform";
 
 export interface MainOptions {
   env: Environment;
   log: (line: string) => void;
+  /** The TMDB client `seed-tmdb` searches with, if not TMDB's API. */
+  tmdb?: TmdbClient;
+  clock?: Clock;
+  /** Stops `seed-tmdb` once it has finished the Title it is searching for. */
+  signal?: AbortSignal;
 }
 
-const usage = "Usage: tsx pipeline/cli.ts <extract | transform | load | run>";
+const usage =
+  "Usage: tsx pipeline/cli.ts <extract | transform | seed-tmdb [filled-in uncertain list] | load | run>";
 
 /**
  * Writes a run's report, and whatever else the run writes alongside it, logs its summary and
@@ -78,6 +97,40 @@ async function transformCommand(options: MainOptions): Promise<number> {
     return await finishRun(await reconcile(client, startedAt), options, (folder) =>
       writeReviewLists(client, folder)
     );
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Titles in the local clean catalogue -> the TMDB override file. Given a filled-in "Uncertain
+ * TMDB matches" list, records its decisions first.
+ */
+async function seedTmdbCommand(
+  options: MainOptions,
+  decisionsFile?: string
+): Promise<number> {
+  const tmdb = options.tmdb ?? new TmdbHttpClient(tmdbToken(options.env));
+  const client = new Client({
+    connectionString: catalogueDatabaseUrl(options.env),
+  });
+  await client.connect();
+  try {
+    const titles = await catalogueTitles(client);
+    const seeding = await seedTmdb({
+      titles,
+      tmdb,
+      overridesDir: overridesDir(options.env),
+      runsDir: runsDir(options.env),
+      decisionsFile,
+      clock: options.clock ?? systemClock,
+      signal: options.signal,
+    });
+    options.log(formatSeedingSummary(seeding));
+    if (seeding.folder) {
+      options.log(`Uncertain list and summary written to ${seeding.folder}`);
+    }
+    return seedingPassed(seeding) ? 0 : 1;
   } finally {
     await client.end();
   }
@@ -140,6 +193,8 @@ export function main(args: string[], options: MainOptions): Promise<number> {
       return extractCommand(options);
     case "transform":
       return transformCommand(options);
+    case "seed-tmdb":
+      return seedTmdbCommand(options, args[1]);
     case "load":
       return loadCommand(options);
     case "run":

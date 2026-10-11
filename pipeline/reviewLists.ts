@@ -98,6 +98,19 @@ export const caseAndSpacingCollisions: ReviewList = {
   facts: ["Lookup", "Code", "Legacy rows"],
 };
 
+/**
+ * Titles the TMDB seeder couldn't match with confidence, with the TMDB films and TV series it found
+ * that could be them, numbered. `seed-tmdb` writes this list, not `transform`. The default is None:
+ * no TMDB match. A decision is a candidate's number, or None.
+ */
+export const uncertainTmdbMatches: ReviewList = {
+  name: "uncertain-tmdb-matches",
+  title: "Uncertain TMDB matches",
+  audience: "staff",
+  facts: ["Title number", "Name", "Second title", "Year made", "Candidates"],
+};
+
+/** The lists `transform` writes. */
 export const reviewLists: ReviewList[] = [
   junkLookingTitles,
   possibleDuplicatePeople,
@@ -129,6 +142,31 @@ function factText(
   return value === null ? "" : String(value);
 }
 
+/** A row of a review list: the facts, keyed by the list's columns, and the default decision. */
+export interface ReviewListRow {
+  facts: Record<string, unknown>;
+  defaultDecision: string;
+}
+
+/** Writes a review list into a run's folder with an empty Decision column, even with no rows. */
+export async function writeReviewList(
+  folder: string,
+  list: ReviewList,
+  rows: ReviewListRow[]
+): Promise<void> {
+  const csv = formatCsv([
+    [...list.facts, "Default", "Decision"],
+    ...rows.map((r) => [
+      ...list.facts.map((column) => factText(list, r.facts, column)),
+      r.defaultDecision,
+      "",
+    ]),
+  ]);
+  const file = path.join(folder, reviewListPath(list));
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(file, csv);
+}
+
 /** Writes every review list the transform made into a run's folder, even an empty one. */
 export async function writeReviewLists(
   client: ClientBase,
@@ -136,20 +174,10 @@ export async function writeReviewLists(
 ): Promise<void> {
   for (const list of reviewLists) {
     const { rows } = await client.query(
-      `select facts, default_decision from pipeline.review_list_row
+      `select facts, default_decision as "defaultDecision" from pipeline.review_list_row
         where list = $1 order by id`,
       [list.name]
     );
-    const csv = formatCsv([
-      [...list.facts, "Default", "Decision"],
-      ...rows.map((r) => [
-        ...list.facts.map((column) => factText(list, r.facts, column)),
-        r.default_decision,
-        "",
-      ]),
-    ]);
-    const file = path.join(folder, reviewListPath(list));
-    await mkdir(path.dirname(file), { recursive: true });
-    await writeFile(file, csv);
+    await writeReviewList(folder, list, rows);
   }
 }
