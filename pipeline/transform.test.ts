@@ -19,13 +19,17 @@ import {
   legacyLocation,
   legacyLocations,
   legacyNationality,
+  legacyPerson,
   legacyRelease,
   legacyRent,
   legacyRental,
+  legacyRole,
+  legacyRoles,
   legacySpoken,
   legacyStatuses,
   legacyTitle,
   legacyTitleCategory,
+  legacyTitlePerson,
 } from "./testing/fixtures";
 import {
   connectTestDatabase,
@@ -622,7 +626,7 @@ describe("transform", () => {
               file: "junk-titles.csv",
               row: null,
               problem:
-                "Not an override file: they are junk-title-names.csv, bug-title-numbers.csv, junk-looking-titles-with-copies.csv, language-disagreements.csv and placeholder-lookups.csv",
+                "Not an override file: they are junk-title-names.csv, bug-title-numbers.csv, junk-looking-titles-with-copies.csv, possible-duplicate-people.csv, duplicate-credits.csv, language-disagreements.csv and placeholder-lookups.csv",
             },
           ],
         ],
@@ -3100,7 +3104,7 @@ describe("transform", () => {
         [
           "naming a kind of lookup there are no placeholders of",
           "Lookup,Code,Decision\nGenre,BI,Black Cinema\n",
-          [{ file: decisions, row: 2, problem: 'Lookup "Genre" is not Category' }],
+          [{ file: decisions, row: 2, problem: 'Lookup "Genre" is not Category or Role' }],
         ],
         [
           "with a blank code",
@@ -3236,6 +3240,846 @@ describe("transform", () => {
         balanced: true,
       });
       expect(summary).toContain("    dropped 1: Duplicate Country of the same Title");
+    });
+  });
+
+  describe("People and credits", () => {
+    async function roles() {
+      const { rows } = await db.query("select * from public.role order by id");
+      return rows;
+    }
+
+    async function people() {
+      const { rows } = await db.query("select * from public.person order by id");
+      return rows;
+    }
+
+    /** Each credit, as [Title number, person ID, Role ID, billing order, character name]. */
+    async function credits() {
+      const { rows } = await db.query(
+        "select * from public.credit order by title_number, person_id, role_id"
+      );
+      return rows.map((r) => [
+        r.title_number,
+        r.person_id,
+        r.role_id,
+        r.billing_order,
+        r.character_name,
+      ]);
+    }
+
+    /** People 101 to 105. */
+    const legacyPeople = [
+      legacyPerson(101, "ORSON ", "WELLES "),
+      legacyPerson(102, "CAROL ", "REED"),
+      legacyPerson(103, "TREVOR ", "HOWARD"),
+      legacyPerson(104, "CELIA ", "JOHNSON"),
+      legacyPerson(105, "DAVID ", "LEAN"),
+    ];
+
+    /** Titles 9, 1234 and 5678, the Roles, people 101 to 105 and the given credits. */
+    function withCredits(
+      titleperson: StagingRow[],
+      fixture: LegacyFixture = {}
+    ): LegacyFixture {
+      return withCopies([], {
+        title: [
+          legacyTitle({ titleid: 9, title1: "THE LADYKILLERS" }),
+          legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" }),
+          legacyTitle({ titleid: 5678, title1: "BRIEF ENCOUNTER" }),
+        ],
+        role: legacyRoles,
+        person: legacyPeople,
+        titleperson,
+        ...fixture,
+      });
+    }
+
+    it("should credit each person on each Title in their Role, with their billing order and character name", async () => {
+      await loadLegacyFixture(
+        db,
+        withCredits(
+          [
+            legacyTitlePerson(1, 1234, 102, 1, 1),
+            legacyTitlePerson(2, 1234, 101, 2, 2, " Harry Lime "),
+            legacyTitlePerson(3, 1234, 101, 8, 3),
+            legacyTitlePerson(4, 5678, 103, 2, 1, "Alec Harvey"),
+            legacyTitlePerson(5, 5678, 105, 1, null),
+          ],
+          {
+            role: [
+              legacyRole(1, "Director", "Director of", "Directed by"),
+              legacyRole(2, " Star ", "Starred in", "Starring"),
+              legacyRole(8, "Screenplay", " ", null),
+            ],
+            person: [
+              legacyPerson(101, "ORSON ", "WELLES ", {
+                pseudonyms: "GEORGE ORSON WELLES ",
+                description: " (DIRECTOR) ",
+              }),
+              legacyPerson(102, "CAROL ", "REED"),
+              legacyPerson(103, null, "HOWARD", { pseudonyms: " " }),
+              legacyPerson(105, "DAVID ", " "),
+            ],
+          }
+        )
+      );
+
+      const { exitCode, report } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(await roles()).toEqual([
+        {
+          id: 1,
+          description: "Director",
+          title_verb: "Director of",
+          person_verb: "Directed by",
+          placeholder: false,
+        },
+        {
+          id: 2,
+          description: "Star",
+          title_verb: "Starred in",
+          person_verb: "Starring",
+          placeholder: false,
+        },
+        {
+          id: 8,
+          description: "Screenplay",
+          title_verb: null,
+          person_verb: null,
+          placeholder: false,
+        },
+      ]);
+      expect(await people()).toEqual([
+        {
+          id: 101,
+          forenames: "ORSON",
+          surname: "WELLES",
+          pseudonyms: "GEORGE ORSON WELLES",
+          biography: "(DIRECTOR)",
+        },
+        { id: 102, forenames: "CAROL", surname: "REED", pseudonyms: null, biography: null },
+        { id: 103, forenames: null, surname: "HOWARD", pseudonyms: null, biography: null },
+        { id: 105, forenames: "DAVID", surname: null, pseudonyms: null, biography: null },
+      ]);
+      expect(await credits()).toEqual([
+        [1234, 101, 2, 2, "Harry Lime"],
+        [1234, 101, 8, 3, null],
+        [1234, 102, 1, 1, null],
+        [5678, 103, 2, 1, "Alec Harvey"],
+        [5678, 105, 1, null, null],
+      ]);
+      for (const [source, target, rows] of [
+        ["legacy.role", "public.role", 3],
+        ["legacy.person", "public.person", 4],
+        ["legacy.titleperson", "public.credit", 5],
+      ]) {
+        expect(report.tables).toContainEqual({
+          source,
+          target,
+          read: rows,
+          written: rows,
+          dropped: {},
+          rejected: {},
+          difference: 0,
+          balanced: true,
+        });
+      }
+    });
+
+    it("should drop a credit of person 0, or of no person, under a named rule", async () => {
+      await loadLegacyFixture(
+        db,
+        withCredits([
+          legacyTitlePerson(1, 1234, 101, 2, 1),
+          legacyTitlePerson(2, 1234, 0, 2, 2),
+          legacyTitlePerson(3, 5678, 0, 1, 1),
+          legacyTitlePerson(4, 5678, -1, 2, 2),
+          legacyTitlePerson(5, 5678, null, 2, 3),
+        ])
+      );
+
+      const { exitCode, report, summary } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(await credits()).toEqual([[1234, 101, 2, 1, null]]);
+      expect(report.tables).toContainEqual(
+        expect.objectContaining({
+          source: "legacy.titleperson",
+          read: 5,
+          written: 1,
+          dropped: { "Credit of no person": 4 },
+          rejected: {},
+          balanced: true,
+        })
+      );
+      expect(summary).toContain("    dropped 4: Credit of no person");
+    });
+
+    it("should account for every credit it can't write, rejecting those to missing Titles", async () => {
+      await loadLegacyFixture(
+        db,
+        withCredits(
+          [
+            legacyTitlePerson(1, 1234, 101, 2, 1),
+            legacyTitlePerson(2, 999, 101, 2, 1),
+            legacyTitlePerson(3, 3001, 101, 2, 1),
+            legacyTitlePerson(4, 2719, 101, 2, 1),
+            legacyTitlePerson(5, null, 101, 2, 1),
+            legacyTitlePerson(6, 5678, 999, 2, 1),
+            legacyTitlePerson(7, 5678, 102, null, 2),
+            legacyTitlePerson(8, 5678, 102, 0, 3),
+            legacyTitlePerson(9, 5678, 103, 2, -5),
+          ],
+          {
+            title: [
+              legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" }),
+              // A junk Title with no Copies, dropped.
+              legacyTitle({ titleid: 2719, title1: null }),
+              // Rejected for its rating.
+              legacyTitle({ titleid: 3001, rating: 9 }),
+              legacyTitle({ titleid: 5678, title1: "BRIEF ENCOUNTER" }),
+            ],
+          }
+        )
+      );
+
+      const { exitCode, report } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(await credits()).toEqual([[1234, 101, 2, 1, null]]);
+      expect(report.tables).toContainEqual({
+        source: "legacy.titleperson",
+        target: "public.credit",
+        read: 9,
+        written: 1,
+        dropped: { "Credit of a dropped junk Title": 1 },
+        rejected: {
+          "Billing order is not positive": 1,
+          "Credit has no Role": 2,
+          "Credit has no Title": 1,
+          "Person ID is not a person": 1,
+          "Title number is not a Title": 2,
+        },
+        difference: 0,
+        balanced: true,
+      });
+      expect(await rejects()).toEqual(
+        expect.arrayContaining([
+          {
+            source_table: "legacy.titleperson",
+            source_key: "2",
+            reason: "Title number is not a Title",
+          },
+        ])
+      );
+    });
+
+    it("should drop a person with no credits in the catalogue under a named rule, and reject one with no name along with their credits", async () => {
+      await loadLegacyFixture(
+        db,
+        withCredits(
+          [
+            legacyTitlePerson(1, 1234, 101, 2, 1),
+            legacyTitlePerson(2, 999, 102, 1, 1),
+            legacyTitlePerson(3, 5678, 104, 2, 1),
+            legacyTitlePerson(4, 5678, 106, 2, 2),
+            legacyTitlePerson(5, 5678, 0, 2, 3),
+          ],
+          {
+            person: [
+              legacyPerson(101, "ORSON ", "WELLES "),
+              // Credited only on a Title that doesn't exist.
+              legacyPerson(102, "CAROL ", "REED"),
+              // Never credited.
+              legacyPerson(103, "TREVOR ", "HOWARD"),
+              legacyPerson(104, null, " "),
+              legacyPerson(105, null, null),
+              legacyPerson(106, "CELIA", null),
+            ],
+          }
+        )
+      );
+
+      const { exitCode, report } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect((await people()).map((p) => p.id)).toEqual([101, 106]);
+      expect(await credits()).toEqual([
+        [1234, 101, 2, 1, null],
+        [5678, 106, 2, 2, null],
+      ]);
+      expect(report.tables).toContainEqual({
+        source: "legacy.person",
+        target: "public.person",
+        read: 6,
+        written: 2,
+        dropped: { "Person with no credits in the catalogue": 3 },
+        rejected: { "Person has no name": 1 },
+        difference: 0,
+        balanced: true,
+      });
+      expect(report.tables).toContainEqual(
+        expect.objectContaining({
+          source: "legacy.titleperson",
+          written: 2,
+          dropped: { "Credit of no person": 1 },
+          rejected: { "Person was rejected": 1, "Title number is not a Title": 1 },
+          balanced: true,
+        })
+      );
+    });
+
+    describe("with the same name as another person", () => {
+      const peopleList = "review-lists/staff/possible-duplicate-people.csv";
+
+      /**
+       * Orson Welles three times (101, 107 and 108) and Carol Reed twice (102 and 109), with a
+       * credit each, and an Orson Welles with no credits (111).
+       */
+      function withSameNames(): LegacyFixture {
+        return withCredits(
+          [
+            legacyTitlePerson(1, 1234, 102, 1, 1),
+            legacyTitlePerson(2, 1234, 101, 2, 2, "Harry Lime"),
+            legacyTitlePerson(3, 9, 107, 2, 1),
+            legacyTitlePerson(4, 5678, 108, 8, 1),
+            legacyTitlePerson(5, 5678, 109, 1, 2),
+            legacyTitlePerson(6, 5678, 110, 1, 3),
+            legacyTitlePerson(7, 1234, 107, 2, 3),
+            legacyTitlePerson(8, 1234, 107, 2, 4),
+          ],
+          {
+            person: [
+              legacyPerson(101, "ORSON ", "WELLES "),
+              legacyPerson(102, "CAROL ", "REED"),
+              legacyPerson(107, "orson ", "welles", { pseudonyms: "ORSON WELLES JR" }),
+              legacyPerson(108, null, "ORSON  WELLES"),
+              legacyPerson(109, "CAROLREED", null),
+              legacyPerson(110, "DAVID ", "LEAN"),
+              legacyPerson(111, "ORSON", "WELLES"),
+            ],
+          }
+        );
+      }
+
+      it("should list people with the same name, ignoring case and spacing, for Dave or staff, keeping them both by default", async () => {
+        await loadLegacyFixture(db, withSameNames());
+
+        const { exitCode, report, summary, reviewLists } = await runTransform();
+
+        expect(exitCode).toBe(0);
+        expect((await people()).map((p) => p.id)).toEqual([101, 102, 107, 108, 109, 110]);
+        expect(reviewLists[peopleList]).toEqual(
+          [
+            "﻿Person ID,Name,Pseudonyms,Same name as,Credits,Example credits,Default,Decision",
+            '102,CAROL REED,,109,1,"1234 THE THIRD MAN (1949), Director",Keep both,',
+            '109,CAROLREED,,102,1,"5678 BRIEF ENCOUNTER (1949), Director",Keep both,',
+            '101,ORSON WELLES,,"107, 108",1,"1234 THE THIRD MAN (1949), Star",Keep both,',
+            '107,orson welles,ORSON WELLES JR,"101, 108",2,"9 THE LADYKILLERS (1949), Star; 1234 THE THIRD MAN (1949), Star",Keep both,',
+            '108,ORSON  WELLES,,"101, 107",1,"5678 BRIEF ENCOUNTER (1949), Screenplay",Keep both,',
+            "",
+          ].join("\n")
+        );
+        expect(report.reviewLists).toContainEqual({
+          file: peopleList,
+          title: "Possible duplicate people",
+          audience: "staff",
+          rows: 5,
+        });
+        expect(summary).toContain(`  ${peopleList}: 5 rows, for Dave or staff`);
+      });
+
+      const decisions = "possible-duplicate-people.csv";
+
+      it("should merge a person into the one a saved decision says they duplicate, on every later run, keeping one credit per Title and Role", async () => {
+        await loadLegacyFixture(db, withSameNames());
+        const listed = await runTransform();
+        const filledIn = listed.reviewLists[peopleList]
+          .replace(/^(10[78],.*,Keep both,)$/gm, "$1101")
+          .replace(/^(109,.*,Keep both,)$/m, "$1 102 ")
+          .concat("101,,,,,,,keep  both\n");
+
+        for (const later of [1, 2]) {
+          const run = await runTransform({ [decisions]: filledIn });
+
+          expect([later, run.exitCode]).toEqual([later, 0]);
+          expect(run.report.invalidOverrides).toEqual([]);
+          expect((await people()).map((p) => p.id)).toEqual([101, 102, 110]);
+          // 107's credits in 1234 join 101's, which is billed best.
+          expect(await credits()).toEqual([
+            [9, 101, 2, 1, null],
+            [1234, 101, 2, 2, "Harry Lime"],
+            [1234, 102, 1, 1, null],
+            [5678, 101, 8, 1, null],
+            [5678, 102, 1, 2, null],
+            [5678, 110, 1, 3, null],
+          ]);
+          expect(run.report.tables).toContainEqual(
+            expect.objectContaining({
+              source: "legacy.person",
+              written: 3,
+              dropped: {
+                "Duplicate person merged by a reviewer": 3,
+                "Person with no credits in the catalogue": 1,
+              },
+              rejected: {},
+              balanced: true,
+            })
+          );
+          expect(run.report.tables).toContainEqual(
+            expect.objectContaining({
+              source: "legacy.titleperson",
+              written: 6,
+              dropped: { "Duplicate credit of the same Title, person and Role": 2 },
+              rejected: {},
+              balanced: true,
+            })
+          );
+          // Still listed, kept apart by default.
+          expect(run.reviewLists[peopleList]).toEqual(listed.reviewLists[peopleList]);
+          // The credits the merge brings together are listed as duplicates.
+          expect(
+            parseCsv(run.reviewLists["review-lists/staff/duplicate-credits.csv"])
+              .slice(1)
+              .map(([title, , person, , role, , credits, chosen]) => [
+                title,
+                person,
+                role,
+                credits,
+                chosen,
+              ])
+          ).toEqual([
+            ["1234", "101", "2", "2 (billed 2, as Harry Lime); 7 (billed 3); 8 (billed 4)", "2"],
+          ]);
+        }
+      });
+
+      it("should apply credit decisions to the credits a merge brings together", async () => {
+        await loadLegacyFixture(db, withSameNames());
+
+        const { exitCode, report } = await runTransform({
+          [decisions]: "Person ID,Decision\n107,101\n",
+          "duplicate-credits.csv": "Title number,Person ID,Role ID,Decision\n1234,101,2,7\n",
+        });
+
+        expect(exitCode).toBe(0);
+        expect(report.invalidOverrides).toEqual([]);
+        expect(await credits()).toContainEqual([1234, 101, 2, 3, null]);
+      });
+
+      it.each([
+        [
+          "naming an unknown person",
+          "Person ID,Decision\n999,101\n998,Keep both\n",
+          [
+            { file: decisions, row: 2, problem: "Person 999 is not in the catalogue" },
+            { file: decisions, row: 3, problem: "Person 998 is not in the catalogue" },
+          ],
+        ],
+        [
+          "saying a person duplicates one who isn't in the catalogue",
+          "Person ID,Decision\n107,999\n108,111\n",
+          [
+            { file: decisions, row: 2, problem: "Person 999 is not in the catalogue" },
+            { file: decisions, row: 3, problem: "Person 111 is not in the catalogue" },
+          ],
+        ],
+        [
+          "saying a person duplicates themself",
+          "Person ID,Decision\n107,107\n",
+          [{ file: decisions, row: 2, problem: "Person 107 can't duplicate itself" }],
+        ],
+        [
+          "saying a person duplicates one who duplicates another",
+          "Person ID,Decision\n107,108\n108,101\n",
+          [
+            {
+              file: decisions,
+              row: 2,
+              problem: "Person 108 is itself a duplicate of person 101",
+            },
+          ],
+        ],
+        [
+          "saying two people duplicate each other",
+          "Person ID,Decision\n107,101\n101,107\n",
+          [
+            {
+              file: decisions,
+              row: 2,
+              problem: "Person 101 is itself a duplicate of person 107",
+            },
+            {
+              file: decisions,
+              row: 3,
+              problem: "Person 107 is itself a duplicate of person 101",
+            },
+          ],
+        ],
+        [
+          "with a decision that isn't Keep both or a Person ID",
+          "Person ID,Decision\n107,Orson\n",
+          [{ file: decisions, row: 2, problem: 'Decision "Orson" is not Keep both or a Person ID' }],
+        ],
+        [
+          "with contradictory rows",
+          "Person ID,Decision\n107,101\n107,Keep both\n107, 101\n",
+          [
+            { file: decisions, row: 2, problem: "Contradicts row 3" },
+            { file: decisions, row: 3, problem: "Contradicts rows 2 and 4" },
+            { file: decisions, row: 4, problem: "Contradicts row 3" },
+          ],
+        ],
+        [
+          "with no Person ID column",
+          "Name,Decision\nORSON WELLES,101\n",
+          [{ file: decisions, row: 1, problem: "No Person ID column" }],
+        ],
+      ])(
+        "should fail the run on a person decision %s, naming the file and row",
+        async (_, file, invalidOverrides) => {
+          await loadLegacyFixture(db, withSameNames());
+
+          const { exitCode, report } = await runTransform({ [decisions]: file });
+
+          expect(exitCode).toBe(1);
+          expect(report.invalidOverrides).toEqual(invalidOverrides);
+          // An invalid decision merges no one.
+          expect((await people()).map((p) => p.id)).toContain(107);
+        }
+      );
+    });
+
+    describe("when a person is credited twice in the same Title and Role", () => {
+      const duplicateList = "review-lists/staff/duplicate-credits.csv";
+
+      /**
+       * Orson Welles (101) starring in Title 1234 three times, Trevor Howard (103) twice in
+       * 5678 with the same billing, and duplicates that are rejected or dropped anyway.
+       */
+      function withDuplicateCredits(): LegacyFixture {
+        return withCredits([
+          legacyTitlePerson(1, 1234, 101, 2, 5, "Harry"),
+          legacyTitlePerson(2, 1234, 101, 2, 2, "Harry Lime"),
+          legacyTitlePerson(3, 1234, 101, 8, 3),
+          legacyTitlePerson(4, 1234, 101, 2, null),
+          legacyTitlePerson(5, 5678, 103, 2, 1),
+          legacyTitlePerson(6, 5678, 103, 2, 1, "Alec"),
+          legacyTitlePerson(7, 5678, 104, 2, 2),
+          legacyTitlePerson(8, 999, 101, 2, 1),
+          legacyTitlePerson(9, 999, 101, 2, 2),
+          legacyTitlePerson(10, 5678, 0, 2, 1),
+          legacyTitlePerson(11, 5678, 0, 2, 2),
+        ]);
+      }
+
+      it("should keep the best-billed credit, the first if they tie, and list the group for Dave or staff with it as the default", async () => {
+        await loadLegacyFixture(db, withDuplicateCredits());
+
+        const { exitCode, report, summary, reviewLists } = await runTransform();
+
+        expect(exitCode).toBe(0);
+        expect(await credits()).toEqual([
+          [1234, 101, 2, 2, "Harry Lime"],
+          [1234, 101, 8, 3, null],
+          [5678, 103, 2, 1, null],
+          [5678, 104, 2, 2, null],
+        ]);
+        expect(report.tables).toContainEqual({
+          source: "legacy.titleperson",
+          target: "public.credit",
+          read: 11,
+          written: 4,
+          dropped: {
+            "Credit of no person": 2,
+            "Duplicate credit of the same Title, person and Role": 3,
+          },
+          rejected: { "Title number is not a Title": 2 },
+          difference: 0,
+          balanced: true,
+        });
+        expect(reviewLists[duplicateList]).toEqual(
+          [
+            "﻿Title number,Name,Person ID,Person,Role ID,Role,Credits,Default,Decision",
+            '1234,THE THIRD MAN,101,ORSON WELLES,2,Star,"2 (billed 2, as Harry Lime); 1 (billed 5, as Harry); 4 (unbilled)",2,',
+            '5678,BRIEF ENCOUNTER,103,TREVOR HOWARD,2,Star,"5 (billed 1); 6 (billed 1, as Alec)",5,',
+            "",
+          ].join("\n")
+        );
+        expect(report.reviewLists).toContainEqual({
+          file: duplicateList,
+          title: "Duplicate credits",
+          audience: "staff",
+          rows: 2,
+        });
+        expect(summary).toContain(`  ${duplicateList}: 2 rows, for Dave or staff`);
+      });
+
+      const decisions = "duplicate-credits.csv";
+
+      it("should keep the credit a saved decision chooses instead, on every later run", async () => {
+        await loadLegacyFixture(db, withDuplicateCredits());
+        const listed = await runTransform();
+        // A decision copied forward twice says the same thing twice.
+        const filledIn = listed.reviewLists[duplicateList]
+          .replace("4 (unbilled)\",2,", "4 (unbilled)\",2, 1 ")
+          .concat("5678,,103,,2,,,,6\n")
+          .concat(" 5678 ,, 103,, 2,,,, 6\n");
+
+        for (const later of [1, 2]) {
+          const run = await runTransform({ [decisions]: filledIn });
+
+          expect([later, run.exitCode]).toEqual([later, 0]);
+          expect(run.report.invalidOverrides).toEqual([]);
+          expect(await credits()).toEqual([
+            [1234, 101, 2, 5, "Harry"],
+            [1234, 101, 8, 3, null],
+            [5678, 103, 2, 1, "Alec"],
+            [5678, 104, 2, 2, null],
+          ]);
+          expect(run.report.tables).toContainEqual(
+            expect.objectContaining({
+              source: "legacy.titleperson",
+              written: 4,
+              dropped: {
+                "Credit of no person": 2,
+                "Duplicate credit of the same Title, person and Role": 3,
+              },
+              balanced: true,
+            })
+          );
+          // Still listed, with the best-billed credit as the default.
+          expect(run.reviewLists[duplicateList]).toEqual(listed.reviewLists[duplicateList]);
+        }
+      });
+
+      it.each([
+        [
+          "naming an unknown Title",
+          "Title number,Person ID,Role ID,Decision\n99,101,2,1\n",
+          [{ file: decisions, row: 2, problem: "Title 99 is not in the catalogue" }],
+        ],
+        [
+          "naming an unknown person",
+          "Title number,Person ID,Role ID,Decision\n1234,999,2,1\n",
+          [{ file: decisions, row: 2, problem: "Person 999 is not in the catalogue" }],
+        ],
+        [
+          "naming an unknown Role",
+          "Title number,Person ID,Role ID,Decision\n1234,101,99,1\n",
+          [{ file: decisions, row: 2, problem: "Role 99 is not a Role" }],
+        ],
+        [
+          "choosing a credit from outside the group",
+          "Title number,Person ID,Role ID,Decision\n1234,101,2,3\n1234,101,8,8\n",
+          [
+            {
+              file: decisions,
+              row: 2,
+              problem: "Credit 3 is not a credit of person 101 as Role 2 in Title 1234",
+            },
+            {
+              file: decisions,
+              row: 3,
+              problem: "Credit 8 is not a credit of person 101 as Role 8 in Title 1234",
+            },
+          ],
+        ],
+        [
+          "with a Decision that isn't a whole number",
+          "Title number,Person ID,Role ID,Decision\n1234,101,2,the first\n",
+          [{ file: decisions, row: 2, problem: 'Decision "the first" is not a whole number' }],
+        ],
+        [
+          "with a Person ID that isn't a whole number",
+          "Title number,Person ID,Role ID,Decision\n1234,WELLES,2,1\n",
+          [{ file: decisions, row: 2, problem: 'Person ID "WELLES" is not a whole number' }],
+        ],
+        [
+          "with no Role ID column",
+          "Title number,Person ID,Decision\n1234,101,1\n",
+          [{ file: decisions, row: 1, problem: "No Role ID column" }],
+        ],
+        [
+          "with contradictory rows",
+          "Title number,Person ID,Role ID,Decision\n1234,101,2,1\n1234, 101 ,2,4\n",
+          [
+            { file: decisions, row: 2, problem: "Contradicts row 3" },
+            { file: decisions, row: 3, problem: "Contradicts row 2" },
+          ],
+        ],
+      ])(
+        "should fail the run on a credit decision %s, naming the file and row",
+        async (_, file, invalidOverrides) => {
+          await loadLegacyFixture(db, withDuplicateCredits());
+
+          const { exitCode, report } = await runTransform({ [decisions]: file });
+
+          expect(exitCode).toBe(1);
+          expect(report.invalidOverrides).toEqual(invalidOverrides);
+          // An invalid decision decides nothing: the best-billed credit is kept.
+          expect(await credits()).toContainEqual([1234, 101, 2, 2, "Harry Lime"]);
+        }
+      );
+    });
+
+    it("should report the groups of duplicate credits, in legacy and written, and the placeholder Roles", async () => {
+      await loadLegacyFixture(
+        db,
+        withCredits([
+          legacyTitlePerson(1, 1234, 101, 2, 2),
+          legacyTitlePerson(2, 1234, 101, 2, 3),
+          legacyTitlePerson(3, 5678, 103, 2, 1),
+          legacyTitlePerson(4, 5678, 103, 2, 1),
+          legacyTitlePerson(5, 5678, 103, 2, 4),
+          legacyTitlePerson(6, 9, 104, 3, 1),
+          legacyTitlePerson(7, 9, 105, 12, 1),
+          legacyTitlePerson(8, 9, 0, 2, 1),
+          legacyTitlePerson(9, 9, 0, 2, 1),
+        ])
+      );
+
+      const { exitCode, report, summary } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      // Person 0's credits are dropped by rule, so their group isn't written.
+      expect(report.credits).toEqual({
+        duplicateGroupsInLegacy: 3,
+        duplicateGroupsWritten: 2,
+        placeholderRoles: 2,
+      });
+      expect(summary).toContain(
+        [
+          "Credits",
+          "  3 groups of legacy credits with the same Title, person and Role",
+          "  2 groups of duplicate credits, each written as one",
+          "  2 placeholder Roles",
+        ].join("\n")
+      );
+    });
+
+    describe("with Role IDs legacy has no Role for", () => {
+      const placeholderList = "review-lists/developer/placeholder-lookups.csv";
+      const decisions = "placeholder-lookups.csv";
+
+      /** Credits in Roles 3 and 12, which legacy has lost, and 13 on a missing Title only. */
+      function withUnknownRoles(): LegacyFixture {
+        return withCredits([
+          legacyTitlePerson(1, 1234, 101, 2, 1),
+          legacyTitlePerson(2, 1234, 103, 3, 2),
+          legacyTitlePerson(3, 5678, 103, 3, 2),
+          legacyTitlePerson(4, 5678, 104, 12, 3),
+          legacyTitlePerson(5, 999, 105, 13, 1),
+        ]);
+      }
+
+      /** Each placeholder Role, as [ID, description, title verb]. */
+      async function placeholders() {
+        return (await roles())
+          .filter((r) => r.placeholder)
+          .map((r) => [r.id, r.description, r.title_verb]);
+      }
+
+      it("should recreate Role 3 as Supporting and the others as flagged placeholders, and list them for the developer", async () => {
+        await loadLegacyFixture(db, withUnknownRoles());
+
+        const { exitCode, report, summary, reviewLists } = await runTransform();
+
+        expect(exitCode).toBe(0);
+        // Role 3 as the old system's sp_load_roles created it.
+        expect(await placeholders()).toEqual([
+          [3, "Supporting", "Supporting role in"],
+          [12, null, null],
+          // Its only credit is rejected, but its Role still resolves.
+          [13, null, null],
+        ]);
+        expect((await roles()).find((r) => r.id === 3)).toEqual({
+          id: 3,
+          description: "Supporting",
+          title_verb: "Supporting role in",
+          person_verb: null,
+          placeholder: true,
+        });
+        expect(await credits()).toEqual([
+          [1234, 101, 2, 1, null],
+          [1234, 103, 3, 2, null],
+          [5678, 103, 3, 2, null],
+          [5678, 104, 12, 3, null],
+        ]);
+        expect(report.tables).toContainEqual(
+          expect.objectContaining({ source: "legacy.role", read: 4, written: 4, balanced: true })
+        );
+        expect(reviewLists[placeholderList]).toEqual(
+          [
+            "﻿Lookup,Code,Name from,Titles,Example Titles,Default,Decision",
+            "Role,3,Old system's sp_load_roles,2,1234 THE THIRD MAN; 5678 BRIEF ENCOUNTER,Supporting,",
+            "Role,12,,1,5678 BRIEF ENCOUNTER,,",
+            "Role,13,,0,,,",
+            "",
+          ].join("\n")
+        );
+        expect(summary).toContain(`  ${placeholderList}: 3 rows, for the developer`);
+      });
+
+      it("should give a placeholder Role the name a saved decision gives it, on every later run", async () => {
+        await loadLegacyFixture(db, withUnknownRoles());
+        const listed = await runTransform();
+        const filledIn = listed.reviewLists[placeholderList]
+          .replace("5678 BRIEF ENCOUNTER,,", "5678 BRIEF ENCOUNTER,, Cinematographer ")
+          .concat("role, 3 ,,,,,Supporting actor\n");
+
+        for (const later of [1, 2]) {
+          const run = await runTransform({ [decisions]: filledIn });
+
+          expect([later, run.exitCode]).toEqual([later, 0]);
+          expect(run.report.invalidOverrides).toEqual([]);
+          expect(await placeholders()).toEqual([
+            [3, "Supporting actor", "Supporting role in"],
+            [12, "Cinematographer", null],
+            [13, null, null],
+          ]);
+          // Still listed, with the name it would have without a decision.
+          expect(run.reviewLists[placeholderList]).toEqual(listed.reviewLists[placeholderList]);
+        }
+      });
+
+      it.each([
+        [
+          "naming a Role that isn't a placeholder",
+          "Lookup,Code,Decision\nRole,2,Lead\nRole,99,Grip\n",
+          [
+            { file: decisions, row: 2, problem: "Role 2 is not a placeholder Role" },
+            { file: decisions, row: 3, problem: "Role 99 is not a placeholder Role" },
+          ],
+        ],
+        [
+          "with a Role code that isn't a whole number",
+          "Lookup,Code,Decision\nRole,SUP,Supporting\n",
+          [{ file: decisions, row: 2, problem: 'Code "SUP" is not a whole number' }],
+        ],
+      ])(
+        "should fail the run on a placeholder decision %s, naming the file and row",
+        async (_, file, invalidOverrides) => {
+          await loadLegacyFixture(db, withUnknownRoles());
+
+          const { exitCode, report } = await runTransform({ [decisions]: file });
+
+          expect(exitCode).toBe(1);
+          expect(report.invalidOverrides).toEqual(invalidOverrides);
+          // An invalid decision renames nothing.
+          expect((await roles()).map((r) => [r.id, r.description])).toEqual([
+            [1, "Director"],
+            [2, "Star"],
+            [3, "Supporting"],
+            [4, "Producer"],
+            [8, "Screenplay"],
+            [12, null],
+            [13, null],
+          ]);
+        }
+      );
     });
   });
 
@@ -3456,6 +4300,22 @@ describe("transform", () => {
         legacyNationality(3, 3, "us"),
         legacyNationality(4, 77, "FR"),
       ],
+      role: legacyRoles,
+      person: [
+        legacyPerson(1, "ORSON ", "WELLES"),
+        legacyPerson(2, "orson", "welles "),
+        legacyPerson(3, null, " "),
+        legacyPerson(4, "CAROL", "REED"),
+        legacyPerson(5, "DAVID", "LEAN"),
+      ],
+      titleperson: [
+        legacyTitlePerson(1, 1, 1, 2, 2),
+        legacyTitlePerson(2, 1, 1, 2, 1),
+        legacyTitlePerson(3, 1, 2, 3, 3),
+        legacyTitlePerson(4, 1, 0, 2, 3),
+        legacyTitlePerson(5, 77, 4, 1, 1),
+        legacyTitlePerson(6, 1, 3, 12, 4),
+      ],
     });
 
     function everythingOut() {
@@ -3473,6 +4333,9 @@ describe("transform", () => {
         "select * from public.title_category order by title_number, position",
         "select * from public.country order by code",
         "select * from public.title_country order by title_number, country_code",
+        "select * from public.role order by id",
+        "select * from public.person order by id",
+        "select * from public.credit order by title_number, person_id, role_id",
         "select * from pipeline.rejected_row order by id",
         "select * from pipeline.dropped_row order by id",
         "select * from pipeline.review_list_row order by id",
@@ -3490,7 +4353,13 @@ describe("transform", () => {
       expect.objectContaining({ title: "Language disagreements", rows: 1 })
     );
     expect(first.report.reviewLists).toContainEqual(
-      expect.objectContaining({ title: "Placeholder lookups", rows: 3 })
+      expect.objectContaining({ title: "Placeholder lookups", rows: 5 })
+    );
+    expect(first.report.reviewLists).toContainEqual(
+      expect.objectContaining({ title: "Duplicate credits", rows: 1 })
+    );
+    expect(first.report.reviewLists).toContainEqual(
+      expect.objectContaining({ title: "Possible duplicate people", rows: 2 })
     );
     expect(first.report.reviewLists).toContainEqual(
       expect.objectContaining({ title: "Case and spacing collisions", rows: 6 })
@@ -3502,12 +4371,14 @@ describe("transform", () => {
       second.report.copyLabelCollisions,
       second.report.popularity,
       second.report.categories,
+      second.report.credits,
     ]).toEqual([
       first.report.tables,
       first.report.checks,
       first.report.copyLabelCollisions,
       first.report.popularity,
       first.report.categories,
+      first.report.credits,
     ]);
   });
 
@@ -3772,6 +4643,9 @@ describe("transform", () => {
         ["legacy.titlecategory", 0],
         ["legacy.country", 0],
         ["legacy.nationality", 0],
+        ["legacy.role", 0],
+        ["legacy.person", 0],
+        ["legacy.titleperson", 0],
         ["legacy.rental", 0],
         ["legacy.rent", 0],
         ["legacy.itemaudit", 0],

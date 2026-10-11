@@ -1,7 +1,12 @@
 import type { ClientBase } from "pg";
 import type { LoadedTable } from "./load";
 import type { InvalidOverride } from "./overrides";
-import { reviewListPath, reviewLists, type Audience } from "./reviewLists";
+import {
+  duplicateCredits,
+  reviewListPath,
+  reviewLists,
+  type Audience,
+} from "./reviewLists";
 import { allTimeRentalCount, legacyTables, type StagingTable } from "./staging";
 
 /** How one staging table's rows were accounted for: read = written + dropped + rejected. */
@@ -74,6 +79,22 @@ export interface Categories {
   adult: string[];
 }
 
+/** The credits and Roles. */
+export interface Credits {
+  /**
+   * Groups of legacy credits of the same person in the same Title and Role, however their
+   * credits turn out.
+   */
+  duplicateGroupsInLegacy: number;
+  /**
+   * Groups of credits of the same person in the same Title and Role, once people are merged, each
+   * written as one credit. The "Duplicate credits" review list lists them.
+   */
+  duplicateGroupsWritten: number;
+  /** Roles recreated for Role IDs credits use that legacy has no Role for. */
+  placeholderRoles: number;
+}
+
 export interface Reconciliation {
   command: "transform";
   startedAt: string;
@@ -89,6 +110,7 @@ export interface Reconciliation {
   inStockTitlesWithoutLanguage: number;
   popularity: Popularity;
   categories: Categories;
+  credits: Credits;
   reviewLists: WrittenReviewList[];
 }
 
@@ -378,6 +400,20 @@ async function categories(client: ClientBase): Promise<Categories> {
   };
 }
 
+async function credits(client: ClientBase): Promise<Credits> {
+  const { rows } = await client.query(
+    `select (select count(*)::int
+               from (select from legacy.titleperson
+                      group by titleid, personid, roleid
+                     having count(*) > 1) g) as "duplicateGroupsInLegacy",
+            (select count(*)::int from pipeline.review_list_row where list = $1)
+              as "duplicateGroupsWritten",
+            (select count(*)::int from public.role where placeholder) as "placeholderRoles"`,
+    [duplicateCredits.name]
+  );
+  return rows[0];
+}
+
 async function writtenReviewLists(
   client: ClientBase
 ): Promise<WrittenReviewList[]> {
@@ -501,6 +537,7 @@ export async function reconcile(
     inStockTitlesWithoutLanguage: await inStockTitlesWithoutLanguage(client),
     popularity: await popularity(client, tables),
     categories: await categories(client),
+    credits: await credits(client),
     reviewLists: await writtenReviewLists(client),
   };
 }

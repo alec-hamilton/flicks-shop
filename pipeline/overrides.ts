@@ -3,9 +3,11 @@ import path from "node:path";
 import type { ClientBase } from "pg";
 import { CsvError, parseCsv } from "./csv";
 import {
+  duplicateCredits,
   junkLookingTitles,
   languageDisagreements,
   placeholderLookups,
+  possibleDuplicatePeople,
   reviewListFile,
 } from "./reviewLists";
 
@@ -43,13 +45,21 @@ interface OverrideFile {
 
 const largestInteger = 2 ** 31 - 1;
 
-/** A Title number as a reviewer wrote it, or what is wrong with it. */
-function readTitleNumber(text: string): number | { problem: string } {
+/** A whole number in a column, as a reviewer wrote it, or what is wrong with it. */
+function readWholeNumber(
+  column: string,
+  text: string
+): number | { problem: string } {
   const value = text.trim();
   if (!/^-?\d+$/.test(value) || Math.abs(Number(value)) > largestInteger) {
-    return { problem: `Title number "${text}" is not a whole number` };
+    return { problem: `${column} "${text}" is not a whole number` };
   }
   return Number(value);
+}
+
+/** A Title number as a reviewer wrote it, or what is wrong with it. */
+function readTitleNumber(text: string): number | { problem: string } {
+  return readWholeNumber("Title number", text);
 }
 
 const junkTitleNames: OverrideFile = {
@@ -107,6 +117,89 @@ const junkTitleDecisions: OverrideFile = {
   },
 };
 
+/**
+ * Each decision says a person duplicates another, by the other's Person ID, or keeps them apart:
+ * "Keep both", the default.
+ */
+const personDecisions: OverrideFile = {
+  file: reviewListFile(possibleDuplicatePeople),
+  columns: ["Person ID", "Decision"],
+  table: "override_person_decision",
+  // The decision is "Keep both" or the Person ID they duplicate, written as the transform reads it.
+  tableColumns: { person_id: "integer", decision: "text" },
+  read: (fields) => {
+    const written = fields.Decision.trim();
+    if (written === "") {
+      return null;
+    }
+    const personId = readWholeNumber("Person ID", fields["Person ID"]);
+    if (typeof personId !== "number") {
+      return personId;
+    }
+    let decision = "Keep both";
+    if (written.replace(/\s+/g, " ").toLowerCase() !== "keep both") {
+      const duplicateOf = readWholeNumber("Decision", written);
+      if (typeof duplicateOf !== "number") {
+        return { problem: `Decision "${written}" is not Keep both or a Person ID` };
+      }
+      if (duplicateOf === personId) {
+        return { problem: `Person ${personId} can't duplicate itself` };
+      }
+      decision = String(duplicateOf);
+    }
+    return {
+      key: String(personId),
+      values: { person_id: personId, decision },
+    };
+  },
+};
+
+/**
+ * Each decision names the credit to keep, by its legacy ID, of a group of credits of the same
+ * person in the same Title and Role.
+ */
+const creditDecisions: OverrideFile = {
+  file: reviewListFile(duplicateCredits),
+  columns: ["Title number", "Person ID", "Role ID", "Decision"],
+  table: "override_credit_decision",
+  tableColumns: {
+    title_number: "integer",
+    person_id: "integer",
+    role_id: "integer",
+    credit_id: "integer",
+  },
+  read: (fields) => {
+    if (fields.Decision.trim() === "") {
+      return null;
+    }
+    const titleNumber = readTitleNumber(fields["Title number"]);
+    if (typeof titleNumber !== "number") {
+      return titleNumber;
+    }
+    const personId = readWholeNumber("Person ID", fields["Person ID"]);
+    if (typeof personId !== "number") {
+      return personId;
+    }
+    const roleId = readWholeNumber("Role ID", fields["Role ID"]);
+    if (typeof roleId !== "number") {
+      return roleId;
+    }
+    const creditId = readWholeNumber("Decision", fields.Decision);
+    if (typeof creditId !== "number") {
+      return creditId;
+    }
+    return {
+      key: JSON.stringify([titleNumber, personId, roleId]),
+      values: {
+        title_number: titleNumber,
+        person_id: personId,
+        role_id: roleId,
+        credit_id: creditId,
+      },
+    };
+  },
+};
+
 /** Each decision names a Title's main Language, by its legacy code. */
 const languageDecisions: OverrideFile = {
   file: reviewListFile(languageDisagreements),
@@ -131,7 +224,25 @@ const languageDecisions: OverrideFile = {
 };
 
 /** The kinds of lookup with placeholders, as the placeholder list names them. */
-const placeholderLookupKinds = ["Category"];
+const placeholderLookupKinds = ["Category", "Role"];
+
+/**
+ * A placeholder's legacy code as the transform normalises it: a Category code trimmed and
+ * uppercased, a Role ID as a whole number. Or what is wrong with it.
+ */
+function readPlaceholderCode(
+  lookup: string,
+  text: string
+): string | { problem: string } {
+  if (text.trim() === "") {
+    return { problem: "Code is blank" };
+  }
+  if (lookup === "Role") {
+    const id = readWholeNumber("Code", text);
+    return typeof id === "number" ? String(id) : id;
+  }
+  return text.trim().toUpperCase();
+}
 
 /** Each decision names a placeholder lookup, by its kind and legacy code. */
 const placeholderDecisions: OverrideFile = {
@@ -153,10 +264,9 @@ const placeholderDecisions: OverrideFile = {
         problem: `Lookup "${written}" is not ${placeholderLookupKinds.join(" or ")}`,
       };
     }
-    // Normalised as the transform normalises lookup codes.
-    const code = fields.Code.trim().toUpperCase();
-    if (code === "") {
-      return { problem: "Code is blank" };
+    const code = readPlaceholderCode(lookup, fields.Code);
+    if (typeof code !== "string") {
+      return code;
     }
     return {
       key: JSON.stringify([lookup, code]),
@@ -169,14 +279,16 @@ const placeholderDecisions: OverrideFile = {
  * Every override file, in the order overrides apply: Title merges, junk and keep decisions,
  * credit and person decisions, Language decisions, TMDB decisions, then website-edit
  * decisions. The transform's steps apply each where it belongs, in that order, so a decision
- * meets the catalogue the earlier ones made. Only junk and keep decisions and Language
- * decisions exist so far. Placeholder decisions only name lookups, which no other decision
+ * meets the catalogue the earlier ones made. Title merges, TMDB decisions and website-edit
+ * decisions don't exist yet. Placeholder decisions only name lookups, which no other decision
  * depends on.
  */
 const overrideFiles = [
   junkTitleNames,
   bugTitleNumbers,
   junkTitleDecisions,
+  personDecisions,
+  creditDecisions,
   languageDecisions,
   placeholderDecisions,
 ];

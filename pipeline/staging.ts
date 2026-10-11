@@ -232,6 +232,50 @@ export const legacyTables: StagingTable[] = [
       column("CountryID", "text"),
     ],
   },
+  {
+    name: "role",
+    source: "CFusion.Role",
+    target: "public.role",
+    // The rest are placeholders the transform recreates for Role IDs legacy has no Role for.
+    writtenWhere: "not placeholder",
+    // Rank orders the Roles on the old site's Title page. Dropped by the spec, which keeps a
+    // Role's description and verbs.
+    columns: [
+      column("RoleID", "integer"),
+      column("Description", "text"),
+      column("TitleVerb", "text"),
+      column("PersonVerb", "text"),
+    ],
+  },
+  {
+    name: "person",
+    source: "CFusion.Person",
+    target: "public.person",
+    // Description is the biography. Dropped by the spec: IsStar and IsDirector, which the Roles
+    // of a person's credits say better, and oldID.
+    columns: [
+      column("PersonID", "integer"),
+      column("Forenames", "text"),
+      column("Surname", "text"),
+      column("Pseudonyms", "text"),
+      column("Description", "text"),
+    ],
+  },
+  {
+    // Credits: who did what on each Title.
+    name: "titleperson",
+    source: "CFusion.TitlePerson",
+    target: "public.credit",
+    // Rank is the billing order and Rolename the character name.
+    columns: [
+      column("ID", "integer"),
+      column("TitleID", "integer"),
+      column("PersonID", "integer"),
+      column("RoleID", "integer"),
+      column("Rank", "integer"),
+      column("Rolename", "text"),
+    ],
+  },
   // Rental history, for popularity only. The catalogue pipeline handles no personal data it
   // doesn't need, so it never extracts Member, note, transaction, review, log or password
   // columns: the history is reduced to what was rented and when.

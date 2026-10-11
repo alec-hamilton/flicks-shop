@@ -4,6 +4,7 @@ import {
   total,
   type Categories,
   type CopyLabelCollision,
+  type Credits,
   type HardCheck,
   type LoadReconciliation,
   type Popularity,
@@ -99,6 +100,17 @@ function formatCategories(categories: Categories): string[] {
   ];
 }
 
+function formatCredits(credits: Credits): string[] {
+  const { duplicateGroupsInLegacy, duplicateGroupsWritten, placeholderRoles } = credits;
+  return [
+    `  ${formatQuantity(duplicateGroupsInLegacy, "group")} of legacy credits with the same ` +
+      "Title, person and Role",
+    `  ${formatQuantity(duplicateGroupsWritten, "group")} of duplicate credits, each written ` +
+      "as one",
+    `  ${formatQuantity(placeholderRoles, "placeholder Role")}`,
+  ];
+}
+
 function formatReviewList(list: WrittenReviewList): string {
   const rows = formatQuantity(list.rows, "row");
   return `  ${list.file}: ${rows}, for ${audiences[list.audience]}`;
@@ -138,6 +150,9 @@ function formatTransformSummary(reconciliation: Reconciliation): string {
     "",
     "Categories",
     ...formatCategories(reconciliation.categories),
+    "",
+    "Credits",
+    ...formatCredits(reconciliation.credits),
     "",
     "Review lists",
     ...reconciliation.reviewLists.map(formatReviewList),

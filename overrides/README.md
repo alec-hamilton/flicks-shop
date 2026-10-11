@@ -35,6 +35,17 @@ file or row decides nothing until it is fixed.
 - **`junk-looking-titles-with-copies.csv`** (Title number, Decision). The review list of
   junk-looking Titles with Copies, for Dave or staff. Keep, the default, or Drop. Drop is valid
   only for a Title on the list whose Copies are all Retired.
+- **`possible-duplicate-people.csv`** (Person ID, Decision). The review list of people in the
+  catalogue with the same name, ignoring case and spacing, for Dave or staff. Keep both, the
+  default, or the Person ID of the person they duplicate: their credits become that person's,
+  and they are dropped. Both must be in the catalogue, the other mustn't duplicate someone in
+  turn, and it holds whether or not they are still on the list.
+- **`duplicate-credits.csv`** (Title number, Person ID, Role ID, Decision). The review list of
+  a person's credits in the same Title and Role, for Dave or staff, of which only one is kept.
+  The default is the best-billed, or the first by legacy ID if they tie. A Decision is the
+  legacy ID of another of the group's credits to keep instead. Groups are formed once person
+  decisions have merged people, so a decision can choose among the credits a merge brings
+  together.
 - **`language-disagreements.csv`** (Title number, Decision). The review list of Titles whose
   Releases leave the main Language in doubt, for the developer: they mark more than one
   Language as main, or none while giving more than one. The default is the one most of its
@@ -42,10 +53,12 @@ file or row decides nothing until it is fixed.
   main Language (English is `GB`). It must be one of the Title's Languages, and it holds
   whether or not the Title is still on the list.
 - **`placeholder-lookups.csv`** (Lookup, Code, Decision). The review list of lookup rows the
-  pipeline recreated for codes legacy uses but has no row for, for the developer: so far, the
-  Category codes Titles use that legacy has no Category for. Each is flagged as a placeholder
-  and named from the legacy category backup where it can be; that name is the default. A
-  Decision is the name to give it instead. The Lookup and Code must name a placeholder.
+  pipeline recreated for codes legacy uses but has no row for, for the developer: the Category
+  codes Titles use that legacy has no Category for, and the Role IDs credits use that legacy
+  has no Role for. Each is flagged as a placeholder. A Category is named from the legacy
+  category backup where it can be, and Role 3 is Supporting, as the old system's
+  `sp_load_roles` created it; that name is the default. A Decision is the name to give it
+  instead. The Lookup and Code must name a placeholder; a Role's Code is its ID.
 
 The "Case and spacing collisions" list, for the developer, has no override file. It lists the
 legacy lookup rows whose codes collide once trimmed and uppercased, which became one row with
@@ -56,5 +69,6 @@ None occur in the October 2026 backup, so a way to choose another row waits unti
 
 Overrides apply in a fixed order: Title merges, junk and keep decisions, credit and person
 decisions, Language decisions, TMDB decisions, website-edit decisions. A later decision meets
-the catalogue the earlier ones made. Placeholder decisions only name lookups, which no other
-decision depends on, so they have no slot of their own.
+the catalogue the earlier ones made, and within their slot person decisions apply before credit
+decisions. Placeholder decisions only name lookups, which no other decision depends on, so they
+have no slot of their own.

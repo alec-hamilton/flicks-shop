@@ -44,6 +44,30 @@ export const junkLookingTitles: ReviewList = {
   ],
 };
 
+/**
+ * People in the catalogue with the same name, ignoring case and spacing, who may be one person.
+ * The default keeps them apart. A decision says one duplicates another, by the other's Person
+ * ID, and merges them.
+ */
+export const possibleDuplicatePeople: ReviewList = {
+  name: "possible-duplicate-people",
+  title: "Possible duplicate people",
+  audience: "staff",
+  facts: ["Person ID", "Name", "Pseudonyms", "Same name as", "Credits", "Example credits"],
+};
+
+/**
+ * Groups of credits of the same person in the same Title and Role, which became the one credit
+ * the default names by its legacy ID: the best-billed, the first if they tie. A decision names
+ * another of the group's credits to keep instead.
+ */
+export const duplicateCredits: ReviewList = {
+  name: "duplicate-credits",
+  title: "Duplicate credits",
+  audience: "staff",
+  facts: ["Title number", "Name", "Person ID", "Person", "Role ID", "Role", "Credits"],
+};
+
 export const languageDisagreements: ReviewList = {
   name: "language-disagreements",
   title: "Language disagreements",
@@ -76,6 +100,8 @@ export const caseAndSpacingCollisions: ReviewList = {
 
 export const reviewLists: ReviewList[] = [
   junkLookingTitles,
+  possibleDuplicatePeople,
+  duplicateCredits,
   languageDisagreements,
   placeholderLookups,
   caseAndSpacingCollisions,

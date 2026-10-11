@@ -220,6 +220,59 @@ export function legacyNationality(
   return { id, titleid, countryid };
 }
 
+/**
+ * A legacy Role, with the verbs that head a person's Titles in it (`TitleVerb`) and a Title's
+ * people in it (`PersonVerb`).
+ */
+export function legacyRole(
+  roleid: number,
+  description: string | null,
+  titleverb: string | null = null,
+  personverb: string | null = null
+): StagingRow {
+  return { roleid, description, titleverb, personverb };
+}
+
+/** Roles under their legacy IDs. Like the October 2026 backup, there is no Role 3 or 12. */
+export const legacyRoles: StagingRow[] = [
+  legacyRole(1, "Director", "Director of", "Directed by"),
+  legacyRole(2, "Star", "Starred in", "Starring"),
+  legacyRole(4, "Producer", "Producer of", "Produced by"),
+  legacyRole(8, "Screenplay", "Screenplay", "Screenplay"),
+];
+
+/** A legacy person, with no pseudonyms or biography unless the row says otherwise. */
+export function legacyPerson(
+  personid: number,
+  forenames: string | null,
+  surname: string | null,
+  row: StagingRow = {}
+): StagingRow {
+  return {
+    personid,
+    forenames,
+    surname,
+    pseudonyms: null,
+    description: null,
+    ...row,
+  };
+}
+
+/**
+ * A legacy credit (`TitlePerson`): a person credited on a Title in a Role, at its place in the
+ * Title's billing (`Rank`).
+ */
+export function legacyTitlePerson(
+  id: number,
+  titleid: number | null,
+  personid: number | null,
+  roleid: number | null,
+  rank: number | null = 1,
+  rolename: string | null = null
+): StagingRow {
+  return { id, titleid, personid, roleid, rank, rolename };
+}
+
 /** A legacy Rental, reduced to the Copy label it was of and when it went out. */
 export function legacyRental(
   itemid: string | null,

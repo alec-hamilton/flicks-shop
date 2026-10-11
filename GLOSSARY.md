@@ -26,6 +26,10 @@ _Avoid_: Genre, tag
 A country a Title was made in. A Title can have several.
 _Avoid_: Nationality
 
+**Role**:
+What someone credited on a Title did on it: directed it, starred in it, wrote its screenplay and so on. It is not the character they played.
+_Avoid_: Job, part, credit type
+
 **Release**:
 A Title on one Format, with its own rental price and loan period. A Title has at most one Release per Format.
 _Avoid_: Edition, version
