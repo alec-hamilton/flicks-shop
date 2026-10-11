@@ -49,10 +49,10 @@ export function databaseLocation(databaseUrl: string): string {
 
 /** TMDB's API Read Access Token, which `seed-tmdb` searches with. */
 export function tmdbToken(env: Environment): string {
-  const token = env.TMDB_TOKEN;
+  const token = env.TMDB_READ_ACCESS_TOKEN;
   if (!token) {
     throw new Error(
-      "TMDB_TOKEN is not set. It belongs in the untracked .env: TMDB's API Read Access Token."
+      "TMDB_READ_ACCESS_TOKEN is not set. It belongs in the untracked .env."
     );
   }
   return token;

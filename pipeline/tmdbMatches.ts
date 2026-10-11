@@ -19,6 +19,8 @@ export interface TmdbCandidate {
   year: number | null;
   poster_path: string | null;
   original_language: string | null;
+  /** How many people have rated it on TMDB. */
+  vote_count: number;
 }
 
 /** A TMDB film or TV series, as the file records a Title's match. */
@@ -94,7 +96,8 @@ function isCandidate(value: unknown): value is TmdbCandidate {
     typeof c.original_title === "string" &&
     (c.year === null || Number.isInteger(c.year)) &&
     isTextOrNull(c.poster_path) &&
-    isTextOrNull(c.original_language)
+    isTextOrNull(c.original_language) &&
+    Number.isInteger(c.vote_count)
   );
 }
 

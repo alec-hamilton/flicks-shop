@@ -63,10 +63,14 @@ records nothing, and the run names its file and row. A later list can change a d
   whether or not the Title is still on the list.
 - **`tmdb-matches.csv`** (Title number, Status, Media type, TMDB ID, Poster path, Original
   language, Candidates). Written by `npm run seed-tmdb`, a row per Title it has searched TMDB for.
-  Status is confirmed (a reviewer's decision), automatic (exactly one film or TV series TMDB
-  found has the Title's name or second title, ignoring case, accents, spacing and punctuation,
-  and a year within one of its year made), uncertain (candidates, no decision yet) or none
-  (TMDB found nothing). An automatic row names the match by Media type (`movie` or `tv`, as TMDB
+  Status is confirmed (a reviewer's decision), automatic, uncertain (candidates, no decision
+  yet) or none (TMDB found nothing for the Title's year made). The seeder searches by each name
+  without a note in brackets at the end, such as "(ORIGINAL)", and with an article at the end,
+  as in "DEAD LANDS, THE", put first. A match is automatic when one film or TV series TMDB found
+  has the name searched for, ignoring case, accents, spacing, punctuation and a leading The, A or
+  An, and a year within one of its year made: the
+  only one, or one with at least 10 votes on TMDB and 10 times any other's. A Title with no
+  year made is never automatic. An automatic row names the match by Media type (`movie` or `tv`, as TMDB
   has it) and TMDB ID, with its poster path and original language, and so does a confirmed row
   unless the reviewer said none of the candidates is the Title. Candidates holds, as JSON,
   what an uncertain Title could be. Name, Second title and Year made are what was searched

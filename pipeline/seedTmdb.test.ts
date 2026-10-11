@@ -124,6 +124,209 @@ describe("seed-tmdb", () => {
     }
   );
 
+  it("should be confident of a candidate with its name that has at least 10 votes and 10 times any other's", async () => {
+    await catalogue(
+      legacyTitle({
+        titleid: 147,
+        title1: "THUMBELINA",
+        yearmade: "1994-01-01 00:00:00",
+      }),
+      legacyTitle({
+        titleid: 70,
+        title1: "ANNA CHRISTIE",
+        yearmade: "1930-01-01 00:00:00",
+      }),
+      legacyTitle({
+        titleid: 99,
+        title1: "THE QUIET ONE",
+        yearmade: "1948-01-01 00:00:00",
+      })
+    );
+    const tmdb = fakeTmdb({
+      films: {
+        THUMBELINA: [
+          tmdbFilm({
+            id: 28032,
+            title: "Thumbelina",
+            release_date: "1994-03-30",
+            vote_count: 555,
+          }),
+          tmdbFilm({
+            id: 318207,
+            title: "Thumbelina",
+            release_date: "1993-01-01",
+            vote_count: 0,
+          }),
+          tmdbFilm({
+            id: 86641,
+            title: "Thumbelina",
+            release_date: "1993-12-16",
+            vote_count: 4,
+          }),
+        ],
+        // Two versions made the same year, neither 10 times the other.
+        "ANNA CHRISTIE": [
+          tmdbFilm({
+            id: 42812,
+            title: "Anna Christie",
+            release_date: "1930-02-21",
+            vote_count: 59,
+          }),
+          tmdbFilm({
+            id: 238069,
+            title: "Anna Christie",
+            release_date: "1930-12-22",
+            vote_count: 12,
+          }),
+        ],
+        // Too few votes to tell anything apart.
+        "THE QUIET ONE": [
+          tmdbFilm({
+            id: 501,
+            title: "The Quiet One",
+            release_date: "1948-11-13",
+            vote_count: 9,
+          }),
+          tmdbFilm({
+            id: 502,
+            title: "The Quiet One",
+            release_date: "1949-02-01",
+            vote_count: 0,
+          }),
+        ],
+      },
+    });
+
+    const run = await runSeedTmdb(tmdb);
+
+    expect(
+      matches(run).map((m) => [m["Title number"], m.Status, m["TMDB ID"]])
+    ).toEqual([
+      ["70", "uncertain", ""],
+      ["99", "uncertain", ""],
+      ["147", "automatic", "28032"],
+    ]);
+  });
+
+  it("should leave out results with no year when the Title has a year made", async () => {
+    await catalogue(
+      legacyTitle({
+        titleid: 4,
+        title1: "AVALON",
+        yearmade: "1990-01-01 00:00:00",
+      }),
+      legacyTitle({
+        titleid: 35,
+        title1: "ERASERHEAD",
+        yearmade: "1980-01-01 00:00:00",
+      })
+    );
+    const tmdb = fakeTmdb({
+      films: {
+        AVALON: [
+          tmdbFilm({ id: 2302, title: "Avalon", release_date: "1990-10-05" }),
+          tmdbFilm({ id: 1593121, title: "Avalon", release_date: "" }),
+        ],
+        ERASERHEAD: [
+          tmdbFilm({
+            id: 1423815,
+            title: "Eraserheads: The Final Set Concert",
+            release_date: "",
+          }),
+        ],
+      },
+    });
+
+    const run = await runSeedTmdb(tmdb);
+
+    expect(matches(run).map((m) => [m.Status, m["TMDB ID"]])).toEqual([
+      ["automatic", "2302"],
+      ["none", ""],
+    ]);
+  });
+
+  it("should search by a name without its note in brackets, or its article at the end", async () => {
+    await catalogue(
+      legacyTitle({
+        titleid: 1,
+        title1: "THE FLY (ORIGINAL)",
+        yearmade: "1958-01-01 00:00:00",
+      }),
+      legacyTitle({
+        titleid: 2,
+        title1: "DEAD LANDS, THE",
+        yearmade: "2014-01-01 00:00:00",
+      })
+    );
+    const tmdb = fakeTmdb({
+      films: {
+        "THE FLY": [
+          tmdbFilm({ id: 11815, title: "The Fly", release_date: "1958-07-16" }),
+        ],
+        "THE DEAD LANDS": [
+          tmdbFilm({
+            id: 238603,
+            title: "The Dead Lands",
+            release_date: "2014-10-30",
+          }),
+        ],
+      },
+    });
+
+    const run = await runSeedTmdb(tmdb);
+
+    expect(tmdb.searches).toEqual([
+      "films: THE FLY",
+      "tv: THE FLY",
+      "films: THE DEAD LANDS",
+      "tv: THE DEAD LANDS",
+    ]);
+    expect(matches(run).map((m) => [m.Name, m.Status, m["TMDB ID"]])).toEqual([
+      ["THE FLY (ORIGINAL)", "automatic", "11815"],
+      ["DEAD LANDS, THE", "automatic", "238603"],
+    ]);
+  });
+
+  it("should match names whether or not they start with The, A or An", async () => {
+    await catalogue(
+      legacyTitle({
+        titleid: 60,
+        title1: "THE NIGHT OF THE LIVING DEAD",
+        yearmade: "1968-01-01 00:00:00",
+      }),
+      legacyTitle({
+        titleid: 108,
+        title1: "AMERICAN WEREWOLF IN LONDON",
+        yearmade: "1981-01-01 00:00:00",
+      })
+    );
+    const tmdb = fakeTmdb({
+      films: {
+        "THE NIGHT OF THE LIVING DEAD": [
+          tmdbFilm({
+            id: 10331,
+            title: "Night of the Living Dead",
+            release_date: "1968-10-04",
+          }),
+        ],
+        "AMERICAN WEREWOLF IN LONDON": [
+          tmdbFilm({
+            id: 814,
+            title: "An American Werewolf in London",
+            release_date: "1981-08-21",
+          }),
+        ],
+      },
+    });
+
+    const run = await runSeedTmdb(tmdb);
+
+    expect(matches(run).map((m) => [m.Status, m["TMDB ID"]])).toEqual([
+      ["automatic", "10331"],
+      ["automatic", "814"],
+    ]);
+  });
+
   it("should match names ignoring case, accents, spacing and punctuation", async () => {
     await catalogue(
       legacyTitle({
@@ -1013,6 +1216,7 @@ describe("seed-tmdb", () => {
           year: 1955,
           poster_path: "/ladykillers-1955.jpg",
           original_language: "en",
+          vote_count: 1000,
         },
         {
           media_type: "movie",
@@ -1022,6 +1226,7 @@ describe("seed-tmdb", () => {
           year: 2004,
           poster_path: null,
           original_language: "en",
+          vote_count: 1000,
         },
       ]);
       expect(run.files[uncertainList]).toEqual(

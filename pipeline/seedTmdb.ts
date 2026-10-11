@@ -61,12 +61,14 @@ export async function catalogueTitles(
 /** At most this many candidates go on the list for a Title. */
 const candidateLimit = 5;
 
-/** A name ignoring case, accents, spacing and punctuation. */
+/** A name ignoring case, accents, spacing, punctuation and a leading The, A or An. */
 function normalised(name: string): string {
   return name
     .normalize("NFKD")
     .replace(/\p{M}/gu, "")
     .toLowerCase()
+    .trim()
+    .replace(/^(the|a|an)\s+/, "")
     .replace(/[^\p{L}\p{N}]+/gu, "");
 }
 
@@ -84,6 +86,7 @@ function filmCandidate(film: TmdbFilm): TmdbCandidate {
     year: yearOf(film.release_date),
     poster_path: film.poster_path,
     original_language: film.original_language,
+    vote_count: film.vote_count,
   };
 }
 
@@ -96,18 +99,22 @@ function seriesCandidate(series: TmdbSeries): TmdbCandidate {
     year: yearOf(series.first_air_date),
     poster_path: series.poster_path,
     original_language: series.original_language,
+    vote_count: series.vote_count,
   };
 }
 
-/** Whether a candidate's year is within one of the Title's, or either is unknown. */
+/**
+ * Whether a candidate's year is within one of the Title's year made. Any year could be that of a
+ * Title with none. One with no year, mostly a stub on TMDB, can't be filtered by year, so is left
+ * out for a Title with one.
+ */
 function yearCouldMatch(
   candidate: TmdbCandidate,
   title: CatalogueTitle
 ): boolean {
   return (
-    candidate.year === null ||
     title.yearMade === null ||
-    Math.abs(candidate.year - title.yearMade) <= 1
+    (candidate.year !== null && Math.abs(candidate.year - title.yearMade) <= 1)
   );
 }
 
@@ -128,9 +135,45 @@ function entryOf({
   return { media_type, id, poster_path, original_language };
 }
 
+/**
+ * Among several candidates with a Title's name, one is still confident when TMDB has at least
+ * this many votes for it, and this many times as many as for any of the others.
+ */
+const dominantVotes = 10;
+
+/**
+ * The candidate with a Title's name the seeder is confident of, if any: the only one, or the one
+ * with `dominantVotes` votes and `dominantVotes` times any other's. A remake of a famous film, or a
+ * stub of one on TMDB, rarely has a tenth of its votes.
+ */
+function confidentOf(called: TmdbCandidate[]): TmdbCandidate | null {
+  if (called.length === 1) {
+    return called[0];
+  }
+  const [top, ...rest] = [...called].sort(
+    (a, b) => b.vote_count - a.vote_count
+  );
+  return top &&
+    top.vote_count >= dominantVotes &&
+    rest.every((c) => top.vote_count >= dominantVotes * c.vote_count)
+    ? top
+    : null;
+}
+
+/**
+ * A name of a Title as TMDB might have it: without a note in brackets at the end, such as
+ * "(ORIGINAL)" or "(1930)", and with an article at the end, as in "DEAD LANDS, THE", put first.
+ */
+function searchable(name: string): string {
+  const withoutNote = name.replace(/\s*\([^()]*\)\s*$/, "").trim() || name;
+  const articleLast = /^(.+?),\s*(the|a|an)$/i.exec(withoutNote);
+  return articleLast ? `${articleLast[2]} ${articleLast[1]}` : withoutNote;
+}
+
 /** What to search for a Title by: its name, then its second title if that is different. */
 function queries(title: CatalogueTitle): string[] {
-  const { name, secondTitle } = title;
+  const name = searchable(title.name);
+  const secondTitle = title.secondTitle && searchable(title.secondTitle);
   return secondTitle && normalised(secondTitle) !== normalised(name)
     ? [name, secondTitle]
     : [name];
@@ -175,9 +218,9 @@ async function find(
 /**
  * Searches TMDB's films and TV for a Title, by each of its queries in turn, keeping what it finds
  * with a year that could be the Title's. The match is confident when, across the searches so far,
- * exactly one candidate is called what was searched for, once normalised, and has a year made
- * within one of the Title's. Otherwise what the searches found are the candidates, those called
- * what was searched for first.
+ * the Title has a year made and the candidates called what was searched for, once normalised,
+ * have one it is confident of (`confidentOf`). Otherwise what the searches found are the
+ * candidates, those called what was searched for first.
  */
 async function search(
   title: CatalogueTitle,
@@ -195,13 +238,11 @@ async function search(
       others,
       found.filter((c) => !called.includes(c))
     );
-    const confident = exact.filter(
-      (c) => c.year !== null && title.yearMade !== null
-    );
-    if (confident.length === 1) {
+    const confident = title.yearMade === null ? null : confidentOf(exact);
+    if (confident) {
       return {
         status: "automatic",
-        tmdb: entryOf(confident[0]),
+        tmdb: entryOf(confident),
         candidates: [],
       };
     }

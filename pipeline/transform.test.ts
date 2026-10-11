@@ -4103,6 +4103,7 @@ describe("transform", () => {
         year: 1955,
         poster_path: null,
         original_language: "en",
+        vote_count: 12,
       },
     ]);
 
