@@ -38,6 +38,38 @@ language sql immutable as $$
   select case when value in (0, -1) then null else value end
 $$;
 
+-- Puts a lookup's legacy rows whose codes collide once trimmed and uppercased on the "Case and
+-- spacing collisions" review list, for the developer, where they became one row of the clean
+-- lookup table `clean_table`. `candidates` names the step's temp table of the lookup's legacy
+-- rows, with each row's legacy code as source_key, its normalised code, its rank among the rows
+-- with that code (1 for the one whose values were kept) and the legacy row itself as source_row.
+create or replace function pg_temp.list_case_and_spacing_collisions(
+  lookup text, candidates text, clean_table text
+) returns void
+language plpgsql as $$
+begin
+  execute format(
+    $sql$
+      insert into pipeline.review_list_row (list, facts, default_decision)
+      select
+        'case-and-spacing-collisions',
+        jsonb_build_object(
+          'Lookup', %L,
+          'Code', c.code,
+          'Legacy rows', string_agg(c.source_row::text, E'\n' order by c.rank)
+        ),
+        to_json(min(c.source_key) filter (where c.rank = 1))::text
+      from %I c
+      where c.code in (select code from %s)
+      group by c.code
+      having count(*) > 1
+      order by c.code collate "C"
+    $sql$,
+    lookup, candidates, clean_table
+  );
+end
+$$;
+
 -- The Copy state a legacy Copy's location, home and status codes call for, each already a
 -- clean code. The first matching rule wins. pipeline/reconciliation.ts states the same mapping
 -- again for the hard checks, so a change here goes there too.

@@ -35,3 +35,6 @@ insert into public.certification (code, description)
 select code, description
   from certification_candidate
  where code is not null and rank = 1;
+
+select pg_temp.list_case_and_spacing_collisions(
+  'Certification', 'certification_candidate', 'public.certification');

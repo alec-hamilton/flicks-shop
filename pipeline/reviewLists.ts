@@ -51,9 +51,34 @@ export const languageDisagreements: ReviewList = {
   facts: ["Title number", "Name", "Languages", "Main Language by Release"],
 };
 
+/**
+ * Lookup rows the transform recreates for codes legacy uses but has no row for. The default is
+ * the name it gives them, if any; a decision is the name to give one instead.
+ */
+export const placeholderLookups: ReviewList = {
+  name: "placeholder-lookups",
+  title: "Placeholder lookups",
+  audience: "developer",
+  facts: ["Lookup", "Code", "Name from", "Titles", "Example Titles"],
+};
+
+/**
+ * Legacy lookup rows whose codes collide once trimmed and uppercased, which became one row with
+ * the first one's values. The default is that row's code as legacy wrote it. No collision occurs
+ * in the October 2026 backup, so there is no override file for it yet.
+ */
+export const caseAndSpacingCollisions: ReviewList = {
+  name: "case-and-spacing-collisions",
+  title: "Case and spacing collisions",
+  audience: "developer",
+  facts: ["Lookup", "Code", "Legacy rows"],
+};
+
 export const reviewLists: ReviewList[] = [
   junkLookingTitles,
   languageDisagreements,
+  placeholderLookups,
+  caseAndSpacingCollisions,
 ];
 
 /** A list's file name, in a run's folder and in the overrides folder. */

@@ -39,6 +39,9 @@ select code, description
   from language_candidate
  where code is not null and rank = 1;
 
+select pg_temp.list_case_and_spacing_collisions(
+  'Language', 'language_candidate', 'public.language');
+
 -- Title Language: legacy.spoken -> public.title_language.
 --
 -- Languages belong to Titles, not Releases. Each legacy Language row names a Release and is

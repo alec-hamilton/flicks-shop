@@ -1,8 +1,15 @@
 import type { Client } from "pg";
+import { parseCsv } from "./csv";
 import type { StagingRow } from "./staging";
 import {
+  legacyAdultCategoryList,
+  legacyCategories,
+  legacyCategory,
+  legacyCategoryBackup,
   legacyCertification,
   legacyCertifications,
+  legacyCountries,
+  legacyCountry,
   legacyFormat,
   legacyFormats,
   legacyItem,
@@ -11,12 +18,14 @@ import {
   legacyLanguages,
   legacyLocation,
   legacyLocations,
+  legacyNationality,
   legacyRelease,
   legacyRent,
   legacyRental,
   legacySpoken,
   legacyStatuses,
   legacyTitle,
+  legacyTitleCategory,
 } from "./testing/fixtures";
 import {
   connectTestDatabase,
@@ -613,7 +622,7 @@ describe("transform", () => {
               file: "junk-titles.csv",
               row: null,
               problem:
-                "Not an override file: they are junk-title-names.csv, bug-title-numbers.csv, junk-looking-titles-with-copies.csv and language-disagreements.csv",
+                "Not an override file: they are junk-title-names.csv, bug-title-numbers.csv, junk-looking-titles-with-copies.csv, language-disagreements.csv and placeholder-lookups.csv",
             },
           ],
         ],
@@ -2638,6 +2647,755 @@ describe("transform", () => {
     });
   });
 
+  describe("Categories", () => {
+    async function categories() {
+      const { rows } = await db.query("select * from public.category order by code");
+      return rows;
+    }
+
+    it("should key each Category by its legacy code trimmed and uppercased, keeping its shown-in-browse and staff-favourite flags", async () => {
+      await loadLegacyFixture(db, {
+        category: [
+          legacyCategory("AA ", "Action/Adventure"),
+          legacyCategory("AD ", " Adam's Faves", { stafffave: true }),
+          legacyCategory("Apo", "Apocalypse", { display: 0, stafffave: null }),
+          legacyCategory(" ", "Blank"),
+        ],
+      });
+
+      const { exitCode, report } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(await categories()).toEqual([
+        {
+          code: "AA",
+          description: "Action/Adventure",
+          shown_in_browse: true,
+          staff_favourite: false,
+          adult: false,
+          placeholder: false,
+        },
+        {
+          code: "AD",
+          description: "Adam's Faves",
+          shown_in_browse: true,
+          staff_favourite: true,
+          adult: false,
+          placeholder: false,
+        },
+        {
+          code: "APO",
+          description: "Apocalypse",
+          shown_in_browse: false,
+          staff_favourite: false,
+          adult: false,
+          placeholder: false,
+        },
+      ]);
+      expect(report.tables).toContainEqual({
+        source: "legacy.category",
+        target: "public.category",
+        read: 4,
+        written: 3,
+        dropped: {},
+        rejected: { "Category code is blank or a placeholder": 1 },
+        difference: 0,
+        balanced: true,
+      });
+    });
+
+    it("should mark the Categories the adult category list names as adult, and account for the list", async () => {
+      await loadLegacyFixture(db, {
+        category: legacyCategories,
+        setting: [legacyAdultCategoryList("sc, DR ,")],
+      });
+
+      const { exitCode, report } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(
+        (await categories()).filter((c) => c.adult).map((c) => c.code)
+      ).toEqual(["DR", "SC"]);
+      expect(report.tables).toContainEqual({
+        source: "legacy.setting",
+        target: null,
+        read: 1,
+        written: 0,
+        dropped: { "The adult category list sets Categories' adult flags": 1 },
+        rejected: {},
+        difference: 0,
+        balanced: true,
+      });
+    });
+
+    describe("on Titles", () => {
+      /** Each Title's Categories in order, as [Title number, Category code, position]. */
+      async function titleCategories() {
+        const { rows } = await db.query(
+          "select * from public.title_category order by title_number, position"
+        );
+        return rows.map((r) => [r.title_number, r.category_code, r.position]);
+      }
+
+      /** Titles 9, 1234 and 5678, the given Categories and the given Title–Category links. */
+      function withTitleCategories(
+        titlecategory: StagingRow[],
+        category: StagingRow[] = legacyCategories
+      ): LegacyFixture {
+        return withCopies([], {
+          title: [
+            legacyTitle({ titleid: 9, title1: "THE LADYKILLERS" }),
+            legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" }),
+            legacyTitle({ titleid: 5678, title1: "BRIEF ENCOUNTER" }),
+          ],
+          category,
+          titlecategory,
+        });
+      }
+
+      it("should link each Title to its Categories, resolving codes that differ only by case or spacing", async () => {
+        await loadLegacyFixture(
+          db,
+          withTitleCategories(
+            [
+              legacyTitleCategory(1, 9, "ac ", 1),
+              legacyTitleCategory(2, 1234, "AC", 1),
+              legacyTitleCategory(3, 5678, "Ac", 1),
+              legacyTitleCategory(4, 5678, " dr", 2),
+            ],
+            [legacyCategory("AC", "Action"), legacyCategory("DR ", "Drama")]
+          )
+        );
+
+        const { exitCode, report } = await runTransform();
+
+        expect(exitCode).toBe(0);
+        expect((await categories()).map((c) => c.code)).toEqual(["AC", "DR"]);
+        expect(await titleCategories()).toEqual([
+          [9, "AC", 1],
+          [1234, "AC", 1],
+          [5678, "AC", 1],
+          [5678, "DR", 2],
+        ]);
+        expect(report.tables).toContainEqual({
+          source: "legacy.titlecategory",
+          target: "public.title_category",
+          read: 4,
+          written: 4,
+          dropped: {},
+          rejected: {},
+          difference: 0,
+          balanced: true,
+        });
+      });
+
+      it("should keep each Title's category order as the old system listed it: unranked first, then by rank, then in the order they were added", async () => {
+        await loadLegacyFixture(
+          db,
+          withTitleCategories([
+            legacyTitleCategory(10, 1234, "WA", 2),
+            legacyTitleCategory(11, 1234, "AA", 1),
+            legacyTitleCategory(12, 1234, "DR", null),
+            legacyTitleCategory(13, 1234, "AH", 2),
+            legacyTitleCategory(14, 1234, "SC", null),
+            legacyTitleCategory(15, 5678, "DR", 7),
+          ])
+        );
+
+        const { exitCode } = await runTransform();
+
+        expect(exitCode).toBe(0);
+        expect(await titleCategories()).toEqual([
+          [1234, "DR", 1],
+          [1234, "SC", 2],
+          [1234, "AA", 3],
+          [1234, "WA", 4],
+          [1234, "AH", 5],
+          [5678, "DR", 1],
+        ]);
+      });
+
+      it("should drop a Title's repeated Category under a named rule, keeping it at its first place", async () => {
+        await loadLegacyFixture(
+          db,
+          withTitleCategories([
+            legacyTitleCategory(1, 1234, "DR", 3),
+            legacyTitleCategory(2, 1234, "WA", 1),
+            legacyTitleCategory(3, 1234, "dr ", 2),
+            legacyTitleCategory(4, 1234, "DR", 2),
+            legacyTitleCategory(5, 5678, "DR", 1),
+          ])
+        );
+
+        const { exitCode, report, summary } = await runTransform();
+
+        expect(exitCode).toBe(0);
+        expect(await titleCategories()).toEqual([
+          [1234, "WA", 1],
+          [1234, "DR", 2],
+          [5678, "DR", 1],
+        ]);
+        expect(report.tables).toContainEqual({
+          source: "legacy.titlecategory",
+          target: "public.title_category",
+          read: 5,
+          written: 3,
+          dropped: { "Duplicate Category of the same Title": 2 },
+          rejected: {},
+          difference: 0,
+          balanced: true,
+        });
+        expect(summary).toContain("    dropped 2: Duplicate Category of the same Title");
+      });
+
+      it("should account for every link it can't write to a Title in the catalogue, rejecting those to missing Titles", async () => {
+        await loadLegacyFixture(db, {
+          ...withTitleCategories([
+            legacyTitleCategory(1, 1234, "DR", 1),
+            legacyTitleCategory(2, 2719, "DR", 1),
+            legacyTitleCategory(3, 3001, "DR", 1),
+            legacyTitleCategory(4, 999, "DR", 1),
+            legacyTitleCategory(5, null, "DR", 1),
+            legacyTitleCategory(6, 1234, " ", 2),
+            legacyTitleCategory(7, 1234, null, 3),
+          ]),
+          title: [
+            legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" }),
+            // A junk Title with no Copies, dropped.
+            legacyTitle({ titleid: 2719, title1: null }),
+            // Rejected for its rating.
+            legacyTitle({ titleid: 3001, rating: 9 }),
+          ],
+        });
+
+        const { exitCode, report } = await runTransform();
+
+        expect(exitCode).toBe(0);
+        expect(await titleCategories()).toEqual([[1234, "DR", 1]]);
+        expect(report.tables).toContainEqual({
+          source: "legacy.titlecategory",
+          target: "public.title_category",
+          read: 7,
+          written: 1,
+          dropped: { "Category link of a dropped junk Title": 1 },
+          rejected: {
+            "Category link has no Category": 2,
+            "Category link has no Title": 1,
+            "Title number is not a Title": 2,
+          },
+          difference: 0,
+          balanced: true,
+        });
+        expect(await rejects()).toEqual(
+          expect.arrayContaining([
+            {
+              source_table: "legacy.titlecategory",
+              source_key: "4",
+              reason: "Title number is not a Title",
+            },
+          ])
+        );
+      });
+    });
+
+    it("should report how each link's code matched a Category, the placeholders and the adult Categories", async () => {
+      await loadLegacyFixture(
+        db,
+        withCopies([], {
+          title: [
+            legacyTitle({ titleid: 9, title1: "THE LADYKILLERS" }),
+            legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" }),
+            legacyTitle({ titleid: 5678, title1: "BRIEF ENCOUNTER" }),
+          ],
+          category: legacyCategories,
+          setting: [legacyAdultCategoryList("SC,TC")],
+          titlecategory: [
+            legacyTitleCategory(1, 1234, "DR", 1),
+            legacyTitleCategory(2, 1234, "AA ", 2),
+            legacyTitleCategory(3, 5678, "aa", 1),
+            legacyTitleCategory(4, 5678, "dr ", 2),
+            legacyTitleCategory(5, 9, "TC", 1),
+            legacyTitleCategory(6, 999, "ZZ", 1),
+            legacyTitleCategory(7, 9, " ", 2),
+          ],
+        })
+      );
+
+      const { exitCode, report, summary } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(report.categories).toEqual({
+        linksMatched: {
+          exactly: 2,
+          "once trimmed and uppercased": 2,
+          "to a placeholder": 2,
+          "not at all": 1,
+        },
+        placeholders: 2,
+        adult: ["SC", "TC"],
+      });
+      expect(summary).toContain(
+        [
+          "Categories",
+          "  Title–Category links by how their code matched a Category",
+          "    2: exactly",
+          "    2: once trimmed and uppercased",
+          "    2: to a placeholder",
+          "    1: not at all",
+          "  2 placeholder Categories",
+          "  Adult Categories: SC, TC",
+        ].join("\n")
+      );
+    });
+
+    describe("with codes legacy has no Category for", () => {
+      const placeholderList = "review-lists/developer/placeholder-lookups.csv";
+      const decisions = "placeholder-lookups.csv";
+
+      /**
+       * Titles 9, 1234 and 5678 linked to the unknown codes BI, TC and %#, which the category
+       * backup describes but for %#, and to ZZ from a Title that doesn't exist.
+       */
+      function withUnknownCodes(): LegacyFixture {
+        return withCopies([], {
+          title: [
+            legacyTitle({ titleid: 9, title1: "THE LADYKILLERS" }),
+            legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" }),
+            legacyTitle({ titleid: 5678, title1: "BRIEF ENCOUNTER" }),
+          ],
+          category: legacyCategories,
+          category_poo: [
+            legacyCategoryBackup("bi", "Black Interest"),
+            legacyCategoryBackup("BI ", "Black Interest"),
+            legacyCategoryBackup("TC", " Time Code"),
+            legacyCategoryBackup("DR", "Dramas"),
+          ],
+          setting: [legacyAdultCategoryList("SC,TC")],
+          titlecategory: [
+            legacyTitleCategory(1, 1234, "bi ", 1),
+            legacyTitleCategory(2, 5678, "BI", 1),
+            legacyTitleCategory(3, 9, "%#", 1),
+            legacyTitleCategory(4, 1234, "tc", 2),
+            legacyTitleCategory(5, 1234, "DR", 3),
+            legacyTitleCategory(6, 999, "ZZ", 1),
+          ],
+        });
+      }
+
+      /** Each placeholder Category, as [code, description, adult]. */
+      async function placeholders() {
+        return (await categories())
+          .filter((c) => c.placeholder)
+          .map((c) => [c.code, c.description, c.adult]);
+      }
+
+      it("should recreate each as a flagged placeholder Category, with the description the category backup recovers, and list it for the developer", async () => {
+        await loadLegacyFixture(db, withUnknownCodes());
+
+        const { exitCode, report, summary, reviewLists } = await runTransform();
+
+        expect(exitCode).toBe(0);
+        expect(await placeholders()).toEqual([
+          ["%#", null, false],
+          ["BI", "Black Interest", false],
+          ["TC", "Time Code", true],
+          // Its only link is rejected, but its code still resolves.
+          ["ZZ", null, false],
+        ]);
+        expect(
+          (await categories()).filter((c) => c.placeholder)
+        ).toContainEqual({
+          code: "BI",
+          description: "Black Interest",
+          shown_in_browse: false,
+          staff_favourite: false,
+          adult: false,
+          placeholder: true,
+        });
+        expect(report.tables).toContainEqual({
+          source: "legacy.category",
+          target: "public.category",
+          read: 5,
+          written: 5,
+          dropped: {},
+          rejected: {},
+          difference: 0,
+          balanced: true,
+        });
+        expect(report.tables).toContainEqual({
+          source: "legacy.category_poo",
+          target: null,
+          read: 4,
+          written: 0,
+          dropped: {
+            "The category backup only recovers placeholder Categories' descriptions": 4,
+          },
+          rejected: {},
+          difference: 0,
+          balanced: true,
+        });
+        expect(report.tables).toContainEqual(
+          expect.objectContaining({
+            source: "legacy.titlecategory",
+            written: 5,
+            rejected: { "Title number is not a Title": 1 },
+            balanced: true,
+          })
+        );
+        expect(reviewLists[placeholderList]).toEqual(
+          [
+            "﻿Lookup,Code,Name from,Titles,Example Titles,Default,Decision",
+            "Category,%#,,1,9 THE LADYKILLERS,,",
+            "Category,BI,Category backup,2,1234 THE THIRD MAN; 5678 BRIEF ENCOUNTER,Black Interest,",
+            "Category,TC,Category backup,1,1234 THE THIRD MAN,Time Code,",
+            "Category,ZZ,,0,,,",
+            "",
+          ].join("\n")
+        );
+        expect(report.reviewLists).toContainEqual({
+          file: placeholderList,
+          title: "Placeholder lookups",
+          audience: "developer",
+          rows: 4,
+        });
+        expect(summary).toContain(`  ${placeholderList}: 4 rows, for the developer`);
+      });
+
+      it("should give a placeholder Category the name a saved decision gives it, on every later run", async () => {
+        await loadLegacyFixture(db, withUnknownCodes());
+        const listed = await runTransform();
+        // A decision copied forward twice says the same thing twice.
+        const filledIn = listed.reviewLists[placeholderList]
+          .replace("THE LADYKILLERS,,", "THE LADYKILLERS,, Assorted ")
+          .concat("category,bi ,,,,,Black Cinema\n")
+          .concat("Category,BI,,,,,Black Cinema\n");
+
+        for (const later of [1, 2]) {
+          const run = await runTransform({ [decisions]: filledIn });
+
+          expect([later, run.exitCode]).toEqual([later, 0]);
+          expect(run.report.invalidOverrides).toEqual([]);
+          expect(await placeholders()).toEqual([
+            ["%#", "Assorted", false],
+            ["BI", "Black Cinema", false],
+            ["TC", "Time Code", true],
+            ["ZZ", null, false],
+          ]);
+          // Still listed, with the name it would have without a decision.
+          expect(run.reviewLists[placeholderList]).toEqual(
+            listed.reviewLists[placeholderList]
+          );
+        }
+      });
+
+      it.each([
+        [
+          "naming a Category that isn't a placeholder",
+          "Lookup,Code,Decision\nCategory,dr,Dramas\nCategory,QQ,Queer Cinema\n",
+          [
+            { file: decisions, row: 2, problem: 'Category code "DR" is not a placeholder Category' },
+            { file: decisions, row: 3, problem: 'Category code "QQ" is not a placeholder Category' },
+          ],
+        ],
+        [
+          "naming a kind of lookup there are no placeholders of",
+          "Lookup,Code,Decision\nGenre,BI,Black Cinema\n",
+          [{ file: decisions, row: 2, problem: 'Lookup "Genre" is not Category' }],
+        ],
+        [
+          "with a blank code",
+          "Lookup,Code,Decision\nCategory, ,Black Cinema\n",
+          [{ file: decisions, row: 2, problem: "Code is blank" }],
+        ],
+        [
+          "with no Code column",
+          "Lookup,Decision\nCategory,Black Cinema\n",
+          [{ file: decisions, row: 1, problem: "No Code column" }],
+        ],
+        [
+          "with contradictory rows",
+          "Lookup,Code,Decision\nCategory,BI,Black Cinema\ncategory,bi ,Black Cinema\nCategory,BI,Black Film\n",
+          [
+            { file: decisions, row: 2, problem: "Contradicts row 4" },
+            { file: decisions, row: 3, problem: "Contradicts row 4" },
+            { file: decisions, row: 4, problem: "Contradicts rows 2 and 3" },
+          ],
+        ],
+      ])(
+        "should fail the run on a placeholder decision %s, naming the file and row",
+        async (_, file, invalidOverrides) => {
+          await loadLegacyFixture(db, withUnknownCodes());
+
+          const { exitCode, report } = await runTransform({ [decisions]: file });
+
+          expect(exitCode).toBe(1);
+          expect(report.invalidOverrides).toEqual(invalidOverrides);
+          // An invalid decision renames nothing.
+          expect(await placeholders()).toContainEqual(["BI", "Black Interest", false]);
+          expect((await categories()).map((c) => [c.code, c.description])).toContainEqual(
+            ["DR", "Drama"]
+          );
+        }
+      );
+    });
+  });
+
+  describe("Countries", () => {
+    async function countries() {
+      const { rows } = await db.query("select * from public.country order by code");
+      return rows;
+    }
+
+    /** Each Title's Countries, as [Title number, Country code]. */
+    async function titleCountries() {
+      const { rows } = await db.query(
+        "select * from public.title_country order by title_number, country_code"
+      );
+      return rows.map((r) => [r.title_number, r.country_code]);
+    }
+
+    it("should key each Country by its legacy code trimmed and uppercased, with no ISO 3166-1 code yet", async () => {
+      await loadLegacyFixture(db, {
+        country: [
+          legacyCountry("GB", "BRITAIN"),
+          legacyCountry("Tu", "TUNISIA"),
+          legacyCountry("np ", " NEPAL"),
+          legacyCountry(" ", "BLANK"),
+        ],
+      });
+
+      const { exitCode, report } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(await countries()).toEqual([
+        { code: "GB", description: "BRITAIN", iso_3166_1_code: null },
+        { code: "NP", description: "NEPAL", iso_3166_1_code: null },
+        { code: "TU", description: "TUNISIA", iso_3166_1_code: null },
+      ]);
+      expect(report.tables).toContainEqual({
+        source: "legacy.country",
+        target: "public.country",
+        read: 4,
+        written: 3,
+        dropped: {},
+        rejected: { "Country code is blank or a placeholder": 1 },
+        difference: 0,
+        balanced: true,
+      });
+    });
+
+    it("should link each Title to its Countries once, accounting for every link it can't write and rejecting those to missing Titles", async () => {
+      await loadLegacyFixture(
+        db,
+        withCopies([], {
+          title: [
+            legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" }),
+            // A junk Title with no Copies, dropped.
+            legacyTitle({ titleid: 2719, title1: null }),
+            legacyTitle({ titleid: 5678, title1: "BRIEF ENCOUNTER" }),
+          ],
+          country: legacyCountries,
+          nationality: [
+            legacyNationality(1, 1234, "gb"),
+            legacyNationality(2, 1234, "FR"),
+            legacyNationality(3, 1234, "GB "),
+            legacyNationality(4, 5678, "JA"),
+            legacyNationality(5, 999, "GB"),
+            legacyNationality(6, 2719, "GB"),
+            legacyNationality(7, null, "GB"),
+            legacyNationality(8, 5678, " "),
+            legacyNationality(9, 5678, "ZZ"),
+          ],
+        })
+      );
+
+      const { exitCode, report, summary } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(await titleCountries()).toEqual([
+        [1234, "FR"],
+        [1234, "GB"],
+        [5678, "JA"],
+      ]);
+      expect(report.tables).toContainEqual({
+        source: "legacy.nationality",
+        target: "public.title_country",
+        read: 9,
+        written: 3,
+        dropped: {
+          "Country link of a dropped junk Title": 1,
+          "Duplicate Country of the same Title": 1,
+        },
+        rejected: {
+          "Country code is not a Country": 1,
+          "Country link has no Country": 1,
+          "Country link has no Title": 1,
+          "Title number is not a Title": 1,
+        },
+        difference: 0,
+        balanced: true,
+      });
+      expect(summary).toContain("    dropped 1: Duplicate Country of the same Title");
+    });
+  });
+
+  describe("Case and spacing collisions", () => {
+    const collisionList = "review-lists/developer/case-and-spacing-collisions.csv";
+
+    it("should make lookup rows whose codes collide once trimmed and uppercased one row, with the first row's values, and list them for the developer", async () => {
+      await loadLegacyFixture(db, {
+        ...withCopies([], {
+          title: [
+            legacyTitle({ titleid: 9, title1: "THE LADYKILLERS" }),
+            legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" }),
+            legacyTitle({ titleid: 5678, title1: "BRIEF ENCOUNTER" }),
+          ],
+        }),
+        certification: [
+          ...legacyCertifications,
+          legacyCertification("pg ", "Parental guidance"),
+        ],
+        category: [
+          legacyCategory("ac ", "action"),
+          legacyCategory("AC", "Action"),
+          legacyCategory("Ac", "Action (old)", { display: 0 }),
+          legacyCategory("DR", "Drama"),
+        ],
+        titlecategory: [
+          legacyTitleCategory(1, 9, "ac ", 1),
+          legacyTitleCategory(2, 1234, "AC", 1),
+          legacyTitleCategory(3, 5678, "Ac", 1),
+        ],
+        country: [
+          legacyCountry("gb ", "GREAT BRITAIN"),
+          legacyCountry("GB", "BRITAIN"),
+          legacyCountry("FR", "FRANCE"),
+        ],
+      });
+
+      const { exitCode, report, summary, reviewLists } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      const { rows: categories } = await db.query(
+        "select code, description, shown_in_browse from public.category order by code"
+      );
+      expect(categories).toEqual([
+        { code: "AC", description: "Action", shown_in_browse: true },
+        { code: "DR", description: "Drama", shown_in_browse: true },
+      ]);
+      const { rows: links } = await db.query(
+        "select title_number, category_code from public.title_category order by title_number"
+      );
+      expect(links).toEqual([
+        { title_number: 9, category_code: "AC" },
+        { title_number: 1234, category_code: "AC" },
+        { title_number: 5678, category_code: "AC" },
+      ]);
+      const { rows: countries } = await db.query(
+        "select code, description from public.country order by code"
+      );
+      expect(countries).toEqual([
+        { code: "FR", description: "FRANCE" },
+        { code: "GB", description: "BRITAIN" },
+      ]);
+      expect(report.tables).toContainEqual(
+        expect.objectContaining({
+          source: "legacy.category",
+          written: 2,
+          dropped: { "Duplicate Category code once trimmed and uppercased": 2 },
+          balanced: true,
+        })
+      );
+      expect(report.tables).toContainEqual(
+        expect.objectContaining({
+          source: "legacy.country",
+          written: 2,
+          dropped: { "Duplicate Country code once trimmed and uppercased": 1 },
+          balanced: true,
+        })
+      );
+      // Each legacy row as it was, the one whose values were kept first.
+      expect(parseCsv(reviewLists[collisionList])).toEqual([
+        ["Lookup", "Code", "Legacy rows", "Default", "Decision"],
+        [
+          "Certification",
+          "PG",
+          [
+            '{"description": "PG", "certificationid": "PG"}',
+            '{"description": "Parental guidance", "certificationid": "pg "}',
+          ].join("\n"),
+          '"PG"',
+          "",
+        ],
+        [
+          "Category",
+          "AC",
+          [
+            '{"display": 1, "stafffave": false, "categoryid": "AC", "description": "Action"}',
+            '{"display": 0, "stafffave": false, "categoryid": "Ac", "description": "Action (old)"}',
+            '{"display": 1, "stafffave": false, "categoryid": "ac ", "description": "action"}',
+          ].join("\n"),
+          '"AC"',
+          "",
+        ],
+        [
+          "Country",
+          "GB",
+          [
+            '{"countryid": "GB", "description": "BRITAIN"}',
+            '{"countryid": "gb ", "description": "GREAT BRITAIN"}',
+          ].join("\n"),
+          '"GB"',
+          "",
+        ],
+      ]);
+      expect(summary).toContain(`  ${collisionList}: 3 rows, for the developer`);
+    });
+
+    it.each([
+      [
+        "Format",
+        {
+          format: [...legacyFormats, legacyFormat("dvd ", "DVD (old)")],
+          release: [legacyRelease({ releaseid: 10, titleid: 1234 })],
+        },
+      ],
+      ["Location", { location: [...legacyLocations, legacyLocation(" ma", "Main")] }],
+      ["Language", { language: [...legacyLanguages, legacyLanguage("Gb", "english")] }],
+    ])(
+      "should list a %s collision too",
+      async (lookup, fixture) => {
+        await loadLegacyFixture(db, withCopies([], fixture));
+
+        const { exitCode, reviewLists } = await runTransform();
+
+        expect(exitCode).toBe(0);
+        expect(
+          parseCsv(reviewLists[collisionList])
+            .slice(1)
+            .map(([kind]) => kind)
+        ).toEqual([lookup]);
+      }
+    );
+
+    it("should not list a collision of codes the catalogue leaves out", async () => {
+      await loadLegacyFixture(
+        db,
+        withCopies([], {
+          // Neither Format has a Release, and neither drawer is a Location.
+          format: [legacyFormat("VHS"), legacyFormat("vhs ")],
+          release: [],
+          location: [legacyLocation("HI"), legacyLocation("hi ")],
+        })
+      );
+
+      const { exitCode, reviewLists } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(parseCsv(reviewLists[collisionList])).toHaveLength(1);
+    });
+  });
+
   it("should give the same result when run twice", async () => {
     await loadLegacyFixture(db, {
       certification: [...legacyCertifications, legacyCertification("pg ")],
@@ -2679,6 +3437,25 @@ describe("transform", () => {
         legacySpoken(4, 3, "GB"),
         legacySpoken(5, 77, "GB"),
       ],
+      category: [...legacyCategories, legacyCategory("dr ", "Dramas")],
+      category_poo: [legacyCategoryBackup("BI", "Black Interest")],
+      setting: [legacyAdultCategoryList("SC,TC")],
+      titlecategory: [
+        legacyTitleCategory(1, 1, "WA", 2),
+        legacyTitleCategory(2, 1, "dr", null),
+        legacyTitleCategory(3, 1, "DR", 1),
+        legacyTitleCategory(4, 3, "bi", 1),
+        legacyTitleCategory(5, 3, "%#", 2),
+        legacyTitleCategory(6, 2, "TC", 1),
+        legacyTitleCategory(7, 77, "AA", 1),
+      ],
+      country: [...legacyCountries, legacyCountry("us ", "USA")],
+      nationality: [
+        legacyNationality(1, 1, "GB"),
+        legacyNationality(2, 1, "gb"),
+        legacyNationality(3, 3, "us"),
+        legacyNationality(4, 77, "FR"),
+      ],
     });
 
     function everythingOut() {
@@ -2692,6 +3469,10 @@ describe("transform", () => {
         "select * from public.copy order by id",
         "select * from public.language order by code",
         "select * from public.title_language order by title_number, language_code",
+        "select * from public.category order by code",
+        "select * from public.title_category order by title_number, position",
+        "select * from public.country order by code",
+        "select * from public.title_country order by title_number, country_code",
         "select * from pipeline.rejected_row order by id",
         "select * from pipeline.dropped_row order by id",
         "select * from pipeline.review_list_row order by id",
@@ -2708,17 +3489,25 @@ describe("transform", () => {
     expect(first.report.reviewLists).toContainEqual(
       expect.objectContaining({ title: "Language disagreements", rows: 1 })
     );
+    expect(first.report.reviewLists).toContainEqual(
+      expect.objectContaining({ title: "Placeholder lookups", rows: 3 })
+    );
+    expect(first.report.reviewLists).toContainEqual(
+      expect.objectContaining({ title: "Case and spacing collisions", rows: 6 })
+    );
     expect(second.reviewLists).toEqual(first.reviewLists);
     expect([
       second.report.tables,
       second.report.checks,
       second.report.copyLabelCollisions,
       second.report.popularity,
+      second.report.categories,
     ]).toEqual([
       first.report.tables,
       first.report.checks,
       first.report.copyLabelCollisions,
       first.report.popularity,
+      first.report.categories,
     ]);
   });
 
@@ -2977,6 +3766,12 @@ describe("transform", () => {
         ["legacy.item", 0],
         ["legacy.language", 0],
         ["legacy.spoken", 0],
+        ["legacy.category", 0],
+        ["legacy.category_poo", 0],
+        ["legacy.setting", 0],
+        ["legacy.titlecategory", 0],
+        ["legacy.country", 0],
+        ["legacy.nationality", 0],
         ["legacy.rental", 0],
         ["legacy.rent", 0],
         ["legacy.itemaudit", 0],

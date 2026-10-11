@@ -18,6 +18,14 @@ _Avoid_: Movie number, Flicks ID, TitleID
 A language a Title is spoken in. Each Title has one main language and may have others. Releases don't have languages of their own.
 _Avoid_: Spoken
 
+**Category**:
+A grouping Titles are browsed by: a genre, a theme, a director or a member of staff's favourites. A Title can be in several, in order.
+_Avoid_: Genre, tag
+
+**Country**:
+A country a Title was made in. A Title can have several.
+_Avoid_: Nationality
+
 **Release**:
 A Title on one Format, with its own rental price and loan period. A Title has at most one Release per Format.
 _Avoid_: Edition, version

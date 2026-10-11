@@ -34,8 +34,18 @@ export interface StagingTable {
    * legacy table with no clean table, whose rows are all dropped by a named rule.
    */
   target: string | null;
+  /**
+   * Which of the target's rows were written from this table, as a SQL condition on them, for a
+   * target that also holds rows from elsewhere.
+   */
+  writtenWhere?: string;
   /** Copied as its distinct rows, for a table where only which values occur matters. */
   distinct?: boolean;
+  /**
+   * Copied only where this SQL Server condition holds, for a table the catalogue needs few rows
+   * of.
+   */
+  where?: string;
   columns: StagingColumn[];
 }
 
@@ -154,6 +164,72 @@ export const legacyTables: StagingTable[] = [
       column("ReleaseID", "integer"),
       column("LanguageID", "text"),
       column("IsPrimary", "boolean"),
+    ],
+  },
+  {
+    name: "category",
+    source: "CFusion.category",
+    target: "public.category",
+    // The rest are placeholders the transform recreates for codes legacy has no Category for.
+    writtenWhere: "not placeholder",
+    // Display puts a Category on the old site's browse list. Dropped: CatType, which is F (film)
+    // for every Category in the October 2026 backup; IsKey, which is always empty; and
+    // RentalCount, a rental counter.
+    columns: [
+      column("CategoryID", "text"),
+      column("Description", "text"),
+      column("Display", "integer"),
+      column("StaffFave", "boolean"),
+    ],
+  },
+  {
+    // The legacy category backup, an old copy of the Category table. It still describes some of
+    // the codes Titles use that the Category table has lost, so it recovers the descriptions of
+    // their placeholders.
+    name: "category_poo",
+    source: "CFusion.Category_poo",
+    target: null,
+    // It holds most rows twice, but copying them as distinct rows would let SQL Server, ignoring
+    // case and trailing spaces, pick which spelling of a code survives. Dropped: CatType and
+    // Display, the same for every row.
+    columns: [column("CategoryID", "text"), column("Description", "text")],
+  },
+  {
+    // Only the Setting listing the adult category codes. The others are the old site's colours,
+    // fonts, fees and admin addresses.
+    name: "setting",
+    source: "CFusion.Setting",
+    target: null,
+    where: "[Id] = 'PornCategoryList'",
+    columns: [column("Id", "text"), column("Value", "text")],
+  },
+  {
+    name: "titlecategory",
+    source: "CFusion.TitleCategory",
+    target: "public.title_category",
+    // CategoryRank orders a Title's Categories.
+    columns: [
+      column("ID", "integer"),
+      column("TitleID", "integer"),
+      column("CategoryID", "text"),
+      column("CategoryRank", "integer"),
+    ],
+  },
+  {
+    name: "country",
+    source: "CFusion.Country",
+    target: "public.country",
+    columns: [column("CountryID", "text"), column("Description", "text")],
+  },
+  {
+    // Title–Country links.
+    name: "nationality",
+    source: "CFusion.Nationality",
+    target: "public.title_country",
+    columns: [
+      column("ID", "integer"),
+      column("TitleID", "integer"),
+      column("CountryID", "text"),
     ],
   },
   // Rental history, for popularity only. The catalogue pipeline handles no personal data it

@@ -5,6 +5,7 @@ import { CsvError, parseCsv } from "./csv";
 import {
   junkLookingTitles,
   languageDisagreements,
+  placeholderLookups,
   reviewListFile,
 } from "./reviewLists";
 
@@ -129,18 +130,55 @@ const languageDecisions: OverrideFile = {
   },
 };
 
+/** The kinds of lookup with placeholders, as the placeholder list names them. */
+const placeholderLookupKinds = ["Category"];
+
+/** Each decision names a placeholder lookup, by its kind and legacy code. */
+const placeholderDecisions: OverrideFile = {
+  file: reviewListFile(placeholderLookups),
+  columns: ["Lookup", "Code", "Decision"],
+  table: "override_placeholder_decision",
+  tableColumns: { lookup: "text", code: "text", name: "text" },
+  read: (fields) => {
+    const name = fields.Decision.trim();
+    if (name === "") {
+      return null;
+    }
+    const written = fields.Lookup.trim();
+    const lookup = placeholderLookupKinds.find(
+      (kind) => kind.toLowerCase() === written.toLowerCase()
+    );
+    if (!lookup) {
+      return {
+        problem: `Lookup "${written}" is not ${placeholderLookupKinds.join(" or ")}`,
+      };
+    }
+    // Normalised as the transform normalises lookup codes.
+    const code = fields.Code.trim().toUpperCase();
+    if (code === "") {
+      return { problem: "Code is blank" };
+    }
+    return {
+      key: JSON.stringify([lookup, code]),
+      values: { lookup, code, name },
+    };
+  },
+};
+
 /**
  * Every override file, in the order overrides apply: Title merges, junk and keep decisions,
  * credit and person decisions, Language decisions, TMDB decisions, then website-edit
  * decisions. The transform's steps apply each where it belongs, in that order, so a decision
  * meets the catalogue the earlier ones made. Only junk and keep decisions and Language
- * decisions exist so far.
+ * decisions exist so far. Placeholder decisions only name lookups, which no other decision
+ * depends on.
  */
 const overrideFiles = [
   junkTitleNames,
   bugTitleNumbers,
   junkTitleDecisions,
   languageDecisions,
+  placeholderDecisions,
 ];
 
 /** Something wrong with an override file. The run fails, and the file or row decides nothing. */

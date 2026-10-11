@@ -23,7 +23,7 @@ describe("catalogue constraints", () => {
   async function attempt(statements: string[]): Promise<string | null> {
     await db.query("begin");
     try {
-      await db.query("truncate public.title, public.language cascade");
+      await db.query("truncate public.title, public.language, public.category cascade");
       for (const sql of statements) {
         await db.query(sql);
       }
@@ -78,6 +78,37 @@ describe("catalogue constraints", () => {
       ],
     ])("should refuse a Title with %s", async (_, change, refused) => {
       expect(await attempt([...englishAndFrench, ...change])).toBe(refused);
+    });
+  });
+
+  describe("a Title's Categories", () => {
+    /** Title 1234 in Drama (DR), then War (WA). */
+    const dramaThenWar = [
+      "insert into public.title (title_number, name) values (1234, 'THE THIRD MAN')",
+      `insert into public.category
+         (code, description, shown_in_browse, staff_favourite, adult, placeholder)
+       values ('DR', 'Drama', true, false, false, false), ('WA', 'War', true, false, false, false)`,
+      `insert into public.title_category (title_number, category_code, position)
+       values (1234, 'DR', 1), (1234, 'WA', 2)`,
+    ];
+
+    it("should allow a Title's Categories reordered within a transaction", async () => {
+      expect(
+        await attempt([
+          ...dramaThenWar,
+          "update public.title_category set position = 2 where category_code = 'DR'",
+          "update public.title_category set position = 1 where category_code = 'WA'",
+        ])
+      ).toBeNull();
+    });
+
+    it("should refuse a Title with two Categories in the same place", async () => {
+      expect(
+        await attempt([
+          ...dramaThenWar,
+          "update public.title_category set position = 1 where category_code = 'WA'",
+        ])
+      ).toBe("23505");
     });
   });
 });

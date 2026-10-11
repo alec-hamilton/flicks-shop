@@ -2,6 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   total,
+  type Categories,
   type CopyLabelCollision,
   type HardCheck,
   type LoadReconciliation,
@@ -22,8 +23,8 @@ function formatCount(n: number): string {
 }
 
 /** A count of something, e.g. "1 row" or "2,304 Titles". */
-function formatQuantity(n: number, noun: string): string {
-  return `${formatCount(n)} ${noun}${n === 1 ? "" : "s"}`;
+function formatQuantity(n: number, noun: string, plural = `${noun}s`): string {
+  return `${formatCount(n)} ${n === 1 ? noun : plural}`;
 }
 
 function formatRows(n: number): string {
@@ -86,6 +87,18 @@ function formatPopularity(popularity: Popularity): string[] {
   ];
 }
 
+function formatCategories(categories: Categories): string[] {
+  const { linksMatched, placeholders, adult } = categories;
+  return [
+    "  Title–Category links by how their code matched a Category",
+    ...Object.entries(linksMatched).map(
+      ([matched, n]) => `    ${formatCount(n)}: ${matched}`
+    ),
+    `  ${formatQuantity(placeholders, "placeholder Category", "placeholder Categories")}`,
+    `  Adult Categories: ${adult.length > 0 ? adult.join(", ") : "none"}`,
+  ];
+}
+
 function formatReviewList(list: WrittenReviewList): string {
   const rows = formatQuantity(list.rows, "row");
   return `  ${list.file}: ${rows}, for ${audiences[list.audience]}`;
@@ -122,6 +135,9 @@ function formatTransformSummary(reconciliation: Reconciliation): string {
     "",
     "Popularity",
     ...formatPopularity(reconciliation.popularity),
+    "",
+    "Categories",
+    ...formatCategories(reconciliation.categories),
     "",
     "Review lists",
     ...reconciliation.reviewLists.map(formatReviewList),

@@ -41,9 +41,20 @@ file or row decides nothing until it is fixed.
   Releases mark as main. A Decision is the legacy code of the Language that is the Title's
   main Language (English is `GB`). It must be one of the Title's Languages, and it holds
   whether or not the Title is still on the list.
+- **`placeholder-lookups.csv`** (Lookup, Code, Decision). The review list of lookup rows the
+  pipeline recreated for codes legacy uses but has no row for, for the developer: so far, the
+  Category codes Titles use that legacy has no Category for. Each is flagged as a placeholder
+  and named from the legacy category backup where it can be; that name is the default. A
+  Decision is the name to give it instead. The Lookup and Code must name a placeholder.
+
+The "Case and spacing collisions" list, for the developer, has no override file. It lists the
+legacy lookup rows whose codes collide once trimmed and uppercased, which became one row with
+the first row's values (the row whose code was already normalised, otherwise the first by code).
+None occur in the October 2026 backup, so a way to choose another row waits until one does.
 
 ## Order
 
 Overrides apply in a fixed order: Title merges, junk and keep decisions, credit and person
 decisions, Language decisions, TMDB decisions, website-edit decisions. A later decision meets
-the catalogue the earlier ones made.
+the catalogue the earlier ones made. Placeholder decisions only name lookups, which no other
+decision depends on, so they have no slot of their own.

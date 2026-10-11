@@ -2,7 +2,7 @@ import type { ClientBase } from "pg";
 import type { LoadedTable } from "./load";
 import type { InvalidOverride } from "./overrides";
 import { reviewListPath, reviewLists, type Audience } from "./reviewLists";
-import { allTimeRentalCount, legacyTables } from "./staging";
+import { allTimeRentalCount, legacyTables, type StagingTable } from "./staging";
 
 /** How one staging table's rows were accounted for: read = written + dropped + rejected. */
 export interface TableAccounting {
@@ -60,6 +60,20 @@ export interface Popularity {
   unattributable: number;
 }
 
+/** The Categories, and how the codes of the Title–Category links matched them. */
+export interface Categories {
+  /**
+   * Every legacy Title–Category link, written or not, by how its code matched a Category:
+   * exactly as legacy wrote both, only once trimmed and uppercased, to a placeholder, or not at
+   * all.
+   */
+  linksMatched: Record<string, number>;
+  /** Categories recreated for codes legacy has no Category for. */
+  placeholders: number;
+  /** The codes of the adult Categories. */
+  adult: string[];
+}
+
 export interface Reconciliation {
   command: "transform";
   startedAt: string;
@@ -74,6 +88,7 @@ export interface Reconciliation {
   /** How many Titles have an in-stock Copy but no Language, for TMDB to fill later. */
   inStockTitlesWithoutLanguage: number;
   popularity: Popularity;
+  categories: Categories;
   reviewLists: WrittenReviewList[];
 }
 
@@ -327,6 +342,42 @@ async function popularity(
   };
 }
 
+async function categories(client: ClientBase): Promise<Categories> {
+  const { rows: matched } = await client.query(
+    `select matched, count(*)::int as n
+       from (
+         select case
+                  when c.code is null then 4
+                  when exists (
+                         select 1 from legacy.category x where x.categoryid = l.categoryid)
+                    then 1
+                  when c.placeholder then 3
+                  else 2
+                end as rank
+           from legacy.titlecategory l
+           left join public.category c on c.code = upper(btrim(l.categoryid))
+       ) l
+       join (values
+         (1, 'exactly'),
+         (2, 'once trimmed and uppercased'),
+         (3, 'to a placeholder'),
+         (4, 'not at all')
+       ) as m (rank, matched) using (rank)
+      group by rank, matched
+      order by rank`
+  );
+  const { rows } = await client.query(
+    `select count(*) filter (where placeholder)::int as placeholders,
+            coalesce(array_agg(code order by code collate "C") filter (where adult), '{}') as adult
+       from public.category`
+  );
+  return {
+    linksMatched: Object.fromEntries(matched.map((r) => [r.matched, r.n])),
+    placeholders: rows[0].placeholders,
+    adult: rows[0].adult,
+  };
+}
+
 async function writtenReviewLists(
   client: ClientBase
 ): Promise<WrittenReviewList[]> {
@@ -371,7 +422,7 @@ export function total(counts: Record<string, number>): number {
 async function countWritten(
   client: ClientBase,
   source: string,
-  target: string | null
+  { target, writtenWhere }: StagingTable
 ): Promise<number> {
   if (target === allTimeRentalCount) {
     const { rows } = await client.query(
@@ -381,7 +432,13 @@ async function countWritten(
     );
     return rows[0].n;
   }
-  return target ? count(client, target) : 0;
+  if (!target) {
+    return 0;
+  }
+  const { rows } = await client.query(
+    `select count(*)::int as n from ${target} where ${writtenWhere ?? "true"}`
+  );
+  return rows[0].n;
 }
 
 /** Accounts for every staging row after a transform. */
@@ -390,10 +447,11 @@ export async function reconcile(
   startedAt: Date
 ): Promise<Reconciliation> {
   const tables: TableAccounting[] = [];
-  for (const { name, target } of legacyTables) {
+  for (const table of legacyTables) {
+    const { name, target } = table;
     const source = `legacy.${name}`;
     const read = await count(client, source);
-    const written = await countWritten(client, source, target);
+    const written = await countWritten(client, source, table);
     const dropped = await countsBy(
       client,
       "pipeline.dropped_row",
@@ -442,6 +500,7 @@ export async function reconcile(
     publiclyVisibleTitles: await publiclyVisibleTitles(client),
     inStockTitlesWithoutLanguage: await inStockTitlesWithoutLanguage(client),
     popularity: await popularity(client, tables),
+    categories: await categories(client),
     reviewLists: await writtenReviewLists(client),
   };
 }

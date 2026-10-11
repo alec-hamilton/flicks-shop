@@ -105,6 +105,8 @@ select code, description
   from format_outcome
  where drop_rule is null;
 
+select pg_temp.list_case_and_spacing_collisions('Format', 'format_candidate', 'public.format');
+
 insert into pipeline.rejected_row (source_table, source_key, reason, source_row)
 select 'legacy.release', id::text, reject_reason, source_row
   from release_candidate

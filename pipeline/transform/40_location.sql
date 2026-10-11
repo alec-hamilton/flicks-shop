@@ -48,3 +48,6 @@ insert into public.location (code, description)
 select code, description
   from location_outcome
  where drop_rule is null;
+
+select pg_temp.list_case_and_spacing_collisions(
+  'Location', 'location_candidate', 'public.location');

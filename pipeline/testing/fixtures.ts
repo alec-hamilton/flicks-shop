@@ -154,6 +154,72 @@ export function legacySpoken(
   return { id, releaseid, languageid, isprimary };
 }
 
+/** A legacy Category, shown in browse and not a staff favourite unless the row says otherwise. */
+export function legacyCategory(
+  categoryid: string,
+  description: string | null = categoryid.trim(),
+  row: StagingRow = {}
+): StagingRow {
+  return { categoryid, description, display: 1, stafffave: false, ...row };
+}
+
+/** Categories under their legacy codes, with the adult one the old system hides from browse. */
+export const legacyCategories: StagingRow[] = [
+  legacyCategory("AA ", "Action/Adventure"),
+  legacyCategory("AH ", "Art House", { stafffave: null }),
+  legacyCategory("DR", "Drama"),
+  legacyCategory("WA", "War"),
+  legacyCategory("SC ", "Soft Core", { display: 0 }),
+];
+
+/** A row of the legacy category backup (`Category_poo`), which holds old Category descriptions. */
+export function legacyCategoryBackup(
+  categoryid: string,
+  description: string | null
+): StagingRow {
+  return { categoryid, description };
+}
+
+/** A legacy Title–Category link (`TitleCategory`), at its place in the Title's order. */
+export function legacyTitleCategory(
+  id: number,
+  titleid: number | null,
+  categoryid: string | null,
+  categoryrank: number | null = null
+): StagingRow {
+  return { id, titleid, categoryid, categoryrank };
+}
+
+/** The legacy Setting listing the adult category codes, comma-separated. */
+export function legacyAdultCategoryList(value: string): StagingRow {
+  return { id: "PornCategoryList", value };
+}
+
+export function legacyCountry(
+  countryid: string,
+  description: string | null = countryid.trim()
+): StagingRow {
+  return { countryid, description };
+}
+
+/** Countries under their legacy codes, which aren't ISO codes: Japan is JA. */
+export const legacyCountries: StagingRow[] = [
+  legacyCountry("GB", "BRITAIN"),
+  legacyCountry("FR", "FRANCE"),
+  legacyCountry("JA", "JAPAN"),
+  legacyCountry("US", "AMERICA"),
+  legacyCountry("CY", "WALES"),
+];
+
+/** A legacy Title–Country link (`Nationality`). */
+export function legacyNationality(
+  id: number,
+  titleid: number | null,
+  countryid: string | null
+): StagingRow {
+  return { id, titleid, countryid };
+}
+
 /** A legacy Rental, reduced to the Copy label it was of and when it went out. */
 export function legacyRental(
   itemid: string | null,
