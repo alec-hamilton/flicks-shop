@@ -77,6 +77,8 @@ export interface RecordedSearches {
 /** A TMDB client answering with recorded results, noting every search, e.g. "films: HAMLET". */
 export interface FakeTmdb extends TmdbClient {
   searches: string[];
+  /** The most searches it was answering at once. */
+  mostAtOnce: number;
 }
 
 function answer<T>(
@@ -89,28 +91,42 @@ function answer<T>(
 
 /**
  * A fake TMDB client. `beforeSearch` runs before each search is answered, with the searches so far
- * including this one, e.g. to fail a search part-way through a run.
+ * including this one, e.g. to fail a search part-way through a run. Each answer takes a turn of
+ * the event loop, as a real one takes time, so searches made at once overlap.
  */
 export function fakeTmdb(
   recorded: RecordedSearches,
   beforeSearch: (searches: string[]) => void = () => undefined
 ): FakeTmdb {
-  const searches: string[] = [];
-  return {
-    searches,
-    async searchFilms(query, year) {
-      const searched = year === undefined ? query : `${query} in ${year}`;
-      searches.push(`films: ${searched}`);
-      beforeSearch(searches);
-      return answer(recorded.films, searched);
-    },
-    async searchTv(query, year) {
-      const searched = year === undefined ? query : `${query} in ${year}`;
-      searches.push(`tv: ${searched}`);
-      beforeSearch(searches);
-      return answer(recorded.tv, searched);
-    },
+  let atOnce = 0;
+  const fake: FakeTmdb = {
+    searches: [],
+    mostAtOnce: 0,
+    searchFilms: (query, year) =>
+      search(`films: ${searched(query, year)}`, () =>
+        answer(recorded.films, searched(query, year))
+      ),
+    searchTv: (query, year) =>
+      search(`tv: ${searched(query, year)}`, () =>
+        answer(recorded.tv, searched(query, year))
+      ),
   };
+  function searched(query: string, year?: number): string {
+    return year === undefined ? query : `${query} in ${year}`;
+  }
+  async function search<T>(note: string, found: () => T): Promise<T> {
+    fake.searches.push(note);
+    beforeSearch(fake.searches);
+    atOnce++;
+    fake.mostAtOnce = Math.max(fake.mostAtOnce, atOnce);
+    try {
+      await new Promise((resolve) => setImmediate(resolve));
+      return found();
+    } finally {
+      atOnce--;
+    }
+  }
+  return fake;
 }
 
 /** A clock whose time only passes when something sleeps, which it does at once. */

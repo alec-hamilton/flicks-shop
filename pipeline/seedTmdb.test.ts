@@ -19,8 +19,9 @@ import {
   firstPage,
   tmdbFilm,
   tmdbSeries,
+  type FakeTmdb,
 } from "./testing/tmdb";
-import { TmdbTooManyRequests } from "./tmdb";
+import { TmdbTooManyRequests, TmdbUnavailable } from "./tmdb";
 
 describe("seed-tmdb", () => {
   let db: Client;
@@ -275,11 +276,11 @@ describe("seed-tmdb", () => {
 
     const run = await runSeedTmdb(tmdb);
 
-    expect(tmdb.searches).toEqual([
-      "films: THE FLY",
-      "tv: THE FLY",
+    expect([...tmdb.searches].sort()).toEqual([
       "films: THE DEAD LANDS",
+      "films: THE FLY",
       "tv: THE DEAD LANDS",
+      "tv: THE FLY",
     ]);
     expect(matches(run).map((m) => [m.Name, m.Status, m["TMDB ID"]])).toEqual([
       ["THE FLY (ORIGINAL)", "automatic", "11815"],
@@ -693,17 +694,27 @@ describe("seed-tmdb", () => {
   });
 
   describe("stopped part-way", () => {
-    const fourTitles = [
-      legacyTitle({ titleid: 1, title1: "A MATTER OF LIFE AND DEATH" }),
-      legacyTitle({ titleid: 2, title1: "BLACK NARCISSUS" }),
-      legacyTitle({ titleid: 3, title1: "THE RED SHOES" }),
-      legacyTitle({ titleid: 4, title1: "PEEPING TOM" }),
-    ];
+    /** Titles 1 to `n`, called REEL 1 to REEL `n`. */
+    function reels(n: number): StagingRow[] {
+      return Array.from({ length: n }, (_, i) =>
+        legacyTitle({ titleid: i + 1, title1: `REEL ${i + 1}` })
+      );
+    }
+
+    /** The Titles a run searched for, by Title number, from its searches. */
+    function searchedFor(tmdb: FakeTmdb): number[] {
+      const numbers = tmdb.searches.map((s) => Number(s.split("REEL ")[1]));
+      return [...new Set(numbers)].sort((a, b) => a - b);
+    }
+
+    function titleNumbers(run: SeedTmdbRun): number[] {
+      return matches(run).map((m) => Number(m["Title number"]));
+    }
 
     it("should keep what it found when stopped, and search only for the rest when run again", async () => {
-      await catalogue(...fourTitles);
+      await catalogue(...reels(12));
       const stop = new AbortController();
-      // Stopped while searching for the second Title, which it finishes.
+      // Stopped while searching, it finishes the Titles it is searching for.
       const first = await runSeedTmdb(
         fakeTmdb({}, (searches) => {
           if (searches.length === 3) {
@@ -713,69 +724,63 @@ describe("seed-tmdb", () => {
         { signal: stop.signal }
       );
 
+      const found = titleNumbers(first);
       expect(first.exitCode).toBe(1);
-      expect(matches(first).map((m) => m["Title number"])).toEqual(["1", "2"]);
+      expect(found.length).toBeGreaterThan(0);
+      expect(found.length).toBeLessThan(12);
       expect(first.log).toContain(
-        "Stopped with 2 Titles still to search for. Run again to carry on."
+        `Stopped with ${12 - found.length} Titles still to search for. Run again to carry on.`
       );
 
       const tmdb = fakeTmdb({});
       const second = await runSeedTmdb(tmdb, { overrides: first.overrides });
 
       expect(second.exitCode).toBe(0);
-      expect(tmdb.searches).toEqual([
-        "films: THE RED SHOES",
-        "tv: THE RED SHOES",
-        "films: PEEPING TOM",
-        "tv: PEEPING TOM",
-      ]);
-      expect(matches(second).map((m) => m["Title number"])).toEqual([
-        "1",
-        "2",
-        "3",
-        "4",
-      ]);
+      expect(searchedFor(tmdb)).toEqual(
+        reels(12)
+          .map((_, i) => i + 1)
+          .filter((n) => !found.includes(n))
+      );
+      expect(titleNumbers(second)).toEqual(reels(12).map((_, i) => i + 1));
     });
 
-    it("should keep what it found when a search fails, and search again from that Title next run", async () => {
-      await catalogue(...fourTitles);
+    it("should keep what it found when a search fails, and search for the rest next run", async () => {
+      await catalogue(...reels(12));
       const first = await runSeedTmdb(
         fakeTmdb({}, (searches) => {
-          if (searches.length === 4) {
+          if (searches[searches.length - 1] === "films: REEL 2") {
             throw new Error("fetch failed");
           }
         })
       );
 
+      const found = titleNumbers(first);
       expect(first.exitCode).toBe(1);
-      expect(matches(first).map((m) => m["Title number"])).toEqual(["1"]);
+      expect(found).not.toContain(2);
       expect(first.log[0]).toMatch(/^TMDB seeding run .+: FAILED$/);
       expect(first.log).toEqual(
         expect.arrayContaining([
           "Searching TMDB for Title 2 failed: fetch failed",
-          "Stopped with 3 Titles still to search for. Run again to carry on.",
+          `Stopped with ${12 - found.length} Titles still to search for. Run again to carry on.`,
         ])
       );
 
       const tmdb = fakeTmdb({});
-      await runSeedTmdb(tmdb, { overrides: first.overrides });
+      const second = await runSeedTmdb(tmdb, { overrides: first.overrides });
 
-      expect(tmdb.searches[0]).toEqual("films: BLACK NARCISSUS");
+      expect(searchedFor(tmdb)).toContain(2);
+      expect(titleNumbers(second)).toEqual(reels(12).map((_, i) => i + 1));
     });
 
     it("should save what it has found every 100 Titles, so a run that dies loses little", async () => {
-      await catalogue(
-        ...Array.from({ length: 101 }, (_, i) =>
-          legacyTitle({ titleid: i + 1, title1: `REEL ${i + 1}` })
-        )
-      );
+      await catalogue(...reels(150));
       const overridesDir = await mkdtemp(
         path.join(tmpdir(), "flicks-shop-overrides-")
       );
       let saved = "";
       const tmdb = fakeTmdb({}, (searches) => {
-        // Searching for Title 101, where the run could die.
-        if (searches.length === 201) {
+        // Searching for the last Title, where the run could die.
+        if (searches[searches.length - 1] === "films: REEL 150") {
           saved = readFileSync(path.join(overridesDir, matchesFile), "utf8");
         }
       });
@@ -783,9 +788,17 @@ describe("seed-tmdb", () => {
       await runSeedTmdb(tmdb, { overridesDir });
 
       const [, ...rows] = parseCsv(saved);
-      expect(rows.map(([titleNumber]) => titleNumber)).toEqual(
-        Array.from({ length: 100 }, (_, i) => String(i + 1))
-      );
+      expect(rows.length).toBeGreaterThanOrEqual(100);
+      expect(rows.map(([titleNumber]) => titleNumber)).not.toContain("150");
+    });
+
+    it("should search for several Titles at once", async () => {
+      await catalogue(...reels(20));
+      const tmdb = fakeTmdb({});
+
+      await runSeedTmdb(tmdb);
+
+      expect(tmdb.mostAtOnce).toBeGreaterThan(1);
     });
   });
 
@@ -1058,6 +1071,76 @@ describe("seed-tmdb", () => {
       expect(run.log).toContain(
         "Searching TMDB for Title 1234 failed: TMDB said too many requests 5 times running"
       );
+    });
+
+    it("should wait 5 seconds, then 10, and so on, each time TMDB doesn't answer, and search again", async () => {
+      await catalogue(
+        legacyTitle({
+          titleid: 1234,
+          title1: "THE THIRD MAN",
+          yearmade: "1949-01-01 00:00:00",
+        })
+      );
+      const clock = fakeClock();
+      const times: number[] = [];
+      const tmdb = fakeTmdb(
+        {
+          films: {
+            "THE THIRD MAN": [
+              tmdbFilm({
+                id: 1092,
+                title: "The Third Man",
+                release_date: "1949-08-31",
+              }),
+            ],
+          },
+        },
+        (searches) => {
+          times.push(clock.now());
+          if (searches.length <= 2) {
+            throw new TmdbUnavailable(
+              "The operation was aborted due to timeout"
+            );
+          }
+        }
+      );
+
+      const run = await runSeedTmdb(tmdb, { clock });
+
+      expect(run.exitCode).toBe(0);
+      expect(times.slice(0, 3)).toEqual([0, 5_000, 15_000]);
+      expect(tmdb.searches).toEqual([
+        "films: THE THIRD MAN",
+        "films: THE THIRD MAN",
+        "films: THE THIRD MAN",
+        "tv: THE THIRD MAN",
+      ]);
+      expect(matches(run)).toEqual([
+        expect.objectContaining({ Status: "automatic", "TMDB ID": "1092" }),
+      ]);
+    });
+
+    it("should give up on a Title TMDB doesn't answer five times running, keeping what it found", async () => {
+      await catalogue(
+        legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" }),
+        legacyTitle({ titleid: 5678, title1: "BRIEF ENCOUNTER" })
+      );
+      const tmdb = fakeTmdb({}, (searches) => {
+        if (searches[searches.length - 1].endsWith("BRIEF ENCOUNTER")) {
+          throw new TmdbUnavailable("The operation was aborted due to timeout");
+        }
+      });
+
+      const run = await runSeedTmdb(tmdb);
+
+      expect(
+        tmdb.searches.filter((s) => s.endsWith("BRIEF ENCOUNTER"))
+      ).toHaveLength(5);
+      expect(run.exitCode).toBe(1);
+      expect(run.log).toContain(
+        "Searching TMDB for Title 5678 failed: TMDB didn't answer 5 times running: The operation was aborted due to timeout"
+      );
+      expect(matches(run).map((m) => m["Title number"])).toEqual(["1234"]);
     });
   });
 

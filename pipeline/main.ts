@@ -37,7 +37,7 @@ export interface MainOptions {
   /** The TMDB client `seed-tmdb` searches with, if not TMDB's API. */
   tmdb?: TmdbClient;
   clock?: Clock;
-  /** Stops `seed-tmdb` once it has finished the Title it is searching for. */
+  /** Stops `seed-tmdb` once it has finished the Titles it is searching for. */
   signal?: AbortSignal;
 }
 

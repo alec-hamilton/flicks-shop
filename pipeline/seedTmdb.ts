@@ -276,7 +276,7 @@ export interface SeedTmdbOptions {
   /** A filled-in "Uncertain TMDB matches" list, whose decisions to record first. */
   decisionsFile?: string;
   clock: Clock;
-  /** Stops the run after the Title it is searching for. */
+  /** Stops the run once it has finished the Titles it is searching for. */
   signal?: AbortSignal;
 }
 
@@ -372,6 +372,12 @@ export function formatSeedingSummary(seeding: Seeding): string {
 const saveEvery = 100;
 
 /**
+ * How many Titles the seeder searches for at once. Each search waits on TMDB for about a quarter
+ * of a second, so this many keep it near its rate limit.
+ */
+const concurrency = 5;
+
+/**
  * Saves the TMDB override file. The new file replaces the old in one step, so the file is whole
  * whenever the run stops. Until then it is a dotfile, which `transform` leaves alone.
  */
@@ -456,8 +462,9 @@ async function writeUncertainList(
 /**
  * Records a filled-in uncertain list's decisions in the TMDB override file, if given one. Then
  * searches TMDB for every Title in the clean catalogue that the file has no decision for, adds
- * what it finds to the file, and writes the uncertain list and a summary into a new run folder.
- * Stopped part-way, it keeps what it found, so the next run carries on from there.
+ * what it finds to the file, several Titles at once, and writes the uncertain list and a summary
+ * into a new run folder. Stopped part-way, it keeps what it found, so the next run carries on
+ * from there.
  */
 export async function seedTmdb({
   titles,
@@ -513,25 +520,34 @@ export async function seedTmdb({
 
   const toSearch = titles.filter((t) => !matches.has(t.titleNumber));
   const limited = rateLimited(tmdb, clock);
-  for (const title of toSearch) {
-    if (signal?.aborted) {
-      break;
-    }
-    try {
-      matches.set(title.titleNumber, {
-        ...facts(title),
-        ...(await search(title, limited)),
-      });
-    } catch (error) {
-      const { message } = error as Error;
-      seeding.failure = `Searching TMDB for Title ${title.titleNumber} failed: ${message}`;
-      break;
-    }
-    seeding.searched++;
-    if (seeding.searched % saveEvery === 0) {
-      await saveTmdbMatches(overridesDir, matches.values());
+  let next = 0;
+  // Each save pauses the searches still to start, so the file it writes is no older than it.
+  let saving = Promise.resolve();
+  /** Searches for one Title after another until there are none left, or the run stops. */
+  async function searchInTurn(): Promise<void> {
+    for (;;) {
+      await saving;
+      if (signal?.aborted || seeding.failure || next === toSearch.length) {
+        return;
+      }
+      const title = toSearch[next++];
+      try {
+        matches.set(title.titleNumber, {
+          ...facts(title),
+          ...(await search(title, limited)),
+        });
+      } catch (error) {
+        const { message } = error as Error;
+        seeding.failure ??= `Searching TMDB for Title ${title.titleNumber} failed: ${message}`;
+        return;
+      }
+      seeding.searched++;
+      if (seeding.searched % saveEvery === 0) {
+        saving = saveTmdbMatches(overridesDir, matches.values());
+      }
     }
   }
+  await Promise.all(Array.from({ length: concurrency }, searchInTurn));
   await saveTmdbMatches(overridesDir, matches.values());
   seeding.stillToSearch = toSearch.length - seeding.searched;
   for (const { status } of matches.values()) {

@@ -72,6 +72,9 @@ export class TmdbTooManyRequests extends Error {
   }
 }
 
+/** What a client throws when TMDB doesn't answer: a search times out, fails or meets a 5xx. */
+export class TmdbUnavailable extends Error {}
+
 /** Time, as the seeder waits on it. */
 export interface Clock {
   /** Milliseconds since some fixed point. */
@@ -90,13 +93,19 @@ export const systemClock: Clock = {
  */
 const requestsPerSecond = 20;
 
-/** How many times running TMDB may say too many requests before a search gives up. */
+/**
+ * How many times running TMDB may say too many requests, or not answer, before a search gives up.
+ */
 const maxAttempts = 5;
+
+/** How long to wait after TMDB first doesn't answer a search. It doubles each time after. */
+const unavailableWaitMs = 5_000;
 
 /**
  * A client that keeps to TMDB's rate limit: it starts no more than `requestsPerSecond` searches
  * in any second, waiting when it must. When TMDB says too many requests anyway, it waits as long
- * as TMDB asks and searches again, up to `maxAttempts` times in all.
+ * as TMDB asks and searches again, and when TMDB doesn't answer, it waits a while and searches
+ * again: up to `maxAttempts` times in all.
  */
 export function rateLimited(tmdb: TmdbClient, clock: Clock): TmdbClient {
   /** When each search of the last second started, oldest first. */
@@ -120,16 +129,25 @@ export function rateLimited(tmdb: TmdbClient, clock: Clock): TmdbClient {
       try {
         return await search();
       } catch (error) {
-        if (!(error instanceof TmdbTooManyRequests)) {
+        if (error instanceof TmdbTooManyRequests) {
+          if (attempt === maxAttempts) {
+            throw new Error(
+              `TMDB said too many requests ${maxAttempts} times running`,
+              { cause: error }
+            );
+          }
+          await clock.sleep(error.retryAfterSeconds * 1000);
+        } else if (error instanceof TmdbUnavailable) {
+          if (attempt === maxAttempts) {
+            throw new Error(
+              `TMDB didn't answer ${maxAttempts} times running: ${error.message}`,
+              { cause: error }
+            );
+          }
+          await clock.sleep(unavailableWaitMs * 2 ** (attempt - 1));
+        } else {
           throw error;
         }
-        if (attempt === maxAttempts) {
-          throw new Error(
-            `TMDB said too many requests ${maxAttempts} times running`,
-            { cause: error }
-          );
-        }
-        await clock.sleep(error.retryAfterSeconds * 1000);
       }
     }
   }
@@ -179,13 +197,24 @@ export class TmdbHttpClient implements TmdbClient {
         Object.entries(filter).map(([name, value]) => [name, String(value)])
       ),
     }).toString();
-    const response = await fetch(url, {
-      headers: {
-        accept: "application/json",
-        authorization: `Bearer ${this.token}`,
-      },
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        headers: {
+          accept: "application/json",
+          authorization: `Bearer ${this.token}`,
+        },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (error) {
+      // Timed out, or the network failed.
+      throw new TmdbUnavailable((error as Error).message, { cause: error });
+    }
+    if (response.status >= 500) {
+      throw new TmdbUnavailable(
+        `TMDB answered ${response.status} ${response.statusText}`
+      );
+    }
     if (response.status === 429) {
       throw new TmdbTooManyRequests(
         Number(response.headers.get("retry-after")) || 10
