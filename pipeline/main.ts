@@ -8,9 +8,10 @@ import {
   runsDir,
   supabaseDatabaseUrl,
   tmdbToken,
+  websiteDatabaseUrl,
   type Environment,
 } from "./config";
-import { extract } from "./extract";
+import { extract, extractWebsite, type ExtractedTable } from "./extract";
 import { load } from "./load";
 import { applyMigrations } from "./migrations";
 import { readOverrides } from "./overrides";
@@ -42,7 +43,7 @@ export interface MainOptions {
 }
 
 const usage =
-  "Usage: tsx pipeline/cli.ts <extract | transform | seed-tmdb [filled-in uncertain list] | load | run>";
+  "Usage: tsx pipeline/cli.ts <extract [website] | transform | seed-tmdb [filled-in uncertain list] | load | run>";
 
 /**
  * Writes a run's report, and whatever else the run writes alongside it, logs its summary and
@@ -60,23 +61,45 @@ async function finishRun(
   return report.passed ? 0 : 1;
 }
 
+function logExtracted(tables: ExtractedTable[], log: MainOptions["log"]): void {
+  for (const table of tables) {
+    log(
+      `${table.source} -> ${table.staging}: ${table.rows.toLocaleString(
+        "en-GB"
+      )} rows`
+    );
+  }
+}
+
 /** Legacy SQL Server -> `legacy` staging schema. */
 async function extractCommand({ env, log }: MainOptions): Promise<number> {
   const legacy = await new ConnectionPool(legacyDatabaseConfig(env)).connect();
   const client = new Client({ connectionString: catalogueDatabaseUrl(env) });
   try {
     await client.connect();
-    for (const table of await extract(legacy, client)) {
-      log(
-        `${table.source} -> ${table.staging}: ${table.rows.toLocaleString(
-          "en-GB"
-        )} rows`
-      );
-    }
+    logExtracted(await extract(legacy, client), log);
     return 0;
   } finally {
     await client.end();
     await legacy.close();
+  }
+}
+
+/** A copy of the website database -> `website` staging schema. */
+async function extractWebsiteCommand({
+  env,
+  log,
+}: MainOptions): Promise<number> {
+  const website = new Client({ connectionString: websiteDatabaseUrl(env) });
+  const client = new Client({ connectionString: catalogueDatabaseUrl(env) });
+  try {
+    await website.connect();
+    await client.connect();
+    logExtracted(await extractWebsite(website, client), log);
+    return 0;
+  } finally {
+    await client.end();
+    await website.end();
   }
 }
 
@@ -164,14 +187,16 @@ async function loadCommand(options: MainOptions): Promise<number> {
   }
 }
 
-/** Extract, transform and load, stopping at the first that fails. */
+/** Both extracts, transform and load, stopping at the first that fails. */
 async function runCommand(options: MainOptions): Promise<number> {
   // Missing settings fail now rather than after a long extract.
   legacyDatabaseConfig(options.env);
+  websiteDatabaseUrl(options.env);
   supabaseDatabaseUrl(options.env);
 
   const stages = [
     ["extract", extractCommand],
+    ["extract website", extractWebsiteCommand],
     ["transform", transformCommand],
     ["load", loadCommand],
   ] as const;
@@ -190,6 +215,13 @@ export function main(args: string[], options: MainOptions): Promise<number> {
   const [command] = args;
   switch (command) {
     case "extract":
+      if (args[1] === "website") {
+        return extractWebsiteCommand(options);
+      }
+      if (args[1] !== undefined) {
+        options.log(usage);
+        return Promise.resolve(2);
+      }
       return extractCommand(options);
     case "transform":
       return transformCommand(options);

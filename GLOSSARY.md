@@ -70,6 +70,14 @@ _Avoid_: New release, is new
 How many Rentals a Title has had, on any of its Copies, across the shop's whole rental history. A count only, it identifies no Member.
 _Avoid_: Rental counter, hire count
 
+**News item**:
+A piece of the shop's news the website shows, optionally with a button linking elsewhere.
+_Avoid_: Post, announcement
+
+**Featured item**:
+A text blurb the website features, such as the line above its featured films. It is text only, not a link to a Title.
+_Avoid_: Featured movie, strapline
+
 ### Shop
 
 **Member**:

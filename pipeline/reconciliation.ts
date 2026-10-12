@@ -7,12 +7,12 @@ import {
   reviewLists,
   type Audience,
 } from "./reviewLists";
-import { allTimeRentalCount, legacyTables, type StagingTable } from "./staging";
+import { allTimeRentalCount, stagingTables, type StagingTable } from "./staging";
 
 /** How one staging table's rows were accounted for: read = written + dropped + rejected. */
 export interface TableAccounting {
   source: string;
-  /** As the staging table names it. Null for a legacy table with no clean table. */
+  /** As the staging table names it. Null for a source table with no clean table. */
   target: string | null;
   read: number;
   written: number;
@@ -95,6 +95,12 @@ export interface Credits {
   placeholderRoles: number;
 }
 
+/** The Languages and Countries website salvage found no ISO code for, by code. */
+export interface WithoutIsoCode {
+  languages: string[];
+  countries: string[];
+}
+
 export interface Reconciliation {
   command: "transform";
   startedAt: string;
@@ -111,6 +117,7 @@ export interface Reconciliation {
   popularity: Popularity;
   categories: Categories;
   credits: Credits;
+  withoutIsoCode: WithoutIsoCode;
   reviewLists: WrittenReviewList[];
 }
 
@@ -444,6 +451,16 @@ async function credits(client: ClientBase): Promise<Credits> {
   return rows[0];
 }
 
+async function withoutIsoCode(client: ClientBase): Promise<WithoutIsoCode> {
+  const { rows } = await client.query(
+    `select (select coalesce(array_agg(code order by code collate "C"), '{}')
+               from public.language where iso_639_1_code is null) as languages,
+            (select coalesce(array_agg(code order by code collate "C"), '{}')
+               from public.country where iso_3166_1_code is null) as countries`
+  );
+  return rows[0];
+}
+
 async function writtenReviewLists(
   client: ClientBase
 ): Promise<WrittenReviewList[]> {
@@ -488,8 +505,11 @@ export function total(counts: Record<string, number>): number {
 async function countWritten(
   client: ClientBase,
   source: string,
-  { target, writtenWhere }: StagingTable
+  { target, writtenWhere, writtenIf }: StagingTable
 ): Promise<number> {
+  if (writtenIf) {
+    return count(client, `${source} s where ${writtenIf}`);
+  }
   if (target === allTimeRentalCount) {
     const { rows } = await client.query(
       `select coalesce(sum(rentals), 0)::int as n from pipeline.attributed_rental
@@ -513,9 +533,9 @@ export async function reconcile(
   startedAt: Date
 ): Promise<Reconciliation> {
   const tables: TableAccounting[] = [];
-  for (const table of legacyTables) {
-    const { name, target } = table;
-    const source = `legacy.${name}`;
+  for (const table of stagingTables) {
+    const { schema, name, target } = table;
+    const source = `${schema}.${name}`;
     const read = await count(client, source);
     const written = await countWritten(client, source, table);
     const dropped = await countsBy(
@@ -568,6 +588,7 @@ export async function reconcile(
     popularity: await popularity(client, tables),
     categories: await categories(client),
     credits: await credits(client),
+    withoutIsoCode: await withoutIsoCode(client),
     reviewLists: await writtenReviewLists(client),
   };
 }

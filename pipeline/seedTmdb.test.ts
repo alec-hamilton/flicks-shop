@@ -8,7 +8,7 @@ import type { StagingRow } from "./staging";
 import { legacyCertifications, legacyTitle } from "./testing/fixtures";
 import {
   connectTestDatabase,
-  loadLegacyFixture,
+  loadStagingFixture,
   runSeedTmdb,
   runTransform,
   type SeedTmdbRun,
@@ -36,7 +36,7 @@ describe("seed-tmdb", () => {
 
   /** Builds the clean catalogue the seeder reads from the given legacy Titles. */
   async function catalogue(...title: StagingRow[]): Promise<void> {
-    await loadLegacyFixture(db, { certification: legacyCertifications, title });
+    await loadStagingFixture(db, { certification: legacyCertifications, title });
     expect((await runTransform()).exitCode).toBe(0);
   }
 

@@ -2,9 +2,10 @@ import type { ConnectionPool } from "mssql";
 import type { ClientBase } from "pg";
 import { inTransaction } from "./database";
 import {
-  createLegacyStaging,
+  createStaging,
   insertStagingRows,
   legacyTables,
+  websiteTables,
   type StagingRow,
   type StagingTable,
 } from "./staging";
@@ -78,7 +79,7 @@ export function extract(
   catalogue: ClientBase
 ): Promise<ExtractedTable[]> {
   return inTransaction(catalogue, async () => {
-    await createLegacyStaging(catalogue);
+    await createStaging(catalogue, "legacy");
     const extracted: ExtractedTable[] = [];
     for (const table of legacyTables) {
       const expected = await countSourceRows(legacy, table);
@@ -90,10 +91,49 @@ export function extract(
       }
       extracted.push({
         source: table.source,
-        staging: `legacy.${table.name}`,
+        staging: `${table.schema}.${table.name}`,
         rows: copied,
       });
     }
     return extracted;
   });
+}
+
+/**
+ * Replaces the `website` staging schema with a fresh copy of what website salvage needs from a
+ * copy of the website database, in one transaction, so running it twice gives the same staging.
+ * Reads the website database in one read-only snapshot, so its tables agree with each other, and
+ * only ever selects from it.
+ */
+export function extractWebsite(
+  website: ClientBase,
+  catalogue: ClientBase
+): Promise<ExtractedTable[]> {
+  const snapshot = "isolation level repeatable read read only";
+  return inTransaction(
+    website,
+    () =>
+      inTransaction(catalogue, async () => {
+        await createStaging(catalogue, "website");
+        const extracted: ExtractedTable[] = [];
+        for (const table of websiteTables) {
+          const columns = table.columns
+            .map((c) => `"${c.source}" as ${c.name}`)
+            .join(", ");
+          const { rows } = await website.query(
+            `select ${columns} from ${table.source}`
+          );
+          for (let i = 0; i < rows.length; i += batchSize) {
+            await insertStagingRows(catalogue, table, rows.slice(i, i + batchSize));
+          }
+          extracted.push({
+            source: table.source,
+            staging: `${table.schema}.${table.name}`,
+            rows: rows.length,
+          });
+        }
+        return extracted;
+      }),
+    snapshot
+  );
 }

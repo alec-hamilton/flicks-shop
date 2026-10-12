@@ -297,3 +297,61 @@ export function legacyRent(
 ): StagingRow {
   return { movie_number, tape_number, date_hired };
 }
+
+/*
+ * Synthetic rows from the retiring website database, shaped like the `website` staging tables.
+ * Nothing here comes from the real website.
+ */
+
+/** A website title: its title ID, its name and the TMDB poster path it was given, if any. */
+export function websiteTitle(
+  id: number,
+  title: string,
+  tmdb_image_path: string | null = null
+): StagingRow {
+  return { id, title, tmdb_image_path };
+}
+
+/** A website News item, with no button unless the row says otherwise. */
+export function websiteNews(row: StagingRow & { id: number }): StagingRow {
+  return {
+    title: "Open late on Fridays",
+    content: "We're now open until 10pm every Friday.",
+    button_title: null,
+    button_link: null,
+    created_at: "2025-03-25T06:39:23.884Z",
+    updated_at: "2025-03-25T06:39:23.884Z",
+    ...row,
+  };
+}
+
+/** A website Featured item: a text blurb. */
+export function websiteFeatured(
+  id: number,
+  description: string | null
+): StagingRow {
+  return {
+    id,
+    description,
+    created_at: "2025-03-25T06:39:23.884Z",
+    updated_at: "2025-07-24T00:44:22.880Z",
+  };
+}
+
+/** A website Language and its ISO 639-1 code. */
+export function websiteLanguage(
+  id: number,
+  language: string,
+  iso639_1: string | null
+): StagingRow {
+  return { id, language, iso639_1 };
+}
+
+/** A website Country (`nationalities`) and its ISO 3166-1 code. */
+export function websiteNationality(
+  id: number,
+  country: string,
+  iso3166_1: string | null
+): StagingRow {
+  return { id, country, iso3166_1 };
+}

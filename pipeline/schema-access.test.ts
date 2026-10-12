@@ -1,5 +1,5 @@
 import type { Client, DatabaseError } from "pg";
-import { connectTestDatabase, loadLegacyFixture } from "./testing/testDatabase";
+import { connectTestDatabase, loadStagingFixture } from "./testing/testDatabase";
 
 /**
  * Every table and view in the catalogue database and what the public API roles may do with it.
@@ -39,9 +39,11 @@ const expectedAccess: Record<string, "read" | "none"> = {
   "public.copy_state": "read",
   "public.country": "read",
   "public.credit": "read",
+  "public.featured_item": "read",
   "public.format": "read",
   "public.language": "read",
   "public.location": "read",
+  "public.news_item": "read",
   "public.person": "read",
   "public.release": "read",
   "public.role": "read",
@@ -54,6 +56,11 @@ const expectedAccess: Record<string, "read" | "none"> = {
   "public.title_merge": "none",
   // Derived from Copies, which it reads with its owner's rights.
   "public.title_visibility": "read",
+  "website.featured": "none",
+  "website.languages": "none",
+  "website.nationalities": "none",
+  "website.news": "none",
+  "website.titles": "none",
 };
 
 /**
@@ -91,8 +98,8 @@ describe("public access", () => {
 
   beforeAll(async () => {
     db = await connectTestDatabase();
-    // The staging schema sits in the same local database as the clean catalogue.
-    await loadLegacyFixture(db, {});
+    // The staging schemas sit in the same local database as the clean catalogue.
+    await loadStagingFixture(db, {});
   });
 
   afterAll(async () => {

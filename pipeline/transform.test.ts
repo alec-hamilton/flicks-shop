@@ -31,10 +31,15 @@ import {
   legacyTitle,
   legacyTitleCategory,
   legacyTitlePerson,
+  websiteFeatured,
+  websiteLanguage,
+  websiteNationality,
+  websiteNews,
+  websiteTitle,
 } from "./testing/fixtures";
 import {
   connectTestDatabase,
-  loadLegacyFixture,
+  loadStagingFixture,
   runTransform,
   type LegacyFixture,
 } from "./testing/testDatabase";
@@ -94,7 +99,7 @@ describe("transform", () => {
 
   describe("Titles", () => {
     it("should keep each Title's number and carry its catalogue fields over", async () => {
-      await loadLegacyFixture(db, {
+      await loadStagingFixture(db, {
         certification: legacyCertifications,
         title: [
           legacyTitle({
@@ -128,12 +133,13 @@ describe("transform", () => {
           rating: 5,
           last_shown_on_tv: "2005-12-26 23:15:00",
           all_time_rental_count: 0,
+          tmdb_poster_path: null,
         },
       ]);
     });
 
     it("should treat the legacy 1900 year as unknown", async () => {
-      await loadLegacyFixture(db, {
+      await loadStagingFixture(db, {
         certification: legacyCertifications,
         title: [
           legacyTitle({ titleid: 1, yearmade: "1900-01-01 00:00:00" }),
@@ -147,7 +153,7 @@ describe("transform", () => {
     });
 
     it("should treat rating 0 as unrated", async () => {
-      await loadLegacyFixture(db, {
+      await loadStagingFixture(db, {
         certification: legacyCertifications,
         title: [
           legacyTitle({ titleid: 1, rating: 0 }),
@@ -161,7 +167,7 @@ describe("transform", () => {
     });
 
     it("should turn placeholder 0 and -1 values into none", async () => {
-      await loadLegacyFixture(db, {
+      await loadStagingFixture(db, {
         certification: legacyCertifications,
         title: [
           legacyTitle({ titleid: 1, rating: -1, certificationid: "0" }),
@@ -191,7 +197,7 @@ describe("transform", () => {
       [{ yearmade: "1066-01-01 00:00:00" }, "Year made is out of range"],
       [{ rating: 7 }, "Rating is outside 1 to 5"],
     ])("should reject a Title with %j: %s", async (row, reason) => {
-      await loadLegacyFixture(db, {
+      await loadStagingFixture(db, {
         certification: legacyCertifications,
         title: [
           legacyTitle({ titleid: 1 }),
@@ -208,7 +214,7 @@ describe("transform", () => {
     });
 
     it("should reject a Title whose number is not positive", async () => {
-      await loadLegacyFixture(db, {
+      await loadStagingFixture(db, {
         certification: legacyCertifications,
         title: [legacyTitle({ titleid: -3 })],
       });
@@ -225,7 +231,7 @@ describe("transform", () => {
     });
 
     it("should account for rejected Titles and still pass", async () => {
-      await loadLegacyFixture(db, {
+      await loadStagingFixture(db, {
         certification: legacyCertifications,
         title: [
           legacyTitle({ titleid: 1 }),
@@ -291,7 +297,7 @@ describe("transform", () => {
     }
 
     it("should list Titles with the same name, ignoring case and spacing, and year made for Dave or staff, keeping them both by default", async () => {
-      await loadLegacyFixture(db, withSameNamesAndYears());
+      await loadStagingFixture(db, withSameNamesAndYears());
 
       const { exitCode, report, summary, reviewLists } = await runTransform();
 
@@ -368,7 +374,7 @@ describe("transform", () => {
     }
 
     it("should merge a Title into the one a saved decision says it duplicates, on every later run, recording the merge", async () => {
-      await loadLegacyFixture(db, withDuplicate());
+      await loadStagingFixture(db, withDuplicate());
       const listed = await runTransform();
       const filledIn = listed.reviewLists[duplicateList]
         .replace(/^(1235,.*,Keep both,)$/m, "$1 1234 ")
@@ -413,7 +419,7 @@ describe("transform", () => {
     });
 
     it("should move a merged Title's Copies onto the surviving Title's Release of the same Format, dropping its own by a named rule", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withDuplicate({
           release: [
@@ -471,7 +477,7 @@ describe("transform", () => {
     });
 
     it("should give the surviving Title the merged Title's credits, Categories, Countries and Languages once each, keeping its own main Language", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withDuplicate({
           title: [
@@ -603,7 +609,7 @@ describe("transform", () => {
     });
 
     it("should count the merged Title's Rentals toward the surviving Title, however they are attributed", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withDuplicate({
           // 1235-XZ is a hard-deleted Copy of 1235.
@@ -670,7 +676,7 @@ describe("transform", () => {
     const junkNames = { "junk-title-names.csv": "Name\ntc\n" };
 
     it("should merge each Title in a chain of merges into the last one", async () => {
-      await loadLegacyFixture(db, withTriplicate());
+      await loadStagingFixture(db, withTriplicate());
 
       const { exitCode, report } = await runTransform({
         ...junkNames,
@@ -696,7 +702,7 @@ describe("transform", () => {
     });
 
     it("should merge a junk-looking Title with Copies, taking it off the junk-looking list", async () => {
-      await loadLegacyFixture(db, withTriplicate());
+      await loadStagingFixture(db, withTriplicate());
 
       const { exitCode, reviewLists } = await runTransform({
         ...junkNames,
@@ -779,7 +785,7 @@ describe("transform", () => {
     ])(
       "should fail the run on a merge decision %s, naming the file and row",
       async (_, file, problems) => {
-        await loadLegacyFixture(db, withTriplicate());
+        await loadStagingFixture(db, withTriplicate());
 
         const { exitCode, report } = await runTransform({ ...junkNames, [decisions]: file });
 
@@ -812,7 +818,7 @@ describe("transform", () => {
     ])(
       "should fail the run on a %s naming a merged Title, naming the Title that survives it",
       async (_, file, content) => {
-        await loadLegacyFixture(db, withTriplicate());
+        await loadStagingFixture(db, withTriplicate());
 
         const { exitCode, report } = await runTransform({
           ...junkNames,
@@ -828,7 +834,7 @@ describe("transform", () => {
     );
 
     it("should accept a TMDB match the seeder recorded for a merged Title, which decides nothing", async () => {
-      await loadLegacyFixture(db, withTriplicate());
+      await loadStagingFixture(db, withTriplicate());
 
       const { exitCode, report } = await runTransform({
         ...junkNames,
@@ -847,7 +853,7 @@ describe("transform", () => {
 
       /** Merges 1235 into 1234, then changes what the run wrote as a broken transform might. */
       async function mergeThenBreak(change: string[]) {
-        await loadLegacyFixture(db, withDuplicate());
+        await loadStagingFixture(db, withDuplicate());
         const run = await runTransform({ [decisions]: "Title number,Decision\n1235,1234\n" });
         for (const sql of change) {
           await db.query(sql);
@@ -899,7 +905,7 @@ describe("transform", () => {
 
   describe("Junk Titles", () => {
     it("should drop a junk Title with no Copies under a named rule, along with its Releases", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies([legacyItem({ itemid: "1234-XA", releaseid: 10 })], {
           title: [
@@ -945,7 +951,7 @@ describe("transform", () => {
     });
 
     it("should treat a name on the junk-name list as junk from the next run, ignoring case and spacing", async () => {
-      await loadLegacyFixture(db, {
+      await loadStagingFixture(db, {
         certification: legacyCertifications,
         title: [
           legacyTitle({ titleid: 1, title1: "THE THIRD MAN" }),
@@ -1009,7 +1015,7 @@ describe("transform", () => {
       }
 
       it("should keep a junk-looking Title with Copies and list it for Dave or staff, with the default Keep", async () => {
-        await loadLegacyFixture(
+        await loadStagingFixture(
           db,
           withJunk([
             legacyItem({ itemid: "5163-xb ", releaseid: 31, locationid: "DE" }),
@@ -1043,7 +1049,7 @@ describe("transform", () => {
       });
 
       it("should write identical review lists when run again with no changes", async () => {
-        await loadLegacyFixture(
+        await loadStagingFixture(
           db,
           withJunk([
             legacyItem({ itemid: "15432-b", releaseid: 40 }),
@@ -1065,7 +1071,7 @@ describe("transform", () => {
       });
 
       it("should drop a junk-looking Title on a saved Drop when all its Copies are Retired, on every later run", async () => {
-        await loadLegacyFixture(
+        await loadStagingFixture(
           db,
           withJunk([
             legacyItem({ itemid: "5163-XA", releaseid: 30, locationid: "DE" }),
@@ -1125,7 +1131,7 @@ describe("transform", () => {
       });
 
       it("should fail the run on a Drop for a Title with a Copy that isn't Retired, naming the file and row", async () => {
-        await loadLegacyFixture(
+        await loadStagingFixture(
           db,
           withJunk([
             legacyItem({ itemid: "5163-XA", releaseid: 30, locationid: "DE" }),
@@ -1166,7 +1172,7 @@ describe("transform", () => {
       const decisions = "junk-looking-titles-with-copies.csv";
 
       it("should read a filled-in list as a spreadsheet saves it", async () => {
-        await loadLegacyFixture(
+        await loadStagingFixture(
           db,
           withJunk([
             legacyItem({ itemid: "5163-XA", releaseid: 30, locationid: "DE" }),
@@ -1280,7 +1286,7 @@ describe("transform", () => {
       ])(
         "should fail the run on an override file %s, naming the file and row",
         async (_, files, invalidOverrides) => {
-          await loadLegacyFixture(
+          await loadStagingFixture(
             db,
             withJunk([
               legacyItem({ itemid: "5163-XA", releaseid: 30, locationid: "DE" }),
@@ -1313,7 +1319,7 @@ describe("transform", () => {
       );
 
       it("should keep a junk-looking Title with Copies whatever made it look like junk, rejecting it if it breaks a constraint", async () => {
-        await loadLegacyFixture(
+        await loadStagingFixture(
           db,
           withCopies(
             [
@@ -1361,7 +1367,7 @@ describe("transform", () => {
     }
 
     it("should drop the Releases and Copies under Title 0 by a named rule, whatever their Copy state", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies(
           [
@@ -1420,7 +1426,7 @@ describe("transform", () => {
     });
 
     it("should drop those under a Title number on the bug list from the next run", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies(
           [
@@ -1475,7 +1481,7 @@ describe("transform", () => {
     }
 
     it("should resolve codes differing only by case or trailing spaces to one Certification", async () => {
-      await loadLegacyFixture(db, {
+      await loadStagingFixture(db, {
         certification: [
           legacyCertification("pg ", "pg (duplicate)"),
           legacyCertification("PG", "Parental guidance"),
@@ -1504,7 +1510,7 @@ describe("transform", () => {
     });
 
     it("should count the duplicates it collapses as dropped by a named rule", async () => {
-      await loadLegacyFixture(db, {
+      await loadStagingFixture(db, {
         certification: [legacyCertification("PG"), legacyCertification("pg ")],
         title: [],
       });
@@ -1528,7 +1534,7 @@ describe("transform", () => {
     it.each([" ", "0", "-1"])(
       "should reject a Certification with the blank or placeholder code %j",
       async (code) => {
-        await loadLegacyFixture(db, {
+        await loadStagingFixture(db, {
           certification: [
             legacyCertification("PG"),
             legacyCertification(code, "None"),
@@ -1554,7 +1560,7 @@ describe("transform", () => {
 
   describe("Releases", () => {
     it("should carry each Release over with its Title, Format and rental terms", async () => {
-      await loadLegacyFixture(db, {
+      await loadStagingFixture(db, {
         certification: legacyCertifications,
         title: [legacyTitle({ titleid: 200512714 })],
         format: legacyFormats,
@@ -1594,7 +1600,7 @@ describe("transform", () => {
     ])(
       "should store the float price and overdue rate %d as %d pence",
       async (pounds, pence) => {
-        await loadLegacyFixture(db, {
+        await loadStagingFixture(db, {
           certification: legacyCertifications,
           title: [legacyTitle({ titleid: 1 })],
           format: legacyFormats,
@@ -1620,7 +1626,7 @@ describe("transform", () => {
     );
 
     it("should give a Release with no loan period the old system's 2 days", async () => {
-      await loadLegacyFixture(db, {
+      await loadStagingFixture(db, {
         certification: legacyCertifications,
         title: [legacyTitle({ titleid: 1 })],
         format: legacyFormats,
@@ -1638,7 +1644,7 @@ describe("transform", () => {
     });
 
     it("should turn placeholder 0 and -1 values into none", async () => {
-      await loadLegacyFixture(db, {
+      await loadStagingFixture(db, {
         certification: legacyCertifications,
         title: [legacyTitle({ titleid: 1 })],
         format: legacyFormats,
@@ -1687,7 +1693,7 @@ describe("transform", () => {
     });
 
     it("should reject a Release whose Title is not in the catalogue", async () => {
-      await loadLegacyFixture(db, {
+      await loadStagingFixture(db, {
         certification: legacyCertifications,
         title: [
           legacyTitle({ titleid: 1 }),
@@ -1736,7 +1742,7 @@ describe("transform", () => {
       [{ defaultrentalperiod: -7 }, "Loan period is not positive"],
       [{ runningtime: -90 }, "Running time is not positive"],
     ])("should reject a Release with %j: %s", async (row, reason) => {
-      await loadLegacyFixture(db, {
+      await loadStagingFixture(db, {
         certification: legacyCertifications,
         title: [legacyTitle({ titleid: 1 })],
         format: legacyFormats,
@@ -1756,7 +1762,7 @@ describe("transform", () => {
     });
 
     it("should collapse Releases of the same Title and Format into the lowest-numbered one", async () => {
-      await loadLegacyFixture(db, {
+      await loadStagingFixture(db, {
         certification: legacyCertifications,
         title: [legacyTitle({ titleid: 1 }), legacyTitle({ titleid: 2 })],
         format: legacyFormats,
@@ -1793,7 +1799,7 @@ describe("transform", () => {
 
     it("should fail the run with a report when a legacy ReleaseID repeats", async () => {
       // The legacy primary key rules out a repeated ReleaseID, so no rule handles one.
-      await loadLegacyFixture(db, {
+      await loadStagingFixture(db, {
         certification: legacyCertifications,
         title: [legacyTitle({ titleid: 1 })],
         format: legacyFormats,
@@ -1827,7 +1833,7 @@ describe("transform", () => {
     }
 
     it("should resolve codes differing only by case or trailing spaces to one Format", async () => {
-      await loadLegacyFixture(db, {
+      await loadStagingFixture(db, {
         certification: legacyCertifications,
         title: [
           legacyTitle({ titleid: 1 }),
@@ -1871,7 +1877,7 @@ describe("transform", () => {
     });
 
     it("should drop a Format with no Releases under a named rule", async () => {
-      await loadLegacyFixture(db, {
+      await loadStagingFixture(db, {
         certification: legacyCertifications,
         title: [legacyTitle({ titleid: 1 })],
         format: [
@@ -1906,7 +1912,7 @@ describe("transform", () => {
     it.each([" ", "0", "-1"])(
       "should reject a Format with the blank or placeholder code %j",
       async (code) => {
-        await loadLegacyFixture(db, {
+        await loadStagingFixture(db, {
           certification: legacyCertifications,
           title: [legacyTitle({ titleid: 1 })],
           format: [legacyFormat("DVD"), legacyFormat(code, "None")],
@@ -1941,7 +1947,7 @@ describe("transform", () => {
     }
 
     it("should carry each Copy over with its Release and its fields", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies([
           legacyItem({
@@ -1981,7 +1987,7 @@ describe("transform", () => {
     });
 
     it("should keep a Copy label exactly, only trimmed and uppercased", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies([
           legacyItem({ itemid: " 1234-xa ", releaseid: 10 }),
@@ -2060,7 +2066,7 @@ describe("transform", () => {
         ["hi", " Il", "OK", "in_stock", "IL"],
       ];
       const label = (i: number) => `1234-${String(i).padStart(2, "0")}`;
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies(
           cases.map(([locationid, homeid, statusid], i) =>
@@ -2088,7 +2094,7 @@ describe("transform", () => {
     });
 
     it("should reject the Copies of a rejected Release", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies(
           [
@@ -2131,7 +2137,7 @@ describe("transform", () => {
     });
 
     it("should move the Copies of a collapsed duplicate Release onto the kept Release", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies(
           [
@@ -2171,7 +2177,7 @@ describe("transform", () => {
       [{ boughtprice: 0.001 }, "Bought price is not positive", "1234-XB"],
       [{ screenratio: -1.85 }, "Screen ratio is not positive", "1234-XB"],
     ])("should reject a Copy with %j: %s", async (row: StagingRow, reason, sourceKey) => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies([
           legacyItem({ itemid: "1234-XA", releaseid: 10 }),
@@ -2195,7 +2201,7 @@ describe("transform", () => {
     });
 
     it("should turn placeholder 0 and -1 values into none", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies([
           legacyItem({ itemid: "1234-XA", releaseid: 10, boughtprice: 0, screenratio: 0 }),
@@ -2217,7 +2223,7 @@ describe("transform", () => {
     });
 
     it("should treat an unset flag as off, as the old system does", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies([
           legacyItem({
@@ -2239,7 +2245,7 @@ describe("transform", () => {
     });
 
     it("should reject one of two Copy labels differing only by case, and list it in the report", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies([
           // Retired, so rejecting either fails no hard check.
@@ -2271,7 +2277,7 @@ describe("transform", () => {
     });
 
     it("should keep the in-stock Copy of those whose labels collide", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies([
           legacyItem({ itemid: "1234-XA", releaseid: 10, locationid: "DE" }),
@@ -2296,7 +2302,7 @@ describe("transform", () => {
     it.each(["HI", "BO", "RD", "GB"])(
       "should never make the temporary drawer %s a Location, using the Copy's home code instead",
       async (drawer) => {
-        await loadLegacyFixture(
+        await loadStagingFixture(
           db,
           withCopies([
             legacyItem({ itemid: "1234-XA", releaseid: 10, locationid: drawer, homeid: "IL" }),
@@ -2310,7 +2316,7 @@ describe("transform", () => {
     );
 
     it("should keep a Copy legacy marks Deleted (DE) as Retired, with its Copy label unchanged", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies([
           legacyItem({ itemid: "1234-XA", releaseid: 10, locationid: "DE", homeid: "DE" }),
@@ -2330,7 +2336,7 @@ describe("transform", () => {
     });
 
     it("should keep a relabelled Copy under its Release's Title, whatever its label says", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies([legacyItem({ itemid: "1234-XA", releaseid: 20 })])
       );
@@ -2344,7 +2350,7 @@ describe("transform", () => {
     });
 
     it("should hide a Copy from the public when legacy marks it with Timecode", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies([
           legacyItem({ itemid: "1234-XA", releaseid: 10, timecode: true }),
@@ -2369,7 +2375,7 @@ describe("transform", () => {
     ])(
       "should store the float bought price %d as %d pence",
       async (pounds, pence) => {
-        await loadLegacyFixture(
+        await loadStagingFixture(
           db,
           withCopies([
             legacyItem({ itemid: "1234-XA", releaseid: 10, boughtprice: pounds }),
@@ -2392,7 +2398,7 @@ describe("transform", () => {
     }
 
     it("should keep only the places a Copy lives as Locations, dropping the other codes by a named rule", async () => {
-      await loadLegacyFixture(db, { location: legacyLocations });
+      await loadStagingFixture(db, { location: legacyLocations });
 
       const { exitCode, report, summary } = await runTransform();
 
@@ -2419,7 +2425,7 @@ describe("transform", () => {
     });
 
     it("should resolve codes differing only by case or trailing spaces to one Location", async () => {
-      await loadLegacyFixture(db, {
+      await loadStagingFixture(db, {
         location: [
           legacyLocation("ma ", "ma (duplicate)"),
           legacyLocation("MA", "Main Store"),
@@ -2446,7 +2452,7 @@ describe("transform", () => {
     it.each([" ", "0", "-1"])(
       "should reject a Location with the blank or placeholder code %j",
       async (code) => {
-        await loadLegacyFixture(db, {
+        await loadStagingFixture(db, {
           location: [legacyLocation("MA"), legacyLocation(code, "None")],
         });
 
@@ -2465,7 +2471,7 @@ describe("transform", () => {
     );
 
     it("should have the five Copy states, and account for the legacy status codes they replace", async () => {
-      await loadLegacyFixture(db, { status: legacyStatuses });
+      await loadStagingFixture(db, { status: legacyStatuses });
 
       const { exitCode, report, summary } = await runTransform();
 
@@ -2520,7 +2526,7 @@ describe("transform", () => {
     }
 
     it("should make a Title with one in-stock Copy that isn't hidden publicly visible", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies([legacyItem({ itemid: "1234-XA", releaseid: 10 })])
       );
@@ -2532,7 +2538,7 @@ describe("transform", () => {
     });
 
     it("should not make a Title publicly visible when its Copies are all Retired, damaged, missing or stolen", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies([
           legacyItem({ itemid: "1234-XA", releaseid: 10, locationid: "DE" }),
@@ -2550,7 +2556,7 @@ describe("transform", () => {
     });
 
     it("should not make a Title publicly visible when its only in-stock Copies are hidden", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies([
           legacyItem({ itemid: "1234-XA", releaseid: 10, timecode: true }),
@@ -2567,7 +2573,7 @@ describe("transform", () => {
     });
 
     it("should follow a change to a Copy in the clean catalogue without another transform", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies([
           legacyItem({ itemid: "1234-XA", releaseid: 10 }),
@@ -2588,7 +2594,7 @@ describe("transform", () => {
     });
 
     it("should give each Title the latest bought date of the Copies that make it publicly visible", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies([
           legacyItem({ itemid: "1234-XA", releaseid: 10, boughtdate: "2005-09-15 00:00:00" }),
@@ -2612,7 +2618,7 @@ describe("transform", () => {
     });
 
     it("should not make a Title with no Copies publicly visible", async () => {
-      await loadLegacyFixture(db, withCopies([]));
+      await loadStagingFixture(db, withCopies([]));
 
       await runTransform();
 
@@ -2633,7 +2639,7 @@ describe("transform", () => {
     }
 
     it("should count a Rental of an existing Copy toward its Release's Title, even when its label names another Title", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies(
           [
@@ -2660,7 +2666,7 @@ describe("transform", () => {
     });
 
     it("should count a Rental of a hard-deleted Copy toward the Title its label's Title number names", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies([legacyItem({ itemid: "1234-XA", releaseid: 10 })], {
           // The audit log outlives the Copies it records.
@@ -2686,7 +2692,7 @@ describe("transform", () => {
     });
 
     it("should count each Rental it can't attribute to a Title as unattributable, accounting for every Rental", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies(
           [
@@ -2767,7 +2773,7 @@ describe("transform", () => {
     });
 
     it("should count a Rental of a Copy the catalogue leaves out toward its Title, when that Title is in the catalogue", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies(
           [
@@ -2789,7 +2795,7 @@ describe("transform", () => {
     });
 
     it("should count a Rental of a label two Copies share, once trimmed and uppercased, toward the Title of the Copy the catalogue keeps", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies(
           [
@@ -2811,7 +2817,7 @@ describe("transform", () => {
     });
 
     it("should count a pre-2001 Rental toward the Title its Title number names, and as unattributable otherwise", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies([], {
           rent: [
@@ -2848,7 +2854,7 @@ describe("transform", () => {
     });
 
     it("should report how many Rentals were attributed and how, and how many were unattributable", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies([legacyItem({ itemid: "1234-XA", releaseid: 10 })], {
           itemaudit: [legacyItemAudit("5678-XB")],
@@ -2902,7 +2908,7 @@ describe("transform", () => {
     }
 
     it("should key each Language by its legacy code trimmed and uppercased, with no ISO 639-1 code yet", async () => {
-      await loadLegacyFixture(db, {
+      await loadStagingFixture(db, {
         language: [
           legacyLanguage("GB", "English"),
           legacyLanguage("Ar", "Arabic"),
@@ -2934,7 +2940,7 @@ describe("transform", () => {
     });
 
     it("should lift a Release's Languages to its Title, with the one it marks as main", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies([], {
           language: legacyLanguages,
@@ -2968,7 +2974,7 @@ describe("transform", () => {
     });
 
     it("should leave a Title with no Language without one, and report how many in-stock Titles have none", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies(
           [
@@ -3009,7 +3015,7 @@ describe("transform", () => {
     });
 
     it("should drop a Language row of a deleted Release under a named rule", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies([], {
           language: legacyLanguages,
@@ -3034,7 +3040,7 @@ describe("transform", () => {
     });
 
     it("should account for every Language row it can't lift to a Title in the catalogue", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies([], {
           title: [
@@ -3113,7 +3119,7 @@ describe("transform", () => {
       }
 
       it("should give the Title the union of their Languages and the main Language most of them mark, and list it for the developer with that default", async () => {
-        await loadLegacyFixture(
+        await loadStagingFixture(
           db,
           withReleaseLanguages([
             legacySpoken(1, 10, "GB"),
@@ -3186,7 +3192,7 @@ describe("transform", () => {
       ])(
         "should settle a tie when %s, and list the Title",
         async (_, spoken, main, listed) => {
-          await loadLegacyFixture(db, withReleaseLanguages(spoken));
+          await loadStagingFixture(db, withReleaseLanguages(spoken));
 
           const { exitCode, reviewLists } = await runTransform();
 
@@ -3202,7 +3208,7 @@ describe("transform", () => {
       );
 
       it("should make a saved Language decision the Title's main Language on every later run", async () => {
-        await loadLegacyFixture(
+        await loadStagingFixture(
           db,
           withReleaseLanguages([
             legacySpoken(1, 10, "GB"),
@@ -3275,7 +3281,7 @@ describe("transform", () => {
       ])(
         "should fail the run on a Language decision %s, naming the file and row",
         async (_, file, invalidOverrides) => {
-          await loadLegacyFixture(
+          await loadStagingFixture(
             db,
             withReleaseLanguages([
               legacySpoken(1, 10, "GB"),
@@ -3305,7 +3311,7 @@ describe("transform", () => {
     }
 
     it("should key each Category by its legacy code trimmed and uppercased, keeping its shown-in-browse and staff-favourite flags", async () => {
-      await loadLegacyFixture(db, {
+      await loadStagingFixture(db, {
         category: [
           legacyCategory("AA ", "Action/Adventure"),
           legacyCategory("AD ", " Adam's Faves", { stafffave: true }),
@@ -3356,7 +3362,7 @@ describe("transform", () => {
     });
 
     it("should mark the Categories the adult category list names as adult, and account for the list", async () => {
-      await loadLegacyFixture(db, {
+      await loadStagingFixture(db, {
         category: legacyCategories,
         setting: [legacyAdultCategoryList("sc, DR ,")],
       });
@@ -3405,7 +3411,7 @@ describe("transform", () => {
       }
 
       it("should link each Title to its Categories, resolving codes that differ only by case or spacing", async () => {
-        await loadLegacyFixture(
+        await loadStagingFixture(
           db,
           withTitleCategories(
             [
@@ -3441,7 +3447,7 @@ describe("transform", () => {
       });
 
       it("should keep each Title's category order as the old system listed it: unranked first, then by rank, then in the order they were added", async () => {
-        await loadLegacyFixture(
+        await loadStagingFixture(
           db,
           withTitleCategories([
             legacyTitleCategory(10, 1234, "WA", 2),
@@ -3467,7 +3473,7 @@ describe("transform", () => {
       });
 
       it("should drop a Title's repeated Category under a named rule, keeping it at its first place", async () => {
-        await loadLegacyFixture(
+        await loadStagingFixture(
           db,
           withTitleCategories([
             legacyTitleCategory(1, 1234, "DR", 3),
@@ -3500,7 +3506,7 @@ describe("transform", () => {
       });
 
       it("should account for every link it can't write to a Title in the catalogue, rejecting those to missing Titles", async () => {
-        await loadLegacyFixture(db, {
+        await loadStagingFixture(db, {
           ...withTitleCategories([
             legacyTitleCategory(1, 1234, "DR", 1),
             legacyTitleCategory(2, 2719, "DR", 1),
@@ -3550,7 +3556,7 @@ describe("transform", () => {
     });
 
     it("should report how each link's code matched a Category, the placeholders and the adult Categories", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies([], {
           title: [
@@ -3641,7 +3647,7 @@ describe("transform", () => {
       }
 
       it("should recreate each as a flagged placeholder Category, with the description the category backup recovers, and list it for the developer", async () => {
-        await loadLegacyFixture(db, withUnknownCodes());
+        await loadStagingFixture(db, withUnknownCodes());
 
         const { exitCode, report, summary, reviewLists } = await runTransform();
 
@@ -3713,7 +3719,7 @@ describe("transform", () => {
       });
 
       it("should give a placeholder Category the name a saved decision gives it, on every later run", async () => {
-        await loadLegacyFixture(db, withUnknownCodes());
+        await loadStagingFixture(db, withUnknownCodes());
         const listed = await runTransform();
         // A decision copied forward twice says the same thing twice.
         const filledIn = listed.reviewLists[placeholderList]
@@ -3775,7 +3781,7 @@ describe("transform", () => {
       ])(
         "should fail the run on a placeholder decision %s, naming the file and row",
         async (_, file, invalidOverrides) => {
-          await loadLegacyFixture(db, withUnknownCodes());
+          await loadStagingFixture(db, withUnknownCodes());
 
           const { exitCode, report } = await runTransform({ [decisions]: file });
 
@@ -3806,7 +3812,7 @@ describe("transform", () => {
     }
 
     it("should key each Country by its legacy code trimmed and uppercased, with no ISO 3166-1 code yet", async () => {
-      await loadLegacyFixture(db, {
+      await loadStagingFixture(db, {
         country: [
           legacyCountry("GB", "BRITAIN"),
           legacyCountry("Tu", "TUNISIA"),
@@ -3836,7 +3842,7 @@ describe("transform", () => {
     });
 
     it("should link each Title to its Countries once, accounting for every link it can't write and rejecting those to missing Titles", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies([], {
           title: [
@@ -3943,7 +3949,7 @@ describe("transform", () => {
     }
 
     it("should credit each person on each Title in their Role, with their billing order and character name", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCredits(
           [
@@ -4036,7 +4042,7 @@ describe("transform", () => {
     });
 
     it("should drop a credit of person 0, or of no person, under a named rule", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCredits([
           legacyTitlePerson(1, 1234, 101, 2, 1),
@@ -4065,7 +4071,7 @@ describe("transform", () => {
     });
 
     it("should account for every credit it can't write, rejecting those to missing Titles", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCredits(
           [
@@ -4124,7 +4130,7 @@ describe("transform", () => {
     });
 
     it("should drop a person with no credits in the catalogue under a named rule, and reject one with no name along with their credits", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCredits(
           [
@@ -4212,7 +4218,7 @@ describe("transform", () => {
       }
 
       it("should list people with the same name, ignoring case and spacing, for Dave or staff, keeping them both by default", async () => {
-        await loadLegacyFixture(db, withSameNames());
+        await loadStagingFixture(db, withSameNames());
 
         const { exitCode, report, summary, reviewLists } = await runTransform();
 
@@ -4241,7 +4247,7 @@ describe("transform", () => {
       const decisions = "possible-duplicate-people.csv";
 
       it("should merge a person into the one a saved decision says they duplicate, on every later run, keeping one credit per Title and Role", async () => {
-        await loadLegacyFixture(db, withSameNames());
+        await loadStagingFixture(db, withSameNames());
         const listed = await runTransform();
         const filledIn = listed.reviewLists[peopleList]
           .replace(/^(10[78],.*,Keep both,)$/gm, "$1101")
@@ -4304,7 +4310,7 @@ describe("transform", () => {
       });
 
       it("should apply credit decisions to the credits a merge brings together", async () => {
-        await loadLegacyFixture(db, withSameNames());
+        await loadStagingFixture(db, withSameNames());
 
         const { exitCode, report } = await runTransform({
           [decisions]: "Person ID,Decision\n107,101\n",
@@ -4387,7 +4393,7 @@ describe("transform", () => {
       ])(
         "should fail the run on a person decision %s, naming the file and row",
         async (_, file, invalidOverrides) => {
-          await loadLegacyFixture(db, withSameNames());
+          await loadStagingFixture(db, withSameNames());
 
           const { exitCode, report } = await runTransform({ [decisions]: file });
 
@@ -4423,7 +4429,7 @@ describe("transform", () => {
       }
 
       it("should keep the best-billed credit, the first if they tie, and list the group for Dave or staff with it as the default", async () => {
-        await loadLegacyFixture(db, withDuplicateCredits());
+        await loadStagingFixture(db, withDuplicateCredits());
 
         const { exitCode, report, summary, reviewLists } = await runTransform();
 
@@ -4467,7 +4473,7 @@ describe("transform", () => {
       const decisions = "duplicate-credits.csv";
 
       it("should keep the credit a saved decision chooses instead, on every later run", async () => {
-        await loadLegacyFixture(db, withDuplicateCredits());
+        await loadStagingFixture(db, withDuplicateCredits());
         const listed = await runTransform();
         // A decision copied forward twice says the same thing twice.
         const filledIn = listed.reviewLists[duplicateList]
@@ -4560,7 +4566,7 @@ describe("transform", () => {
       ])(
         "should fail the run on a credit decision %s, naming the file and row",
         async (_, file, invalidOverrides) => {
-          await loadLegacyFixture(db, withDuplicateCredits());
+          await loadStagingFixture(db, withDuplicateCredits());
 
           const { exitCode, report } = await runTransform({ [decisions]: file });
 
@@ -4573,7 +4579,7 @@ describe("transform", () => {
     });
 
     it("should report the groups of duplicate credits, in legacy and written, and the placeholder Roles", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCredits([
           legacyTitlePerson(1, 1234, 101, 2, 2),
@@ -4630,7 +4636,7 @@ describe("transform", () => {
       }
 
       it("should recreate Role 3 as Supporting and the others as flagged placeholders, and list them for the developer", async () => {
-        await loadLegacyFixture(db, withUnknownRoles());
+        await loadStagingFixture(db, withUnknownRoles());
 
         const { exitCode, report, summary, reviewLists } = await runTransform();
 
@@ -4671,7 +4677,7 @@ describe("transform", () => {
       });
 
       it("should give a placeholder Role the name a saved decision gives it, on every later run", async () => {
-        await loadLegacyFixture(db, withUnknownRoles());
+        await loadStagingFixture(db, withUnknownRoles());
         const listed = await runTransform();
         const filledIn = listed.reviewLists[placeholderList]
           .replace("5678 BRIEF ENCOUNTER,,", "5678 BRIEF ENCOUNTER,, Cinematographer ")
@@ -4709,7 +4715,7 @@ describe("transform", () => {
       ])(
         "should fail the run on a placeholder decision %s, naming the file and row",
         async (_, file, invalidOverrides) => {
-          await loadLegacyFixture(db, withUnknownRoles());
+          await loadStagingFixture(db, withUnknownRoles());
 
           const { exitCode, report } = await runTransform({ [decisions]: file });
 
@@ -4771,7 +4777,7 @@ describe("transform", () => {
 
     it("should accept a file a person wrote, with or without facts, deciding nothing for a Title the catalogue leaves out", async () => {
       // 4411 is confirmed as none of its candidates.
-      await loadLegacyFixture(db, withTitles);
+      await loadStagingFixture(db, withTitles);
 
       const { exitCode, report } = await runTransform({
         "junk-title-names.csv": "Name\ntc\n",
@@ -4868,7 +4874,7 @@ describe("transform", () => {
     ])(
       "should fail the run on a TMDB override file %s, naming the file and row",
       async (_, content, problems) => {
-        await loadLegacyFixture(db, withTitles);
+        await loadStagingFixture(db, withTitles);
 
         const { exitCode, report, summary } = await runTransform({ [tmdbMatches]: content });
 
@@ -4885,7 +4891,7 @@ describe("transform", () => {
     const collisionList = "review-lists/developer/case-and-spacing-collisions.csv";
 
     it("should make lookup rows whose codes collide once trimmed and uppercased one row, with the first row's values, and list them for the developer", async () => {
-      await loadLegacyFixture(db, {
+      await loadStagingFixture(db, {
         ...withCopies([], {
           title: [
             legacyTitle({ titleid: 9, title1: "THE LADYKILLERS" }),
@@ -5007,7 +5013,7 @@ describe("transform", () => {
     ])(
       "should list a %s collision too",
       async (lookup, fixture) => {
-        await loadLegacyFixture(db, withCopies([], fixture));
+        await loadStagingFixture(db, withCopies([], fixture));
 
         const { exitCode, reviewLists } = await runTransform();
 
@@ -5021,7 +5027,7 @@ describe("transform", () => {
     );
 
     it("should not list a collision of codes the catalogue leaves out", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies([], {
           // Neither Format has a Release, and neither drawer is a Location.
@@ -5039,7 +5045,7 @@ describe("transform", () => {
   });
 
   it("should give the same result when run twice", async () => {
-    await loadLegacyFixture(db, {
+    await loadStagingFixture(db, {
       certification: [...legacyCertifications, legacyCertification("pg ")],
       title: [
         legacyTitle({ titleid: 1 }),
@@ -5185,11 +5191,355 @@ describe("transform", () => {
     ]);
   });
 
+  describe("Website salvage", () => {
+    async function posters() {
+      const { rows } = await db.query(
+        "select title_number, tmdb_poster_path from public.title order by title_number"
+      );
+      return rows.map((r) => [r.title_number, r.tmdb_poster_path]);
+    }
+
+    it("should give a Title the website's TMDB poster path under its Title number when the names match, ignoring case, spacing and punctuation", async () => {
+      await loadStagingFixture(
+        db,
+        {
+          certification: legacyCertifications,
+          title: [
+            legacyTitle({ titleid: 1234, title1: "KON-TIKI" }),
+            legacyTitle({ titleid: 5678, title1: "BRIEF ENCOUNTER" }),
+          ],
+        },
+        {
+          titles: [
+            websiteTitle(1234, "Kon Tiki", "/kon-tiki.jpg"),
+            websiteTitle(5678, "BRIEF ENCOUNTER", null),
+          ],
+        }
+      );
+
+      const { exitCode, report } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(await posters()).toEqual([
+        [1234, "/kon-tiki.jpg"],
+        [5678, null],
+      ]);
+      expect(report.tables).toContainEqual({
+        source: "website.titles",
+        target: "public.title",
+        read: 2,
+        written: 1,
+        dropped: { "No TMDB poster path": 1 },
+        rejected: {},
+        difference: 0,
+        balanced: true,
+      });
+    });
+    it("should salvage nothing under a clashing Title number, where the website has a different film", async () => {
+      // The website was edited apart from the shop: its 1234 is now a different film.
+      await loadStagingFixture(
+        db,
+        {
+          certification: legacyCertifications,
+          title: [
+            legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" }),
+            legacyTitle({ titleid: 5678, title1: "BRIEF ENCOUNTER" }),
+          ],
+        },
+        {
+          titles: [
+            websiteTitle(1234, "SPEED", "/speed.jpg"),
+            websiteTitle(5678, "BRIEF ENCOUNTER (1945)", "/brief-encounter.jpg"),
+          ],
+        }
+      );
+
+      const { exitCode, report, summary } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(await posters()).toEqual([
+        [1234, null],
+        [5678, null],
+      ]);
+      expect(report.tables).toContainEqual(
+        expect.objectContaining({
+          source: "website.titles",
+          written: 0,
+          dropped: { "Title number is a different film in the shop": 2 },
+          balanced: true,
+        })
+      );
+      expect(summary).toContain(
+        [
+          "  website.titles -> public.title",
+          "    read 2, written 0, dropped 2, rejected 0: ok",
+          "    dropped 2: Title number is a different film in the shop",
+        ].join("\n")
+      );
+    });
+
+    it("should salvage nothing under a Title number the catalogue has no Title for", async () => {
+      // 9645 is a junk Title with no Copies, so it is dropped; legacy has no Title 4411.
+      await loadStagingFixture(
+        db,
+        {
+          certification: legacyCertifications,
+          title: [
+            legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" }),
+            legacyTitle({ titleid: 9645, title1: "tc" }),
+          ],
+        },
+        {
+          titles: [
+            websiteTitle(9645, "TC", "/tc.jpg"),
+            websiteTitle(4411, "HAMLET", "/hamlet.jpg"),
+          ],
+        }
+      );
+
+      const { exitCode, report } = await runTransform({
+        "junk-title-names.csv": "Name\ntc\n",
+      });
+
+      expect(exitCode).toBe(0);
+      expect(await posters()).toEqual([[1234, null]]);
+      expect(report.tables).toContainEqual(
+        expect.objectContaining({
+          source: "website.titles",
+          written: 0,
+          dropped: { "Title number is not a Title in the catalogue": 2 },
+          balanced: true,
+        })
+      );
+    });
+    it("should reject a poster path that isn't a file path on TMDB's image server", async () => {
+      await loadStagingFixture(
+        db,
+        {
+          certification: legacyCertifications,
+          title: [legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" })],
+        },
+        {
+          titles: [
+            websiteTitle(1234, "THE THIRD MAN", "https://image.tmdb.org/t/p/w500/third-man.jpg"),
+          ],
+        }
+      );
+
+      const { exitCode, report } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(await posters()).toEqual([[1234, null]]);
+      expect(await rejects()).toEqual([
+        {
+          source_table: "website.titles",
+          source_key: "1234",
+          reason: "TMDB poster path is not a file path on TMDB's image server",
+        },
+      ]);
+      expect(report.tables).toContainEqual(
+        expect.objectContaining({ source: "website.titles", written: 0, balanced: true })
+      );
+    });
+    it("should copy the website's News and Featured items as they are", async () => {
+      await loadStagingFixture(
+        db,
+        {},
+        {
+          news: [
+            websiteNews({
+              id: 3,
+              title: "Quiz night",
+              content: "  Film quiz at the Lazy Dog, first Tuesday of the month.\n",
+              button_title: "Book a table",
+              button_link: "https://example.com/quiz",
+              created_at: "2025-03-08T23:11:51.000Z",
+              updated_at: "2025-07-24T00:44:22.880Z",
+            }),
+            websiteNews({ id: 1 }),
+          ],
+          featured: [
+            websiteFeatured(2, "There's always music in the air..."),
+            websiteFeatured(7, null),
+          ],
+        }
+      );
+
+      const { exitCode, report } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      const { rows: news } = await db.query("select * from public.news_item order by id");
+      expect(news).toEqual([
+        {
+          id: 1,
+          title: "Open late on Fridays",
+          content: "We're now open until 10pm every Friday.",
+          button_title: null,
+          button_link: null,
+          created_at: new Date("2025-03-25T06:39:23.884Z"),
+          updated_at: new Date("2025-03-25T06:39:23.884Z"),
+        },
+        {
+          id: 3,
+          title: "Quiz night",
+          content: "  Film quiz at the Lazy Dog, first Tuesday of the month.\n",
+          button_title: "Book a table",
+          button_link: "https://example.com/quiz",
+          created_at: new Date("2025-03-08T23:11:51.000Z"),
+          updated_at: new Date("2025-07-24T00:44:22.880Z"),
+        },
+      ]);
+      const { rows: featured } = await db.query("select * from public.featured_item order by id");
+      expect(featured).toEqual([
+        {
+          id: "2",
+          description: "There's always music in the air...",
+          created_at: new Date("2025-03-25T06:39:23.884Z"),
+          updated_at: new Date("2025-07-24T00:44:22.880Z"),
+        },
+        {
+          id: "7",
+          description: null,
+          created_at: new Date("2025-03-25T06:39:23.884Z"),
+          updated_at: new Date("2025-07-24T00:44:22.880Z"),
+        },
+      ]);
+      expect(report.tables).toContainEqual(
+        expect.objectContaining({ source: "website.news", target: "public.news_item", read: 2, written: 2, balanced: true })
+      );
+      expect(report.tables).toContainEqual(
+        expect.objectContaining({ source: "website.featured", target: "public.featured_item", read: 2, written: 2, balanced: true })
+      );
+    });
+    it("should give Languages the website's ISO 639-1 codes, matched by name ignoring case and spacing, and report those left without one", async () => {
+      await loadStagingFixture(
+        db,
+        { language: [...legacyLanguages, legacyLanguage("CN", "Cantonese")] },
+        {
+          languages: [
+            websiteLanguage(1, "english", "en"),
+            websiteLanguage(2, " French ", "fr"),
+            // Another of the same name, with a different code, after the first.
+            websiteLanguage(3, "French", "fy"),
+            websiteLanguage(4, "Japanese", " JA"),
+            websiteLanguage(5, "German", null),
+            websiteLanguage(6, "Chinese", "zh"),
+            websiteLanguage(7, "Spanish", "spa"),
+          ],
+        }
+      );
+
+      const { exitCode, report, summary } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      const { rows } = await db.query(
+        "select code, iso_639_1_code from public.language order by code"
+      );
+      expect(rows.map((r) => [r.code, r.iso_639_1_code])).toEqual([
+        ["CN", null],
+        ["ES", null],
+        ["FR", "fr"],
+        ["GB", "en"],
+        ["GE", null],
+        ["JA", "ja"],
+      ]);
+      expect(await rejects()).toEqual([
+        {
+          source_table: "website.languages",
+          source_key: "7",
+          reason: "ISO 639-1 code is not two letters",
+        },
+      ]);
+      expect(report.tables).toContainEqual({
+        source: "website.languages",
+        target: "public.language",
+        read: 7,
+        written: 3,
+        dropped: {
+          "Another website Language of the same name has a different ISO code": 1,
+          "No ISO code": 1,
+          "No Language of that name": 1,
+        },
+        rejected: { "ISO 639-1 code is not two letters": 1 },
+        difference: 0,
+        balanced: true,
+      });
+      expect(report.withoutIsoCode.languages).toEqual(["CN", "ES", "GE"]);
+      expect(summary).toContain("  3 Languages with no ISO 639-1 code: CN, ES, GE");
+    });
+
+    it("should give Countries the website's ISO 3166-1 codes, matched by name ignoring case and spacing, and report those left without one", async () => {
+      await loadStagingFixture(
+        db,
+        { country: legacyCountries },
+        {
+          nationalities: [
+            websiteNationality(1, "Britain", "gb"),
+            websiteNationality(2, "JAPAN ", "JP"),
+            websiteNationality(3, "Wales", null),
+            websiteNationality(4, "Germany", "DE"),
+            websiteNationality(5, "America", "USA"),
+          ],
+        }
+      );
+
+      const { exitCode, report, summary } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      const { rows } = await db.query(
+        "select code, iso_3166_1_code from public.country order by code"
+      );
+      expect(rows.map((r) => [r.code, r.iso_3166_1_code])).toEqual([
+        ["CY", null],
+        ["FR", null],
+        ["GB", "GB"],
+        ["JA", "JP"],
+        ["US", null],
+      ]);
+      expect(report.tables).toContainEqual({
+        source: "website.nationalities",
+        target: "public.country",
+        read: 5,
+        written: 2,
+        dropped: { "No Country of that name": 1, "No ISO code": 1 },
+        rejected: { "ISO 3166-1 code is not two letters": 1 },
+        difference: 0,
+        balanced: true,
+      });
+      expect(report.withoutIsoCode.countries).toEqual(["CY", "FR", "US"]);
+      expect(summary).toContain("  3 Countries with no ISO 3166-1 code: CY, FR, US");
+    });
+    it("should fail reconciliation when a salvaged poster is not on its Title", async () => {
+      await loadStagingFixture(
+        db,
+        {
+          certification: legacyCertifications,
+          title: [legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" })],
+        },
+        { titles: [websiteTitle(1234, "THE THIRD MAN", "/third-man.jpg")] }
+      );
+      expect((await runTransform()).exitCode).toBe(0);
+
+      await db.query("update public.title set tmdb_poster_path = null");
+      const broken = await reconcile(db, new Date());
+
+      expect(broken.passed).toBe(false);
+      expect(broken.tables).toContainEqual(
+        expect.objectContaining({
+          source: "website.titles",
+          written: 0,
+          difference: 1,
+          balanced: false,
+        })
+      );
+    });
+  });
+
   describe("reconciliation", () => {
     it("should fail the run when a legacy row is unaccounted for, naming the table and the difference", async () => {
       // The legacy primary key rules out a repeated Title number, so no rule handles one:
       // the second row is neither written, dropped nor rejected.
-      await loadLegacyFixture(db, {
+      await loadStagingFixture(db, {
         certification: legacyCertifications,
         title: [
           legacyTitle({ titleid: 1, title1: "THE THIRD MAN" }),
@@ -5216,7 +5566,7 @@ describe("transform", () => {
     });
 
     it("should check that no Title number differs from legacy except through the merge map", async () => {
-      await loadLegacyFixture(db, {
+      await loadStagingFixture(db, {
         certification: legacyCertifications,
         title: [
           legacyTitle({ titleid: 7, title1: " THE THIRD  MAN" }),
@@ -5255,7 +5605,7 @@ describe("transform", () => {
       }
 
       it("should pass when every Copy that isn't Retired comes through in its Copy state", async () => {
-        await loadLegacyFixture(
+        await loadStagingFixture(
           db,
           withRejectedRelease([
             legacyItem({ itemid: "1234-XA", releaseid: 10, locationid: "MA" }),
@@ -5283,7 +5633,7 @@ describe("transform", () => {
       });
 
       it("should fail the run when a Copy that isn't Retired is missing from the catalogue", async () => {
-        await loadLegacyFixture(
+        await loadStagingFixture(
           db,
           withRejectedRelease([
             legacyItem({ itemid: "1234-XA", releaseid: 10 }),
@@ -5312,7 +5662,7 @@ describe("transform", () => {
       });
 
       it("should fail the run when an in-stock Copy is rejected", async () => {
-        await loadLegacyFixture(
+        await loadStagingFixture(
           db,
           withRejectedRelease([
             legacyItem({ itemid: "1234-XA", releaseid: 10 }),
@@ -5339,7 +5689,7 @@ describe("transform", () => {
         "Every Title that has an in-stock Copy, or its surviving Title if it was merged, is present and publicly visible, unless its in-stock Copies are hidden";
 
       it("should fail the run when a Title with an in-stock Copy that isn't hidden isn't publicly visible", async () => {
-        await loadLegacyFixture(
+        await loadStagingFixture(
           db,
           withCopies(
             [
@@ -5373,7 +5723,7 @@ describe("transform", () => {
       });
 
       it("should pass for a Title whose in-stock Copies are all hidden, or that has none in stock", async () => {
-        await loadLegacyFixture(
+        await loadStagingFixture(
           db,
           withCopies([
             legacyItem({ itemid: "1234-XA", releaseid: 10, timecode: true }),
@@ -5399,7 +5749,7 @@ describe("transform", () => {
     });
 
     it("should report how many Titles are publicly visible", async () => {
-      await loadLegacyFixture(
+      await loadStagingFixture(
         db,
         withCopies([
           legacyItem({ itemid: "1234-XA", releaseid: 10 }),
@@ -5416,7 +5766,7 @@ describe("transform", () => {
     });
 
     it("should write the report as a readable summary and a machine-readable file", async () => {
-      await loadLegacyFixture(db, {
+      await loadStagingFixture(db, {
         certification: legacyCertifications,
         title: [
           legacyTitle({ titleid: 1 }),
@@ -5454,6 +5804,11 @@ describe("transform", () => {
         ["legacy.rental", 0],
         ["legacy.rent", 0],
         ["legacy.itemaudit", 0],
+        ["website.titles", 0],
+        ["website.news", 0],
+        ["website.featured", 0],
+        ["website.languages", 0],
+        ["website.nationalities", 0],
       ]);
       expect(summary).toContain(
         [

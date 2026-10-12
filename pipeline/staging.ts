@@ -1,37 +1,43 @@
 import type { ClientBase } from "pg";
 
 /**
- * The `legacy` staging schema: raw copies of the legacy catalogue tables and rental history,
- * reduced to the columns the catalogue needs. `extract` fills it from SQL Server; tests fill it
- * with fixtures. It lives only in the local Postgres and is never part of the Supabase
- * migrations.
+ * The staging schemas: raw copies of the source tables, reduced to the columns the catalogue
+ * needs. `legacy` holds the legacy catalogue tables and rental history, which `extract` fills
+ * from SQL Server. `website` holds what is salvaged from the retiring website database, which
+ * `extract website` fills from a copy of it. Tests fill both with fixtures. They live only in
+ * the local Postgres and are never part of the Supabase migrations.
  */
+
+export type StagingSchema = "legacy" | "website";
 
 type StagingType =
   | "integer"
+  | "bigint"
   | "double precision"
   | "numeric"
   | "boolean"
   | "text"
-  | "timestamp";
+  | "timestamp"
+  | "timestamp with time zone";
 
 interface StagingColumn {
-  /** Column name in staging: the legacy name, lowercased. */
+  /** Column name in staging: the source name, lowercased. */
   name: string;
-  /** Column name in SQL Server. */
+  /** Column name in the source database. */
   source: string;
   type: StagingType;
 }
 
 export interface StagingTable {
-  /** Table name in the `legacy` schema. */
+  schema: StagingSchema;
+  /** Table name in its staging schema. */
   name: string;
-  /** Schema-qualified table name in SQL Server. */
+  /** Schema-qualified table name in the source database. */
   source: string;
   /**
    * The clean table its rows are written to, or for rental history `allTimeRentalCount`, which
    * its rows are counted in. Reconciliation accounts for every row against it. Null for a
-   * legacy table with no clean table, whose rows are all dropped by a named rule.
+   * source table with no clean table, whose rows are all dropped by a named rule.
    */
   target: string | null;
   /**
@@ -39,6 +45,11 @@ export interface StagingTable {
    * target that also holds rows from elsewhere.
    */
   writtenWhere?: string;
+  /**
+   * For a table whose rows fill in columns of rows already in the target rather than adding
+   * rows, which of its rows were written, as a SQL condition on them as `s`.
+   */
+  writtenIf?: string;
   /** Copied as its distinct rows, for a table where only which values occur matters. */
   distinct?: boolean;
   /**
@@ -59,7 +70,13 @@ function column(source: string, type: StagingType): StagingColumn {
  */
 export const allTimeRentalCount = "public.title.all_time_rental_count";
 
-export const legacyTables: StagingTable[] = [
+type StagingTableIn = Omit<StagingTable, "schema">;
+
+function inSchema(schema: StagingSchema, tables: StagingTableIn[]): StagingTable[] {
+  return tables.map((table) => ({ schema, ...table }));
+}
+
+export const legacyTables: StagingTable[] = inSchema("legacy", [
   {
     name: "certification",
     source: "CFusion.Certification",
@@ -311,20 +328,109 @@ export const legacyTables: StagingTable[] = [
     distinct: true,
     columns: [column("ItemID", "text")],
   },
-];
+]);
+
+/** A text column with its surrounding whitespace removed, as the transform trims text. */
+function trimmed(column: string): string {
+  return `btrim(${column}, E' \\t\\r\\n')`;
+}
+
+// What website salvage needs from the retiring website database (ADR-0002). Everything else,
+// including the OMDb image links, the website's own copies of the catalogue and its accounts,
+// is never copied.
+export const websiteTables: StagingTable[] = inSchema("website", [
+  {
+    // A website title carries its TMDB poster path to the Title of the same number, if that is
+    // the same film.
+    name: "titles",
+    source: "public.titles",
+    target: "public.title",
+    writtenIf: `exists (
+      select 1 from public.title t
+       where t.title_number = s.id and t.tmdb_poster_path = ${trimmed("s.tmdb_image_path")})`,
+    // Its name tells whether the Title of the same number is the same film. Dropped: image_url
+    // (the OMDb image link), and the rest, the website's copy of the catalogue.
+    columns: [
+      column("id", "integer"),
+      column("title", "text"),
+      column("tmdb_image_path", "text"),
+    ],
+  },
+  {
+    name: "news",
+    source: "public.news",
+    target: "public.news_item",
+    columns: [
+      column("id", "integer"),
+      column("title", "text"),
+      column("content", "text"),
+      column("button_title", "text"),
+      column("button_link", "text"),
+      column("created_at", "timestamp with time zone"),
+      column("updated_at", "timestamp with time zone"),
+    ],
+  },
+  {
+    name: "featured",
+    source: "public.featured",
+    target: "public.featured_item",
+    columns: [
+      column("id", "bigint"),
+      column("description", "text"),
+      column("created_at", "timestamp with time zone"),
+      column("updated_at", "timestamp with time zone"),
+    ],
+  },
+  {
+    // A website Language carries its ISO 639-1 code to the Language of the same name.
+    name: "languages",
+    source: "public.languages",
+    target: "public.language",
+    writtenIf: `exists (
+      select 1 from public.language l
+       where lower(${trimmed("l.description")}) = lower(${trimmed("s.language")})
+         and l.iso_639_1_code = lower(${trimmed("s.iso639_1")}))`,
+    columns: [
+      column("id", "integer"),
+      column("language", "text"),
+      column("iso639_1", "text"),
+    ],
+  },
+  {
+    // A website Country carries its ISO 3166-1 code to the Country of the same name.
+    name: "nationalities",
+    source: "public.nationalities",
+    target: "public.country",
+    writtenIf: `exists (
+      select 1 from public.country c
+       where lower(${trimmed("c.description")}) = lower(${trimmed("s.country")})
+         and c.iso_3166_1_code = upper(${trimmed("s.iso3166_1")}))`,
+    columns: [
+      column("id", "integer"),
+      column("country", "text"),
+      column("iso3166_1", "text"),
+    ],
+  },
+]);
+
+/** Every staging table, legacy first. */
+export const stagingTables: StagingTable[] = [...legacyTables, ...websiteTables];
 
 export type StagingRow = Record<
   string,
   string | number | boolean | Date | null
 >;
 
-/** Replaces the `legacy` schema with empty staging tables. */
-export async function createLegacyStaging(client: ClientBase): Promise<void> {
-  await client.query("drop schema if exists legacy cascade");
-  await client.query("create schema legacy");
-  for (const table of legacyTables) {
+/** Replaces a staging schema with empty staging tables. */
+export async function createStaging(
+  client: ClientBase,
+  schema: StagingSchema
+): Promise<void> {
+  await client.query(`drop schema if exists ${schema} cascade`);
+  await client.query(`create schema ${schema}`);
+  for (const table of stagingTables.filter((t) => t.schema === schema)) {
     const columns = table.columns.map((c) => `${c.name} ${c.type}`).join(", ");
-    await client.query(`create table legacy.${table.name} (${columns})`);
+    await client.query(`create table ${schema}.${table.name} (${columns})`);
   }
 }
 
@@ -337,17 +443,18 @@ export async function insertStagingRows(
   if (rows.length === 0) {
     return;
   }
+  const name = `${table.schema}.${table.name}`;
   await client.query(
-    `insert into legacy.${table.name}
-     select * from json_populate_recordset(null::legacy.${table.name}, $1::json)`,
+    `insert into ${name}
+     select * from json_populate_recordset(null::${name}, $1::json)`,
     [JSON.stringify(rows)]
   );
 }
 
-export function stagingTable(name: string): StagingTable {
-  const table = legacyTables.find((t) => t.name === name);
+export function stagingTable(schema: StagingSchema, name: string): StagingTable {
+  const table = stagingTables.find((t) => t.schema === schema && t.name === name);
   if (!table) {
-    throw new Error(`No legacy staging table called ${name}`);
+    throw new Error(`No ${schema} staging table called ${name}`);
   }
   return table;
 }

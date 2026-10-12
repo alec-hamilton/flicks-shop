@@ -41,6 +41,21 @@ export function supabaseDatabaseUrl(env: Environment): string {
   return url;
 }
 
+/**
+ * The copy of the retiring website database that `extract website` salvages from. It has no
+ * default. During development, the local copy the website's own Supabase CLI runs; on cutover
+ * day, a fresh dump of the hosted project restored there.
+ */
+export function websiteDatabaseUrl(env: Environment): string {
+  const url = env.WEBSITE_DATABASE_URL;
+  if (!url) {
+    throw new Error(
+      "WEBSITE_DATABASE_URL is not set. It belongs in the untracked .env."
+    );
+  }
+  return url;
+}
+
 /** A database's host, port and name, without credentials, for reports. */
 export function databaseLocation(databaseUrl: string): string {
   const { hostname, port, pathname } = new URL(databaseUrl);

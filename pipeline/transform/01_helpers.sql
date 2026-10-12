@@ -13,6 +13,13 @@ language sql immutable as $$
   select case when upper(btrim(value)) in ('', '0', '-1') then null else upper(btrim(value)) end
 $$;
 
+-- A Title name as website salvage compares it with the website's: lowercased, with only its
+-- letters and digits, so "KON-TIKI" is "Kon Tiki" and "DON'T" is "DONT".
+create or replace function pg_temp.website_comparable_name(value text) returns text
+language sql immutable as $$
+  select lower(regexp_replace(value, '[^[:alnum:]]', '', 'g'))
+$$;
+
 -- An amount of money in pounds, as a legacy float, in whole pence. Going through numeric
 -- first rounds what the float was meant to be: 1.99000001 is 199 and 1.005 is 101.
 create or replace function pg_temp.pence(pounds double precision) returns integer

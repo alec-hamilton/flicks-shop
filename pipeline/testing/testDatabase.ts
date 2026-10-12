@@ -5,7 +5,7 @@ import { Client, types } from "pg";
 import { main } from "../main";
 import type { Reconciliation } from "../reconciliation";
 import {
-  createLegacyStaging,
+  createStaging,
   insertStagingRows,
   stagingTable,
   type StagingRow,
@@ -44,14 +44,23 @@ export async function connectTestDatabase(): Promise<Client> {
 /** Rows for each `legacy` staging table, keyed by staging table name. */
 export type LegacyFixture = Record<string, StagingRow[]>;
 
-/** Replaces the `legacy` staging schema with exactly the fixture's rows. */
-export async function loadLegacyFixture(
+/** Rows for each `website` staging table, keyed by staging table name. */
+export type WebsiteFixture = Record<string, StagingRow[]>;
+
+/** Replaces both staging schemas with exactly the fixtures' rows. */
+export async function loadStagingFixture(
   client: Client,
-  fixture: LegacyFixture
+  legacy: LegacyFixture,
+  website: WebsiteFixture = {}
 ): Promise<void> {
-  await createLegacyStaging(client);
-  for (const [name, rows] of Object.entries(fixture)) {
-    await insertStagingRows(client, stagingTable(name), rows);
+  for (const [schema, fixture] of [
+    ["legacy", legacy],
+    ["website", website],
+  ] as const) {
+    await createStaging(client, schema);
+    for (const [name, rows] of Object.entries(fixture)) {
+      await insertStagingRows(client, stagingTable(schema, name), rows);
+    }
   }
 }
 

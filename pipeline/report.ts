@@ -11,6 +11,7 @@ import {
   type Reconciliation,
   type RowCountCheck,
   type TableAccounting,
+  type WithoutIsoCode,
   type WrittenReviewList,
 } from "./reconciliation";
 import type { InvalidOverride } from "./overrides";
@@ -120,6 +121,16 @@ function formatCredits(credits: Credits): string[] {
   ];
 }
 
+function formatWithoutIsoCode({ languages, countries }: WithoutIsoCode): string[] {
+  const codes = (list: string[]) => (list.length > 0 ? `: ${list.join(", ")}` : "");
+  return [
+    `  ${formatQuantity(languages.length, "Language")} with no ISO 639-1 code${codes(languages)}`,
+    `  ${formatQuantity(countries.length, "Country", "Countries")} with no ISO 3166-1 code${codes(
+      countries
+    )}`,
+  ];
+}
+
 /** A review list a run wrote, as a line of a summary. */
 export function formatReviewList(list: WrittenReviewList): string {
   const rows = formatQuantity(list.rows, "row");
@@ -163,6 +174,9 @@ function formatTransformSummary(reconciliation: Reconciliation): string {
     "",
     "Credits",
     ...formatCredits(reconciliation.credits),
+    "",
+    "ISO codes from the website",
+    ...formatWithoutIsoCode(reconciliation.withoutIsoCode),
     "",
     "Review lists",
     ...reconciliation.reviewLists.map(formatReviewList),
