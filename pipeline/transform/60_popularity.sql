@@ -4,7 +4,8 @@
 -- Each Title's all-time rental count is the Rentals attributed to it from the shop's whole
 -- rental history, 1997 on, so the website can offer a "most popular" signal that identifies no
 -- one. The history is extracted without Member columns. A Rental that can't be attributed to a
--- Title in the catalogue is dropped by a named "Unattributable" rule.
+-- Title in the catalogue is dropped by a named "Unattributable" rule. A Rental attributed to a
+-- merged Title counts toward the Title that survives it.
 
 -- Each legacy Copy label, trimmed and uppercased, with the Title its legacy Release names.
 -- Copies the catalogue left out are here too: a Rental of one still counts toward its Title,
@@ -60,8 +61,11 @@ classified as (
   left join copy_title c on c.label = l.label
   left join public.title catalogued on catalogued.title_number = c.title_number
   left join audited_label a on a.label = l.label
+  left join public.title_merge m
+    on m.old_title_number::text = substring(l.label from '^([0-9]+)-')
   left join public.title named
-    on named.title_number::text = substring(l.label from '^([0-9]+)-')
+    on named.title_number::text
+     = coalesce(m.surviving_title_number::text, substring(l.label from '^([0-9]+)-'))
 )
 select
   k.*,
@@ -105,7 +109,10 @@ select
   end as drop_rule,
   to_jsonb(s) as source_row
 from legacy.rent s
-left join public.title t on t.title_number::text = pg_temp.clean_text(s.movie_number);
+left join public.title_merge m on m.old_title_number::text = pg_temp.clean_text(s.movie_number)
+left join public.title t
+  on t.title_number::text
+   = coalesce(m.surviving_title_number::text, pg_temp.clean_text(s.movie_number));
 
 insert into pipeline.attributed_rental (source_table, attribution, title_number, rentals)
 select 'legacy.rent', 'Pre-2001 Rental, by its Title number', title_number, count(*)

@@ -53,6 +53,10 @@ select pg_temp.list_case_and_spacing_collisions(
 -- Titles whose Releases leave the main Language in doubt go on the "Language disagreements"
 -- review list, for the developer, with that computed main Language as the default: their
 -- Releases mark more than one Language as main, or mark none while giving more than one.
+--
+-- A merged Title's Releases are its survivor's, so they give it their Languages too. A surviving
+-- Title keeps its own main Language: only its own Releases count toward it, unless they give it
+-- no Language, when those of the Titles merged into it do.
 
 create temp table language_row_candidate on commit drop as
 with cleaned as (
@@ -70,6 +74,8 @@ checked as (
     c.*,
     r.id as release_id,
     r.title_number,
+    -- The Release is the Title's own, rather than a merged Title's.
+    r.legacy_title_number = r.title_number as of_own_release,
     r.format_code,
     case
       when c.legacy_release_id is null then null
@@ -108,6 +114,12 @@ select
   l.language_code,
   l.marked_main,
   l.lifted,
+  -- It counts toward its Title's main Language: the Title's own Releases count if any of them
+  -- gives it a Language, otherwise those of the Titles merged into it.
+  l.lifted
+    and (l.of_own_release
+         or not bool_or(l.of_own_release) filter (where l.lifted)
+                  over (partition by l.title_number)) as decides_main,
   case
     when l.release_drop_rule is not null then l.release_drop_rule
     -- A Title has each Language once, however many of its Releases give it. The row written is
@@ -135,20 +147,25 @@ select 'legacy.spoken', source_key::text, drop_rule, source_row
  where drop_rule is not null
  order by source_key;
 
--- Each of a Title's Languages: how many of its Releases mark it as main, and its first row, by
--- Release number then legacy row ID, among those marking it main and among all.
+-- Each of a Title's Languages: whether the Releases that count toward its main Language give it,
+-- how many of them mark it as main, and its first row, by Release number then legacy row ID,
+-- among those marking it main and among all.
 create temp table title_language_candidate on commit drop as
 select
   title_number,
   language_code,
-  count(distinct release_id) filter (where marked_main) as releases_marking_main,
-  min(array[release_id, source_key]) filter (where marked_main) as first_row_marking_main,
-  min(array[release_id, source_key]) as first_row
+  bool_or(decides_main) as decides_main,
+  count(distinct release_id) filter (where decides_main and marked_main)
+    as releases_marking_main,
+  min(array[release_id, source_key]) filter (where decides_main and marked_main)
+    as first_row_marking_main,
+  min(array[release_id, source_key]) filter (where decides_main) as first_row
 from language_row_candidate
 where lifted
 group by title_number, language_code;
 
--- Each Title's main Language as its Releases have it, and whether they leave it in doubt.
+-- Each Title's main Language as the Releases that count toward it have it, and whether they leave
+-- it in doubt.
 create temp table computed_main_language on commit drop as
 select distinct on (title_number)
   title_number,
@@ -161,6 +178,7 @@ from (
       as languages_marked_main,
     count(*) over (partition by title_number) as languages
   from title_language_candidate c
+  where c.decides_main
 ) c
 order by title_number, releases_marking_main desc, first_row_marking_main nulls last, first_row;
 
@@ -206,6 +224,8 @@ create temp table language_decision on commit drop as
 select
   d.*,
   case
+    when tm.old_title_number is not null
+      then format('Title %s is merged into Title %s', d.title_number, tm.surviving_title_number)
     when not exists (select 1 from public.title t where t.title_number = d.title_number)
       then format('Title %s is not in the catalogue', d.title_number)
     when not exists (select 1 from public.language l where l.code = d.language_code)
@@ -218,6 +238,7 @@ select
         d.language_code, d.title_number, array_to_string(languages.codes, ', '))
   end as problem
 from override_language_decision d
+left join public.title_merge tm on tm.old_title_number = d.title_number
 cross join lateral (
   select array_agg(c.language_code order by c.language_code) as codes
     from title_language_candidate c

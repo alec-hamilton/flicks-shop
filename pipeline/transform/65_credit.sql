@@ -4,8 +4,8 @@
 --
 -- Overrides apply in a fixed order (overrides/README.md), and this step holds the credit and
 -- person decisions' slot, after the junk and keep decisions of the Title step and before the
--- Language decisions. Person decisions apply first, so a credit decision can choose among the
--- credits a merge brings together.
+-- Language decisions. Title merges, in the Title step, and person decisions apply first, so a
+-- credit decision can choose among the credits either kind of merge brings together.
 
 insert into public.role (id, description, title_verb, person_verb, placeholder)
 select
@@ -75,13 +75,15 @@ create temp table credit_candidate on commit drop as
 with cleaned as (
   select
     s.id as source_key,
-    s.titleid as title_number,
+    -- A merged Title's credits are its survivor's.
+    coalesce(m.surviving_title_number, s.titleid) as title_number,
     pg_temp.clean_number(s.personid) as person_id,
     pg_temp.clean_number(s.roleid) as role_id,
     pg_temp.clean_number(s.rank) as billing_order,
     pg_temp.clean_text(s.rolename) as character_name,
     to_jsonb(s) as source_row
   from legacy.titleperson s
+  left join public.title_merge m on m.old_title_number = s.titleid
 ),
 checked as (
   select
@@ -210,6 +212,8 @@ create temp table credit_decision on commit drop as
 select
   d.*,
   case
+    when tm.old_title_number is not null
+      then format('Title %s is merged into Title %s', d.title_number, tm.surviving_title_number)
     when not exists (select 1 from public.title t where t.title_number = d.title_number)
       then format('Title %s is not in the catalogue', d.title_number)
     when merged.duplicate_of is not null
@@ -230,6 +234,7 @@ select
                   d.credit_id, d.person_id, d.role_id, d.title_number)
   end as problem
 from override_credit_decision d
+left join public.title_merge tm on tm.old_title_number = d.title_number
 left join person_merge merged on merged.person_id = d.person_id;
 
 insert into pipeline.invalid_override (file, row_in_file, problem)

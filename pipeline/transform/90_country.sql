@@ -46,10 +46,12 @@ create temp table country_link_candidate on commit drop as
 with cleaned as (
   select
     s.id as source_key,
-    s.titleid as title_number,
+    -- A merged Title's Countries are its survivor's.
+    coalesce(m.surviving_title_number, s.titleid) as title_number,
     pg_temp.clean_code(s.countryid) as country_code,
     to_jsonb(s) as source_row
   from legacy.nationality s
+  left join public.title_merge m on m.old_title_number = s.titleid
 ),
 checked as (
   select

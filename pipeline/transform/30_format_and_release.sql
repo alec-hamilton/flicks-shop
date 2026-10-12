@@ -22,7 +22,9 @@ create temp table release_candidate on commit drop as
 with cleaned as (
   select
     s.releaseid as id,
-    s.titleid as title_number,
+    s.titleid as legacy_title_number,
+    -- A merged Title's Releases are its survivor's.
+    coalesce(m.surviving_title_number, s.titleid) as title_number,
     pg_temp.clean_code(s.formatid) as format_code,
     pg_temp.pence(pg_temp.clean_number(s.rental)) as rental_price_pence,
     pg_temp.pence(pg_temp.clean_number(s.overdue)) as overdue_rate_pence,
@@ -31,13 +33,15 @@ with cleaned as (
     pg_temp.clean_number(s.runningtime) as running_time_minutes,
     coalesce(s.titleid in (select title_number from bug_title_number), false)
       as created_by_bug,
-    -- Its Title was dropped as junk, so it goes too.
+    -- Its Title was dropped as junk, so it goes too. A survivor never is.
     coalesce(
-      s.titleid in (select title_number from title_candidate where drop_rule is not null),
+      coalesce(m.surviving_title_number, s.titleid) in (
+        select title_number from title_candidate where drop_rule is not null),
       false
     ) as of_dropped_junk_title,
     to_jsonb(s) as source_row
   from legacy.release s
+  left join public.title_merge m on m.old_title_number = s.titleid
 ),
 checked as (
   select
@@ -56,20 +60,33 @@ checked as (
       when c.running_time_minutes <= 0 then 'Running time is not positive'
     end as reject_reason
   from cleaned c
+),
+kept as (
+  select
+    c.*,
+    -- A Title has one Release per Format. Where legacy has more, or a merge brings more
+    -- together, the Releases that are otherwise fine collapse into one: the surviving Title's
+    -- own, then the lowest-numbered. Their Copies move onto it with the Copy step.
+    first_value(c.id) over same_title_and_format as kept_release_id,
+    first_value(c.legacy_title_number) over same_title_and_format as kept_release_title_number
+  from checked c
+  window same_title_and_format as (
+    partition by c.reject_reason is null, c.title_number, c.format_code
+    order by c.legacy_title_number <> c.title_number, c.id
+  )
 )
 select
   k.*,
-  -- A Title has one Release per Format. Where legacy has more, the Releases that are otherwise
-  -- fine collapse into the lowest-numbered one. Their Copies move onto it with the Copy step.
   case
     when k.created_by_bug then 'Release created by an old-system bug'
     when k.of_dropped_junk_title then 'Release of a dropped junk Title'
-    when k.reject_reason is null
-     and k.id > min(k.id) filter (where k.reject_reason is null)
-                 over (partition by k.title_number, k.format_code)
+    when k.reject_reason is not null or k.id = k.kept_release_id then null
+    -- Its Title in legacy is the kept Release's.
+    when k.legacy_title_number = k.kept_release_title_number
       then 'Duplicate Release of the same Title and Format'
+    else 'Release of a merged Title in a Format the surviving Title has'
   end as drop_rule
-from checked k;
+from kept k;
 
 insert into pipeline.rejected_row (source_table, source_key, reason, source_row)
 select 'legacy.format', source_key, 'Format code is blank or a placeholder', source_row

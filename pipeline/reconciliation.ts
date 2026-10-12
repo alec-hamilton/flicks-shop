@@ -87,8 +87,8 @@ export interface Credits {
    */
   duplicateGroupsInLegacy: number;
   /**
-   * Groups of credits of the same person in the same Title and Role, once people are merged, each
-   * written as one credit. The "Duplicate credits" review list lists them.
+   * Groups of credits of the same person in the same Title and Role, once Titles and people are
+   * merged, each written as one credit. The "Duplicate credits" review list lists them.
    */
   duplicateGroupsWritten: number;
   /** Roles recreated for Role IDs credits use that legacy has no Role for. */
@@ -160,26 +160,53 @@ const createdByBug = `exists (
      and d.source_key = s.itemid
      and d.rule = '${createdByBugRule}')`;
 
+/**
+ * The rule the transform drops a legacy Title by when a reviewer merged it into another
+ * (transform/20_title.sql). The merge map must record it.
+ */
+const mergedTitleRule = "Duplicate Title merged by a reviewer";
+
 /** Each hard check, as a query returning the key of every failing row. */
 const hardChecks = [
   {
-    name: "No Title number differs from legacy",
+    name: "No Title number differs from legacy except through the merge map",
     // A clean Title fails if legacy has no Title with its number and the same name, ignoring
-    // case and whitespace.
+    // case and whitespace. The merge map must record exactly the legacy Titles dropped as merged,
+    // none of which is still in the catalogue.
     failingKeys: `
-      select t.title_number::text as key
-        from public.title t
-       where not exists (
-               select 1
-                 from legacy.title s
-                where s.titleid = t.title_number
-                  and lower(regexp_replace(s.title1, '\\s', '', 'g'))
-                    = lower(regexp_replace(t.name, '\\s', '', 'g')))
-       order by t.title_number`,
+      select key::text
+        from (
+          select t.title_number as key
+            from public.title t
+           where not exists (
+                   select 1
+                     from legacy.title s
+                    where s.titleid = t.title_number
+                      and lower(regexp_replace(s.title1, '\\s', '', 'g'))
+                        = lower(regexp_replace(t.name, '\\s', '', 'g')))
+          union
+          select m.old_title_number
+            from public.title_merge m
+           where exists (select 1 from public.title t where t.title_number = m.old_title_number)
+              or not exists (
+                   select 1 from pipeline.dropped_row d
+                    where d.source_table = 'legacy.title'
+                      and d.source_key = m.old_title_number::text
+                      and d.rule = '${mergedTitleRule}')
+          union
+          select d.source_key::integer
+            from pipeline.dropped_row d
+           where d.source_table = 'legacy.title'
+             and d.rule = '${mergedTitleRule}'
+             and not exists (
+                   select 1 from public.title_merge m
+                    where m.old_title_number::text = d.source_key)
+        ) failing
+       order by failing.key`,
   },
   {
-    name: "Every legacy Copy that isn't Retired is present with the same Copy label, under the same Title",
-    // Its Title in legacy is its legacy Release's.
+    name: "Every legacy Copy that isn't Retired is present with the same Copy label, under the same Title or, if it was merged, its surviving Title",
+    // Its Title in legacy is its legacy Release's. The merge map names its survivor, if merged.
     failingKeys: `
       select s.itemid as key
         from legacy.item s
@@ -194,9 +221,10 @@ const hardChecks = [
                 select 1
                   from public.copy c
                   join public.release cr on cr.id = c.release_id
-                  join legacy.release lr on lr.titleid = cr.title_number
+                  join legacy.release lr on lr.releaseid = s.releaseid
+                  left join public.title_merge m on m.old_title_number = lr.titleid
                  where c.label = ${normalisedLabel("s.itemid")}
-                   and lr.releaseid = s.releaseid))
+                   and cr.title_number = coalesce(m.surviving_title_number, lr.titleid)))
        order by s.itemid collate "C"`,
   },
   {
@@ -241,19 +269,21 @@ const hardChecks = [
        order by copy_state`,
   },
   {
-    name: "Every Title that has an in-stock Copy is present and publicly visible, unless its in-stock Copies are hidden",
-    // A legacy Copy's Title is its legacy Release's, and legacy Timecode hides it.
+    name: "Every Title that has an in-stock Copy, or its surviving Title if it was merged, is present and publicly visible, unless its in-stock Copies are hidden",
+    // A legacy Copy's Title is its legacy Release's, and legacy Timecode hides it. A merged
+    // Title's survivor, which the merge map names, must be visible in its place.
     failingKeys: `
       select lr.titleid::text as key
         from legacy.item s
         join legacy.release lr on lr.releaseid = s.releaseid
+        left join public.title_merge m on m.old_title_number = lr.titleid
        where ${stateOfLegacyCopy} = 'in_stock'
          and not coalesce(s.timecode, false)
          and not ${createdByBug}
          and not exists (
                select 1
                  from public.title_visibility v
-                where v.title_number = lr.titleid
+                where v.title_number = coalesce(m.surviving_title_number, lr.titleid)
                   and v.publicly_visible)
        group by lr.titleid
        order by lr.titleid`,

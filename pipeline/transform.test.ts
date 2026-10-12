@@ -1,5 +1,6 @@
 import type { Client } from "pg";
 import { formatCsv, parseCsv } from "./csv";
+import { reconcile } from "./reconciliation";
 import type { StagingRow } from "./staging";
 import {
   legacyAdultCategoryList,
@@ -246,6 +247,652 @@ describe("transform", () => {
         rejected: { "Rating is outside 1 to 5": 1, "Year made is out of range": 2 },
         difference: 0,
         balanced: true,
+      });
+    });
+  });
+
+  describe("Possible duplicate Titles", () => {
+    const duplicateList = "review-lists/staff/possible-duplicate-titles.csv";
+
+    /**
+     * The Third Man twice in 1949 (1234 and 1235) and once in 1950 (1236), Brief Encounter twice
+     * with no year made (5678 and 5679) and once in 1945 (5680), and Titles that aren't in the
+     * catalogue with the same name and year as others.
+     */
+    function withSameNamesAndYears(): LegacyFixture {
+      return withCopies(
+        [
+          legacyItem({ itemid: "1234-XA", releaseid: 10 }),
+          legacyItem({ itemid: "1234-XB", releaseid: 10, locationid: "DE" }),
+          legacyItem({ itemid: "1235-XA", releaseid: 11, locationid: "DE" }),
+        ],
+        {
+          title: [
+            legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" }),
+            legacyTitle({ titleid: 1235, title1: " the third  man", title2: "DER DRITTE MANN" }),
+            legacyTitle({ titleid: 1236, title1: "THE THIRD MAN", yearmade: "1950-01-01 00:00:00" }),
+            // Rejected.
+            legacyTitle({ titleid: 1237, title1: "THE THIRD MAN", rating: 9 }),
+            legacyTitle({ titleid: 5678, title1: "BRIEF ENCOUNTER", yearmade: "1900-01-01 00:00:00" }),
+            legacyTitle({ titleid: 5679, title1: "Brief Encounter", yearmade: null }),
+            legacyTitle({ titleid: 5680, title1: "BRIEF ENCOUNTER", yearmade: "1945-01-01 00:00:00" }),
+            // Junk with no Copies, so dropped.
+            legacyTitle({ titleid: 8, title1: null }),
+            legacyTitle({ titleid: 9, title1: " " }),
+          ],
+          release: [
+            legacyRelease({ releaseid: 10, titleid: 1234 }),
+            legacyRelease({ releaseid: 11, titleid: 1235, formatid: "VHS" }),
+            legacyRelease({ releaseid: 12, titleid: 1235, formatid: "br " }),
+            legacyRelease({ releaseid: 20, titleid: 5678 }),
+          ],
+        }
+      );
+    }
+
+    it("should list Titles with the same name, ignoring case and spacing, and year made for Dave or staff, keeping them both by default", async () => {
+      await loadLegacyFixture(db, withSameNamesAndYears());
+
+      const { exitCode, report, summary, reviewLists } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect((await titles()).map((t) => t.title_number)).toEqual([
+        1234, 1235, 1236, 5678, 5679, 5680,
+      ]);
+      expect(reviewLists[duplicateList]).toEqual(
+        [
+          "﻿Title number,Name,Second title,Year made,Same name and year as,Formats,Copies not Retired,Default,Decision",
+          "5678,BRIEF ENCOUNTER,,,5679,DVD,0,Keep both,",
+          "5679,Brief Encounter,,,5678,,0,Keep both,",
+          "1234,THE THIRD MAN,,1949,1235,DVD,1,Keep both,",
+          '1235,the third  man,DER DRITTE MANN,1949,1234,"BR, VHS",0,Keep both,',
+          "",
+        ].join("\n")
+      );
+      expect(report.reviewLists).toContainEqual({
+        file: duplicateList,
+        title: "Possible duplicate Titles",
+        audience: "staff",
+        rows: 4,
+      });
+      expect(summary).toContain(`  ${duplicateList}: 4 rows, for Dave or staff`);
+    });
+
+    const decisions = "possible-duplicate-titles.csv";
+
+    async function titleMerges() {
+      const { rows } = await db.query(
+        "select * from public.title_merge order by old_title_number"
+      );
+      return rows;
+    }
+
+    /** Each Copy, as [Copy label, Release ID, Title number]. */
+    async function copyTitles() {
+      const { rows } = await db.query(
+        `select c.label, c.release_id, r.title_number
+           from public.copy c join public.release r on r.id = c.release_id
+          order by c.label`
+      );
+      return rows.map((r) => [r.label, r.release_id, r.title_number]);
+    }
+
+    /**
+     * The Third Man twice in 1949: 1234 with DVD Release 10, and 1235 with VHS Release 11 and DVD
+     * Release 12. Brief Encounter (5678) with DVD Release 20. Copies of each Release.
+     */
+    function withDuplicate(fixture: LegacyFixture = {}): LegacyFixture {
+      return withCopies(
+        [
+          legacyItem({ itemid: "1234-XA", releaseid: 10 }),
+          legacyItem({ itemid: "1235-xa ", releaseid: 11 }),
+          legacyItem({ itemid: "1235-XB", releaseid: 12, locationid: "MI" }),
+          legacyItem({ itemid: "1235-XC", releaseid: 12, locationid: "DE" }),
+          legacyItem({ itemid: "5678-XA", releaseid: 20 }),
+        ],
+        {
+          title: [
+            legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" }),
+            legacyTitle({ titleid: 1235, title1: "THE THIRD MAN" }),
+            legacyTitle({ titleid: 5678, title1: "BRIEF ENCOUNTER" }),
+          ],
+          release: [
+            legacyRelease({ releaseid: 10, titleid: 1234 }),
+            legacyRelease({ releaseid: 11, titleid: 1235, formatid: "VHS" }),
+            legacyRelease({ releaseid: 12, titleid: 1235, formatid: "DVD" }),
+            legacyRelease({ releaseid: 20, titleid: 5678 }),
+          ],
+          ...fixture,
+        }
+      );
+    }
+
+    it("should merge a Title into the one a saved decision says it duplicates, on every later run, recording the merge", async () => {
+      await loadLegacyFixture(db, withDuplicate());
+      const listed = await runTransform();
+      const filledIn = listed.reviewLists[duplicateList]
+        .replace(/^(1235,.*,Keep both,)$/m, "$1 1234 ")
+        .concat("1234,,,,,,,keep  both\n");
+
+      for (const later of [1, 2]) {
+        const run = await runTransform({ [decisions]: filledIn });
+
+        expect([later, run.exitCode]).toEqual([later, 0]);
+        expect(run.report.invalidOverrides).toEqual([]);
+        expect(run.report.checks.filter((c) => !c.passed)).toEqual([]);
+        expect((await titles()).map((t) => t.title_number)).toEqual([1234, 5678]);
+        expect(await titleMerges()).toEqual([
+          { old_title_number: 1235, surviving_title_number: 1234 },
+        ]);
+        expect((await releases()).map((r) => [r.id, r.title_number, r.format_code])).toEqual([
+          [10, 1234, "DVD"],
+          [11, 1234, "VHS"],
+          [20, 5678, "DVD"],
+        ]);
+        // Copy labels unchanged.
+        expect((await copyTitles()).map(([label, , title]) => [label, title])).toEqual([
+          ["1234-XA", 1234],
+          ["1235-XA", 1234],
+          ["1235-XB", 1234],
+          ["1235-XC", 1234],
+          ["5678-XA", 5678],
+        ]);
+        expect(run.report.tables).toContainEqual({
+          source: "legacy.title",
+          target: "public.title",
+          read: 3,
+          written: 2,
+          dropped: { "Duplicate Title merged by a reviewer": 1 },
+          rejected: {},
+          difference: 0,
+          balanced: true,
+        });
+        // Still listed, kept apart by default.
+        expect(run.reviewLists[duplicateList]).toEqual(listed.reviewLists[duplicateList]);
+      }
+    });
+
+    it("should move a merged Title's Copies onto the surviving Title's Release of the same Format, dropping its own by a named rule", async () => {
+      await loadLegacyFixture(
+        db,
+        withDuplicate({
+          release: [
+            legacyRelease({ releaseid: 5, titleid: 1235, formatid: "DVD", rental: 2.5 }),
+            legacyRelease({ releaseid: 10, titleid: 1234 }),
+            legacyRelease({ releaseid: 11, titleid: 1235, formatid: "VHS" }),
+            legacyRelease({ releaseid: 12, titleid: 1235, formatid: "dvd " }),
+            legacyRelease({ releaseid: 13, titleid: 1234, formatid: "DVD" }),
+            legacyRelease({ releaseid: 20, titleid: 5678 }),
+          ],
+          item: [
+            legacyItem({ itemid: "1234-XA", releaseid: 10 }),
+            legacyItem({ itemid: "1234-XB", releaseid: 13 }),
+            legacyItem({ itemid: "1235-XA", releaseid: 11 }),
+            legacyItem({ itemid: "1235-XB", releaseid: 5, locationid: "MI" }),
+            legacyItem({ itemid: "1235-XC", releaseid: 12, locationid: "DE" }),
+            legacyItem({ itemid: "5678-XA", releaseid: 20 }),
+          ],
+        })
+      );
+
+      const { exitCode, report } = await runTransform({
+        [decisions]: "Title number,Decision\n1235,1234\n",
+      });
+
+      expect(exitCode).toBe(0);
+      expect(
+        (await releases()).map((r) => [r.id, r.title_number, r.format_code, r.rental_price_pence])
+      ).toEqual([
+        [10, 1234, "DVD", 300],
+        [11, 1234, "VHS", 300],
+        [20, 5678, "DVD", 300],
+      ]);
+      expect(await copyTitles()).toEqual([
+        ["1234-XA", 10, 1234],
+        ["1234-XB", 10, 1234],
+        ["1235-XA", 11, 1234],
+        ["1235-XB", 10, 1234],
+        ["1235-XC", 10, 1234],
+        ["5678-XA", 20, 5678],
+      ]);
+      expect(report.tables).toContainEqual({
+        source: "legacy.release",
+        target: "public.release",
+        read: 6,
+        written: 3,
+        dropped: {
+          "Duplicate Release of the same Title and Format": 1,
+          "Release of a merged Title in a Format the surviving Title has": 2,
+        },
+        rejected: {},
+        difference: 0,
+        balanced: true,
+      });
+    });
+
+    it("should give the surviving Title the merged Title's credits, Categories, Countries and Languages once each, keeping its own main Language", async () => {
+      await loadLegacyFixture(
+        db,
+        withDuplicate({
+          title: [
+            legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" }),
+            legacyTitle({ titleid: 1235, title1: "THE THIRD MAN" }),
+            legacyTitle({ titleid: 5678, title1: "BRIEF ENCOUNTER" }),
+            legacyTitle({ titleid: 5679, title1: "BRIEF ENCOUNTER" }),
+          ],
+          release: [
+            legacyRelease({ releaseid: 10, titleid: 1234 }),
+            legacyRelease({ releaseid: 11, titleid: 1235, formatid: "VHS" }),
+            legacyRelease({ releaseid: 12, titleid: 1235, formatid: "DVD" }),
+            legacyRelease({ releaseid: 20, titleid: 5678 }),
+            legacyRelease({ releaseid: 21, titleid: 5679, formatid: "VHS" }),
+          ],
+          role: legacyRoles,
+          person: [
+            legacyPerson(101, "ORSON", "WELLES"),
+            legacyPerson(102, "CAROL", "REED"),
+            legacyPerson(103, "TREVOR", "HOWARD"),
+          ],
+          titleperson: [
+            legacyTitlePerson(1, 1234, 102, 1, 1),
+            legacyTitlePerson(2, 1234, 101, 2, 2, "Harry Lime"),
+            legacyTitlePerson(3, 1235, 102, 1, 1),
+            legacyTitlePerson(4, 1235, 103, 2, 3, "Major Calloway"),
+          ],
+          category: legacyCategories,
+          titlecategory: [
+            legacyTitleCategory(1, 1234, "DR", 1),
+            legacyTitleCategory(2, 1234, "WA", 2),
+            legacyTitleCategory(3, 1235, "AA", 1),
+            legacyTitleCategory(4, 1235, "dr", 2),
+          ],
+          country: legacyCountries,
+          nationality: [
+            legacyNationality(1, 1234, "GB"),
+            legacyNationality(2, 1235, "gb"),
+            legacyNationality(3, 1235, "US"),
+          ],
+          language: legacyLanguages,
+          // 1234's one Release marks English as main, and 1235's two mark French. 5678 has none.
+          spoken: [
+            legacySpoken(1, 10, "GB"),
+            legacySpoken(2, 11, "FR"),
+            legacySpoken(3, 12, "FR"),
+            legacySpoken(4, 12, "GB", false),
+            legacySpoken(5, 21, "ES"),
+            legacySpoken(6, 21, "JA", false),
+          ],
+        })
+      );
+
+      const { exitCode, report, reviewLists } = await runTransform({
+        [decisions]: "Title number,Decision\n1235,1234\n5679,5678\n",
+      });
+
+      expect(exitCode).toBe(0);
+      expect((await titles()).map((t) => t.title_number)).toEqual([1234, 5678]);
+      const { rows: credits } = await db.query(
+        "select * from public.credit order by title_number, person_id, role_id"
+      );
+      expect(credits).toEqual([
+        { title_number: 1234, person_id: 101, role_id: 2, billing_order: 2, character_name: "Harry Lime" },
+        { title_number: 1234, person_id: 102, role_id: 1, billing_order: 1, character_name: null },
+        { title_number: 1234, person_id: 103, role_id: 2, billing_order: 3, character_name: "Major Calloway" },
+      ]);
+      // The credits the merge brings together are listed as duplicates.
+      expect(
+        parseCsv(reviewLists["review-lists/staff/duplicate-credits.csv"])
+          .slice(1)
+          .map(([title, , person, , role, , group, chosen]) => [title, person, role, group, chosen])
+      ).toEqual([["1234", "102", "1", "1 (billed 1); 3 (billed 1)", "1"]]);
+      const { rows: categories } = await db.query(
+        "select * from public.title_category order by title_number, position"
+      );
+      // Its own Categories first, in its own order.
+      expect(categories).toEqual([
+        { title_number: 1234, category_code: "DR", position: 1 },
+        { title_number: 1234, category_code: "WA", position: 2 },
+        { title_number: 1234, category_code: "AA", position: 3 },
+      ]);
+      const { rows: countries } = await db.query(
+        "select * from public.title_country order by title_number, country_code"
+      );
+      expect(countries).toEqual([
+        { title_number: 1234, country_code: "GB" },
+        { title_number: 1234, country_code: "US" },
+      ]);
+      const { rows: languages } = await db.query(
+        "select * from public.title_language order by title_number, language_code"
+      );
+      expect(languages).toEqual([
+        { title_number: 1234, language_code: "FR", is_main: false },
+        { title_number: 1234, language_code: "GB", is_main: true },
+        // A Title with no Languages of its own takes those of the Title merged into it.
+        { title_number: 5678, language_code: "ES", is_main: true },
+        { title_number: 5678, language_code: "JA", is_main: false },
+      ]);
+      expect(reviewLists["review-lists/developer/language-disagreements.csv"].split("\n")).toHaveLength(2);
+      expect(report.tables).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            source: "legacy.titleperson",
+            written: 3,
+            dropped: { "Duplicate credit of the same Title, person and Role": 1 },
+            rejected: {},
+          }),
+          expect.objectContaining({
+            source: "legacy.titlecategory",
+            written: 3,
+            dropped: { "Duplicate Category of the same Title": 1 },
+            rejected: {},
+          }),
+          expect.objectContaining({
+            source: "legacy.nationality",
+            written: 2,
+            dropped: { "Duplicate Country of the same Title": 1 },
+            rejected: {},
+          }),
+          expect.objectContaining({
+            source: "legacy.spoken",
+            written: 4,
+            dropped: { "Duplicate Language of the same Title": 2 },
+            rejected: {},
+          }),
+        ])
+      );
+    });
+
+    it("should count the merged Title's Rentals toward the surviving Title, however they are attributed", async () => {
+      await loadLegacyFixture(
+        db,
+        withDuplicate({
+          // 1235-XZ is a hard-deleted Copy of 1235.
+          itemaudit: [legacyItemAudit("1235-XZ")],
+          rental: [
+            legacyRental("1234-XA"),
+            legacyRental("1235-XA"),
+            legacyRental("1235-xb "),
+            legacyRental("1235-XZ"),
+            legacyRental("5678-XA"),
+          ],
+          rent: [legacyRent("1234"), legacyRent("1235"), legacyRent(" 1235")],
+        })
+      );
+
+      const { exitCode, report } = await runTransform({
+        [decisions]: "Title number,Decision\n1235,1234\n",
+      });
+
+      expect(exitCode).toBe(0);
+      expect((await titles()).map((t) => [t.title_number, t.all_time_rental_count])).toEqual([
+        [1234, 7],
+        [5678, 1],
+      ]);
+      expect(report.popularity).toEqual({
+        attributed: 8,
+        attributedBy: {
+          "Pre-2001 Rental, by its Title number": 3,
+          "Rental of a hard-deleted Copy, by its label's Title number": 1,
+          "Rental of an existing Copy, through its Release": 4,
+        },
+        titlesRented: 2,
+        unattributable: 0,
+      });
+    });
+
+    /**
+     * The Third Man three times in 1949: 1234 and 1235 as above, and 1236 with Blu-ray Release 13.
+     * Also 1237, rejected, and the junk-looking "tc" (5163), which has a Copy.
+     */
+    function withTriplicate(): LegacyFixture {
+      const fixture = withDuplicate();
+      return {
+        ...fixture,
+        title: [
+          ...fixture.title,
+          legacyTitle({ titleid: 1236, title1: "THE THIRD MAN" }),
+          legacyTitle({ titleid: 1237, title1: "THE THIRD MAN", rating: 9 }),
+          legacyTitle({ titleid: 5163, title1: "tc" }),
+        ],
+        release: [
+          ...fixture.release,
+          legacyRelease({ releaseid: 13, titleid: 1236, formatid: "BR" }),
+          legacyRelease({ releaseid: 30, titleid: 5163 }),
+        ],
+        item: [
+          ...fixture.item,
+          legacyItem({ itemid: "1236-XA", releaseid: 13 }),
+          legacyItem({ itemid: "5163-XA", releaseid: 30 }),
+        ],
+      };
+    }
+
+    const junkNames = { "junk-title-names.csv": "Name\ntc\n" };
+
+    it("should merge each Title in a chain of merges into the last one", async () => {
+      await loadLegacyFixture(db, withTriplicate());
+
+      const { exitCode, report } = await runTransform({
+        ...junkNames,
+        [decisions]: "Title number,Decision\n1236,1235\n1235,1234\n",
+      });
+
+      expect(exitCode).toBe(0);
+      expect(report.checks.filter((c) => !c.passed)).toEqual([]);
+      expect((await titles()).map((t) => t.title_number)).toEqual([1234, 5163, 5678]);
+      expect(await titleMerges()).toEqual([
+        { old_title_number: 1235, surviving_title_number: 1234 },
+        { old_title_number: 1236, surviving_title_number: 1234 },
+      ]);
+      expect((await copyTitles()).map(([label, , title]) => [label, title])).toEqual([
+        ["1234-XA", 1234],
+        ["1235-XA", 1234],
+        ["1235-XB", 1234],
+        ["1235-XC", 1234],
+        ["1236-XA", 1234],
+        ["5163-XA", 5163],
+        ["5678-XA", 5678],
+      ]);
+    });
+
+    it("should merge a junk-looking Title with Copies, taking it off the junk-looking list", async () => {
+      await loadLegacyFixture(db, withTriplicate());
+
+      const { exitCode, reviewLists } = await runTransform({
+        ...junkNames,
+        [decisions]: "Title number,Decision\n5163,5678\n",
+      });
+
+      expect(exitCode).toBe(0);
+      expect((await titles()).map((t) => t.title_number)).toEqual([1234, 1235, 1236, 5678]);
+      expect(await titleMerges()).toEqual([
+        { old_title_number: 5163, surviving_title_number: 5678 },
+      ]);
+      expect(
+        reviewLists["review-lists/staff/junk-looking-titles-with-copies.csv"].split("\n")
+      ).toHaveLength(2);
+    });
+
+    it.each([
+      [
+        "naming a Title that isn't in the catalogue",
+        "Title number,Decision\n999,1234\n1237,1234\n998,Keep both\n",
+        [
+          { row: 2, problem: "Title 999 is not in the catalogue" },
+          { row: 3, problem: "Title 1237 is not in the catalogue" },
+          { row: 4, problem: "Title 998 is not in the catalogue" },
+        ],
+      ],
+      [
+        "merging a Title into one that isn't in the catalogue",
+        "Title number,Decision\n1235,999\n1236,1237\n",
+        [
+          { row: 2, problem: "Title 999 is not in the catalogue" },
+          { row: 3, problem: "Title 1237 is not in the catalogue" },
+        ],
+      ],
+      [
+        "merging a Title into one that looks like junk",
+        "Title number,Decision\n1235,5163\n",
+        [{ row: 2, problem: "Title 5163 looks like junk, so no Title can be merged into it" }],
+      ],
+      [
+        "merging a Title into itself",
+        "Title number,Decision\n1235,1235\n",
+        [{ row: 2, problem: "Title 1235 can't duplicate itself" }],
+      ],
+      [
+        "merging two Titles into each other",
+        "Title number,Decision\n1235,1234\n1234,1235\n",
+        [
+          { row: 2, problem: "Title 1235 is merged in a circle: 1235 into 1234 into 1235" },
+          { row: 3, problem: "Title 1234 is merged in a circle: 1234 into 1235 into 1234" },
+        ],
+      ],
+      [
+        "merging Titles round a longer circle",
+        "Title number,Decision\n1234,1235\n1235,1236\n1236,1234\n",
+        [
+          { row: 2, problem: "Title 1234 is merged in a circle: 1234 into 1235 into 1236 into 1234" },
+          { row: 3, problem: "Title 1235 is merged in a circle: 1235 into 1236 into 1234 into 1235" },
+          { row: 4, problem: "Title 1236 is merged in a circle: 1236 into 1234 into 1235 into 1236" },
+        ],
+      ],
+      [
+        "with a decision that isn't Keep both or a Title number",
+        "Title number,Decision\n1235,The Third Man\n",
+        [{ row: 2, problem: 'Decision "The Third Man" is not Keep both or a Title number' }],
+      ],
+      [
+        "with contradictory rows",
+        "Title number,Decision\n1235,1234\n1235,keep both\n",
+        [
+          { row: 2, problem: "Contradicts row 3" },
+          { row: 3, problem: "Contradicts row 2" },
+        ],
+      ],
+      [
+        "with no Title number column",
+        "Name,Decision\nTHE THIRD MAN,1234\n",
+        [{ row: 1, problem: "No Title number column" }],
+      ],
+    ])(
+      "should fail the run on a merge decision %s, naming the file and row",
+      async (_, file, problems) => {
+        await loadLegacyFixture(db, withTriplicate());
+
+        const { exitCode, report } = await runTransform({ ...junkNames, [decisions]: file });
+
+        expect(exitCode).toBe(1);
+        expect(report.invalidOverrides).toEqual(problems.map((p) => ({ file: decisions, ...p })));
+        // An invalid decision merges nothing.
+        expect(await titleMerges()).toEqual([]);
+        expect((await titles()).map((t) => t.title_number)).toEqual([
+          1234, 1235, 1236, 5163, 5678,
+        ]);
+      }
+    );
+
+    const tmdbHeader =
+      "Title number,Status,Media type,TMDB ID,Poster path,Original language,Candidates\n";
+
+    it.each([
+      [
+        "junk and keep decision",
+        "junk-looking-titles-with-copies.csv",
+        "Title number,Decision\n1236,Keep\n",
+      ],
+      [
+        "credit decision",
+        "duplicate-credits.csv",
+        "Title number,Person ID,Role ID,Decision\n1236,101,2,7\n",
+      ],
+      ["Language decision", "language-disagreements.csv", "Title number,Decision\n1236,GB\n"],
+      ["TMDB decision", "tmdb-matches.csv", `${tmdbHeader}1236,confirmed,movie,1092,,,\n`],
+    ])(
+      "should fail the run on a %s naming a merged Title, naming the Title that survives it",
+      async (_, file, content) => {
+        await loadLegacyFixture(db, withTriplicate());
+
+        const { exitCode, report } = await runTransform({
+          ...junkNames,
+          [decisions]: "Title number,Decision\n1236,1235\n1235,1234\n",
+          [file]: content,
+        });
+
+        expect(exitCode).toBe(1);
+        expect(report.invalidOverrides).toEqual([
+          { file, row: 2, problem: "Title 1236 is merged into Title 1234" },
+        ]);
+      }
+    );
+
+    it("should accept a TMDB match the seeder recorded for a merged Title, which decides nothing", async () => {
+      await loadLegacyFixture(db, withTriplicate());
+
+      const { exitCode, report } = await runTransform({
+        ...junkNames,
+        [decisions]: "Title number,Decision\n1235,1234\n",
+        "tmdb-matches.csv": `${tmdbHeader}1234,automatic,movie,1092,,,\n1235,none,,,,,\n`,
+      });
+
+      expect(report.invalidOverrides).toEqual([]);
+      expect(exitCode).toBe(0);
+    });
+
+    describe("hard checks", () => {
+      const present =
+        "Every legacy Copy that isn't Retired is present with the same Copy label, under the same Title or, if it was merged, its surviving Title";
+      const titleNumbers = "No Title number differs from legacy except through the merge map";
+
+      /** Merges 1235 into 1234, then changes what the run wrote as a broken transform might. */
+      async function mergeThenBreak(change: string[]) {
+        await loadLegacyFixture(db, withDuplicate());
+        const run = await runTransform({ [decisions]: "Title number,Decision\n1235,1234\n" });
+        for (const sql of change) {
+          await db.query(sql);
+        }
+        return { run, broken: await reconcile(db, new Date()) };
+      }
+
+      it("should fail when a merged Title's Copy is anywhere but under the Title that survives it", async () => {
+        const { run, broken } = await mergeThenBreak([
+          "update public.copy set release_id = 20 where label = '1235-XA'",
+        ]);
+
+        expect(run.report.checks).toContainEqual({
+          name: present,
+          passed: true,
+          failures: 0,
+          examples: [],
+        });
+        expect(broken.passed).toBe(false);
+        expect(broken.checks).toContainEqual({
+          name: present,
+          passed: false,
+          failures: 1,
+          examples: ["1235-xa "],
+        });
+      });
+
+      it("should fail when a merged Title isn't in the merge map, or a Title in the catalogue is", async () => {
+        const { run, broken } = await mergeThenBreak([
+          "delete from public.title_merge",
+          "insert into public.title_merge values (5678, 1234)",
+        ]);
+
+        expect(run.report.checks).toContainEqual({
+          name: titleNumbers,
+          passed: true,
+          failures: 0,
+          examples: [],
+        });
+        expect(broken.checks).toContainEqual({
+          name: titleNumbers,
+          passed: false,
+          failures: 2,
+          examples: ["1235", "5678"],
+        });
       });
     });
   });
@@ -626,7 +1273,7 @@ describe("transform", () => {
               file: "junk-titles.csv",
               row: null,
               problem:
-                "Not an override file: they are junk-title-names.csv, bug-title-numbers.csv, junk-looking-titles-with-copies.csv, possible-duplicate-people.csv, duplicate-credits.csv, language-disagreements.csv, tmdb-matches.csv and placeholder-lookups.csv",
+                "Not an override file: they are possible-duplicate-titles.csv, junk-title-names.csv, bug-title-numbers.csv, junk-looking-titles-with-copies.csv, possible-duplicate-people.csv, duplicate-credits.csv, language-disagreements.csv, tmdb-matches.csv and placeholder-lookups.csv",
             },
           ],
         ],
@@ -4398,6 +5045,7 @@ describe("transform", () => {
         legacyTitle({ titleid: 1 }),
         legacyTitle({ titleid: 2, title1: null }),
         legacyTitle({ titleid: 3, certificationid: "uc" }),
+        legacyTitle({ titleid: 4, title1: " the third man" }),
       ],
       format: [...legacyFormats, legacyFormat("dvd ")],
       release: [
@@ -4487,6 +5135,7 @@ describe("transform", () => {
         "select * from public.role order by id",
         "select * from public.person order by id",
         "select * from public.credit order by title_number, person_id, role_id",
+        "select * from public.title_merge order by old_title_number",
         "select * from pipeline.rejected_row order by id",
         "select * from pipeline.dropped_row order by id",
         "select * from pipeline.review_list_row order by id",
@@ -4511,6 +5160,9 @@ describe("transform", () => {
     );
     expect(first.report.reviewLists).toContainEqual(
       expect.objectContaining({ title: "Possible duplicate people", rows: 2 })
+    );
+    expect(first.report.reviewLists).toContainEqual(
+      expect.objectContaining({ title: "Possible duplicate Titles", rows: 2 })
     );
     expect(first.report.reviewLists).toContainEqual(
       expect.objectContaining({ title: "Case and spacing collisions", rows: 6 })
@@ -4563,7 +5215,7 @@ describe("transform", () => {
       );
     });
 
-    it("should check that no Title number differs from legacy", async () => {
+    it("should check that no Title number differs from legacy except through the merge map", async () => {
       await loadLegacyFixture(db, {
         certification: legacyCertifications,
         title: [
@@ -4575,17 +5227,19 @@ describe("transform", () => {
       const { report, summary } = await runTransform();
 
       expect(report.checks).toContainEqual({
-        name: "No Title number differs from legacy",
+        name: "No Title number differs from legacy except through the merge map",
         passed: true,
         failures: 0,
         examples: [],
       });
-      expect(summary).toContain("ok    No Title number differs from legacy");
+      expect(summary).toContain(
+        "ok    No Title number differs from legacy except through the merge map"
+      );
     });
 
     describe("Copy checks", () => {
       const present =
-        "Every legacy Copy that isn't Retired is present with the same Copy label, under the same Title";
+        "Every legacy Copy that isn't Retired is present with the same Copy label, under the same Title or, if it was merged, its surviving Title";
       const inStock = "No in-stock Copy is rejected";
       const counts =
         "Copy counts per Copy state equal the counts the mapping predicts from the legacy codes";
@@ -4682,7 +5336,7 @@ describe("transform", () => {
 
     describe("visibility check", () => {
       const visible =
-        "Every Title that has an in-stock Copy is present and publicly visible, unless its in-stock Copies are hidden";
+        "Every Title that has an in-stock Copy, or its surviving Title if it was merged, is present and publicly visible, unless its in-stock Copies are hidden";
 
       it("should fail the run when a Title with an in-stock Copy that isn't hidden isn't publicly visible", async () => {
         await loadLegacyFixture(

@@ -9,6 +9,7 @@ import {
   languageDisagreements,
   placeholderLookups,
   possibleDuplicatePeople,
+  possibleDuplicateTitles,
   reviewListFile,
 } from "./reviewLists";
 import { tmdbMediaTypes } from "./tmdb";
@@ -82,6 +83,53 @@ function readTitleNumber(text: string): number | { problem: string } {
   return readWholeNumber("Title number", text);
 }
 
+/**
+ * Reads a decision on a list of possible duplicates, each row keyed by the number in `column`, a
+ * Title number or Person ID: "Keep both", the default, or the number of the one it duplicates. The
+ * row's number goes in `tableColumn`, and the decision is written as the transform reads it.
+ */
+function readDuplicateDecision(
+  column: string,
+  tableColumn: string,
+  noun: string
+): DecisionFile["read"] {
+  return (fields) => {
+    const written = fields.Decision.trim();
+    if (written === "") {
+      return null;
+    }
+    const id = readWholeNumber(column, fields[column]);
+    if (typeof id !== "number") {
+      return id;
+    }
+    let decision = "Keep both";
+    if (written.replace(/\s+/g, " ").toLowerCase() !== "keep both") {
+      const duplicateOf = readWholeNumber("Decision", written);
+      if (typeof duplicateOf !== "number") {
+        return { problem: `Decision "${written}" is not Keep both or a ${column}` };
+      }
+      if (duplicateOf === id) {
+        return { problem: `${noun} ${id} can't duplicate itself` };
+      }
+      decision = String(duplicateOf);
+    }
+    return { key: String(id), values: { [tableColumn]: id, decision } };
+  };
+}
+
+/**
+ * Each decision says a Title duplicates another, by the other's Title number, which it is merged
+ * into, or keeps them apart: "Keep both", the default.
+ */
+const titleMergeDecisions: OverrideFile = {
+  file: reviewListFile(possibleDuplicateTitles),
+  columns: ["Title number", "Decision"],
+  table: "override_title_merge_decision",
+  // The decision is "Keep both" or the Title number it duplicates.
+  tableColumns: { title_number: "integer", decision: "text" },
+  read: readDuplicateDecision("Title number", "title_number", "Title"),
+};
+
 const junkTitleNames: OverrideFile = {
   file: "junk-title-names.csv",
   columns: ["Name"],
@@ -145,33 +193,9 @@ const personDecisions: OverrideFile = {
   file: reviewListFile(possibleDuplicatePeople),
   columns: ["Person ID", "Decision"],
   table: "override_person_decision",
-  // The decision is "Keep both" or the Person ID they duplicate, written as the transform reads it.
+  // The decision is "Keep both" or the Person ID they duplicate.
   tableColumns: { person_id: "integer", decision: "text" },
-  read: (fields) => {
-    const written = fields.Decision.trim();
-    if (written === "") {
-      return null;
-    }
-    const personId = readWholeNumber("Person ID", fields["Person ID"]);
-    if (typeof personId !== "number") {
-      return personId;
-    }
-    let decision = "Keep both";
-    if (written.replace(/\s+/g, " ").toLowerCase() !== "keep both") {
-      const duplicateOf = readWholeNumber("Decision", written);
-      if (typeof duplicateOf !== "number") {
-        return { problem: `Decision "${written}" is not Keep both or a Person ID` };
-      }
-      if (duplicateOf === personId) {
-        return { problem: `Person ${personId} can't duplicate itself` };
-      }
-      decision = String(duplicateOf);
-    }
-    return {
-      key: String(personId),
-      values: { person_id: personId, decision },
-    };
-  },
+  read: readDuplicateDecision("Person ID", "person_id", "Person"),
 };
 
 /**
@@ -429,10 +453,11 @@ const tmdbMatches: OverrideFile = {
  * Every override file, in the order overrides apply: Title merges, junk and keep decisions,
  * credit and person decisions, Language decisions, TMDB decisions, then website-edit
  * decisions. The transform's steps apply each where it belongs, in that order, so a decision
- * meets the catalogue the earlier ones made. Title merges and website-edit decisions don't
- * exist yet. Placeholder decisions only name lookups, which no other decision depends on.
+ * meets the catalogue the earlier ones made. Website-edit decisions don't exist yet.
+ * Placeholder decisions only name lookups, which no other decision depends on.
  */
 const overrideFiles = [
+  titleMergeDecisions,
   junkTitleNames,
   bugTitleNumbers,
   junkTitleDecisions,

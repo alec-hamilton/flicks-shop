@@ -34,6 +34,18 @@ records nothing, and the run names its file and row. A later list can change a d
 
 ## The files
 
+- **`possible-duplicate-titles.csv`** (Title number, Decision). The review list of Titles in the
+  catalogue with the same name, ignoring case and spacing, and the same year made, or both with
+  none, for Dave or staff. Keep both, the default, or the Title number of the Title it
+  duplicates: it is merged into that Title, the surviving Title, and dropped. The surviving Title
+  gains its Releases, Copies, credits, Categories, Countries, Languages and Rentals. Where it
+  already has a Release on the same Format, the merged Title's Copies move onto that Release and
+  the merged Title's own is dropped. It keeps its own main Language and its own Categories first.
+  Copy labels never change. The merge map (`public.title_merge`, not public) records each merged
+  Title's number and its survivor's, so the website can redirect old links. Both Titles must be
+  in the catalogue, and the surviving Title mustn't look like junk. A chain of merges ends at its
+  last Title, which survives every Title in the chain; merges that go round in a circle are
+  invalid. It holds whether or not they are still on the list.
 - **`junk-title-names.csv`** (Name). A Title with one of these names, ignoring case and spacing,
   looks like junk, as does Title number 0 or a blank name. A junk Title with no Copies is
   dropped. One with Copies goes on the junk-looking list instead.
@@ -52,9 +64,9 @@ records nothing, and the run names its file and row. A later list can change a d
 - **`duplicate-credits.csv`** (Title number, Person ID, Role ID, Decision). The review list of
   a person's credits in the same Title and Role, for Dave or staff, of which only one is kept.
   The default is the best-billed, or the first by legacy ID if they tie. A Decision is the
-  legacy ID of another of the group's credits to keep instead. Groups are formed once person
-  decisions have merged people, so a decision can choose among the credits a merge brings
-  together.
+  legacy ID of another of the group's credits to keep instead. Groups are formed once Title
+  merges and person decisions have merged Titles and people, so a decision can choose among the
+  credits a merge brings together.
 - **`language-disagreements.csv`** (Title number, Decision). The review list of Titles whose
   Releases leave the main Language in doubt, for the developer: they mark more than one
   Language as main, or none while giving more than one. The default is the one most of its
@@ -78,7 +90,9 @@ records nothing, and the run names its file and row. A later list can change a d
   is the Title. Candidates holds, as JSON, what an uncertain Title could be. Name, Second title
   and Year made are what was searched with. The seeder never searches again for a Title with a
   row, so delete a row to have the next run search for it. Each row must name a Title legacy
-  has; one the catalogue leaves out decides nothing.
+  has; one the catalogue leaves out decides nothing. A confirmed row for a Title merged into
+  another is invalid, so the reviewer's decision can move to the surviving Title; the seeder's
+  rows for it decide nothing.
 - **`placeholder-lookups.csv`** (Lookup, Code, Decision). The review list of lookup rows the
   pipeline recreated for codes legacy uses but has no row for, for the developer: the Category
   codes Titles use that legacy has no Category for, and the Role IDs credits use that legacy
@@ -97,5 +111,6 @@ None occur in the October 2026 backup, so a way to choose another row waits unti
 Overrides apply in a fixed order: Title merges, junk and keep decisions, credit and person
 decisions, Language decisions, TMDB decisions, website-edit decisions. A later decision meets
 the catalogue the earlier ones made, and within their slot person decisions apply before credit
-decisions. Placeholder decisions only name lookups, which no other decision depends on, so they
-have no slot of their own.
+decisions. So a later decision naming a Title merged into another is invalid, and the report
+names the surviving Title to decide about instead. Placeholder decisions only name lookups,
+which no other decision depends on, so they have no slot of their own.

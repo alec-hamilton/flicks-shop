@@ -135,17 +135,21 @@ order by p.code;
 -- Each link names its Category by code, normalised as Category codes are, so links that only
 -- matched because SQL Server ignores case and trailing spaces still resolve. A Title keeps its
 -- Categories in the order the old system listed them: by rank, the unranked first as SQL Server
--- sorts them, then by legacy row ID, the order they were added in.
+-- sorts them, then by legacy row ID, the order they were added in. A surviving Title keeps its
+-- own Categories first, in that order, then each Title merged into it adds its others in turn.
 
 create temp table category_link_candidate on commit drop as
 with cleaned as (
   select
     s.id as source_key,
-    s.titleid as title_number,
+    s.titleid as legacy_title_number,
+    -- A merged Title's Categories are its survivor's.
+    coalesce(m.surviving_title_number, s.titleid) as title_number,
     pg_temp.clean_code(s.categoryid) as category_code,
     s.categoryrank as category_rank,
     to_jsonb(s) as source_row
   from legacy.titlecategory s
+  left join public.title_merge m on m.old_title_number = s.titleid
 ),
 checked as (
   select
@@ -176,7 +180,8 @@ deduplicated as (
        and row_number() over (
              partition by k.title_drop_rule is null and k.reject_reason is null,
                           k.title_number, k.category_code
-             order by k.category_rank nulls first, k.source_key
+             order by k.legacy_title_number <> k.title_number, k.legacy_title_number,
+                      k.category_rank nulls first, k.source_key
            ) > 1
         then 'Duplicate Category of the same Title'
     end as drop_rule
@@ -187,7 +192,8 @@ select
   -- Its place in the Title's order, among the links written.
   row_number() over (
     partition by d.drop_rule is null and d.reject_reason is null, d.title_number
-    order by d.category_rank nulls first, d.source_key
+    order by d.legacy_title_number <> d.title_number, d.legacy_title_number,
+             d.category_rank nulls first, d.source_key
   ) as position
 from deduplicated d;
 

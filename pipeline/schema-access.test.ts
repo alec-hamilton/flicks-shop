@@ -50,6 +50,8 @@ const expectedAccess: Record<string, "read" | "none"> = {
   "public.title_category": "read",
   "public.title_country": "read",
   "public.title_language": "read",
+  // Old Title numbers and their survivors, kept for the website's redirects but not public.
+  "public.title_merge": "none",
   // Derived from Copies, which it reads with its owner's rights.
   "public.title_visibility": "read",
 };

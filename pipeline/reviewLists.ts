@@ -45,6 +45,27 @@ export const junkLookingTitles: ReviewList = {
 };
 
 /**
+ * Titles in the catalogue with the same name, ignoring case and spacing, and the same year made,
+ * or both with none, which may duplicate each other. The default keeps them apart, so different
+ * Titles with the same name are never merged by accident. A decision says one duplicates
+ * another, by the other's Title number, and merges it into that one, the surviving Title.
+ */
+export const possibleDuplicateTitles: ReviewList = {
+  name: "possible-duplicate-titles",
+  title: "Possible duplicate Titles",
+  audience: "staff",
+  facts: [
+    "Title number",
+    "Name",
+    "Second title",
+    "Year made",
+    "Same name and year as",
+    "Formats",
+    "Copies not Retired",
+  ],
+};
+
+/**
  * People in the catalogue with the same name, ignoring case and spacing, who may be one person.
  * The default keeps them apart. A decision says one duplicates another, by the other's Person
  * ID, and merges them.
@@ -113,6 +134,7 @@ export const uncertainTmdbMatches: ReviewList = {
 /** The lists `transform` writes. */
 export const reviewLists: ReviewList[] = [
   junkLookingTitles,
+  possibleDuplicateTitles,
   possibleDuplicatePeople,
   duplicateCredits,
   languageDisagreements,

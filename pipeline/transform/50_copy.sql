@@ -14,8 +14,9 @@ select 'legacy.status', s.statusid, 'Status codes are mapped onto Copy states', 
  order by s.statusid collate "C";
 
 -- Where each legacy Release's Copies go: the Release itself, or the Release it collapsed into
--- as a duplicate of the same Title and Format. The Copies of a rejected Release, of one an
--- old-system bug created, or of a dropped junk Title's, go nowhere.
+-- as a duplicate of the same Title and Format, which for a merged Title's Release is the
+-- surviving Title's of that Format. The Copies of a rejected Release, of one an old-system bug
+-- created, or of a dropped junk Title's, go nowhere.
 create temp table copy_destination on commit drop as
 select distinct on (r.id)
   r.id as legacy_release_id,
