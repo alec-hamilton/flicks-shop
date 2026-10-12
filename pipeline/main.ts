@@ -77,7 +77,9 @@ async function extractCommand({ env, log }: MainOptions): Promise<number> {
   const client = new Client({ connectionString: catalogueDatabaseUrl(env) });
   try {
     await client.connect();
-    logExtracted(await extract(legacy, client), log);
+    const { tables, asOf } = await extract(legacy, client);
+    logExtracted(tables, log);
+    log(`Legacy data as of ${asOf.time}, ${asOf.takenFrom}`);
     return 0;
   } finally {
     await client.end();

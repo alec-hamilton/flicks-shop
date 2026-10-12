@@ -150,12 +150,15 @@ function formatTmdbMatches(tmdbMatches: TmdbMatches): string[] {
 }
 
 function formatMembers(members: Members): string[] {
-  const { count, memberNumberNotId, withSpecialTerms, leftOffOverdueReport } = members;
+  const { count, memberNumberNotId, withSpecialTerms, leftOffOverdueReport, owing, inCredit } =
+    members;
   return [
     `  ${formatQuantity(count, "Member")}`,
     `  ${formatCount(memberNumberNotId)} with a Member number other than their legacy ID`,
     `  ${formatCount(withSpecialTerms)} with Special terms`,
     `  ${formatCount(leftOffOverdueReport)} left off the overdue report`,
+    `  ${formatCount(owing)} owing`,
+    `  ${formatCount(inCredit)} in credit`,
   ];
 }
 

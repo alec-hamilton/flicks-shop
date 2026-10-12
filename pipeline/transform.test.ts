@@ -1,7 +1,7 @@
 import type { Client } from "pg";
 import { formatCsv, parseCsv } from "./csv";
 import { reconcile } from "./reconciliation";
-import type { StagingRow } from "./staging";
+import { recordAsOf, type StagingRow } from "./staging";
 import {
   legacyAdultCategoryList,
   legacyCategories,
@@ -5935,6 +5935,8 @@ describe("transform", () => {
         memberNumberNotId: 2,
         withSpecialTerms: 2,
         leftOffOverdueReport: 1,
+        owing: 0,
+        inCredit: 0,
       });
       expect(summary).toContain(
         [
@@ -6037,6 +6039,175 @@ describe("transform", () => {
         } finally {
           await db.query("rollback");
         }
+      });
+    });
+  });
+
+  describe("Opening Balances", () => {
+    async function balanceEntries() {
+      const { rows } = await db.query(
+        `select member_id, kind, amount_pence, occurred_at, note
+           from shop.balance_entry
+          order by member_id, id`
+      );
+      return rows;
+    }
+
+    async function balances() {
+      const { rows } = await db.query(
+        "select member_id, balance_pence from shop.balance order by member_id"
+      );
+      return rows;
+    }
+
+    it("should carry a Member's legacy Balance over as one opening Balance entry, dated at the legacy data's as-of time", async () => {
+      await loadStagingFixture(db, {
+        member: [legacyMember({ memberid: 1042, balance: -12.5 })],
+      });
+      await recordAsOf(db, {
+        time: "2026-07-15 09:30:00",
+        takenFrom: "the latest Rental out-date",
+      });
+
+      const run = await runTransform();
+
+      expect(run.exitCode).toBe(0);
+      expect(await balanceEntries()).toEqual([
+        {
+          member_id: 1042,
+          kind: "opening",
+          amount_pence: -1250,
+          // 09:30 in Bristol, in British Summer Time.
+          occurred_at: new Date("2026-07-15T08:30:00Z"),
+          note: null,
+        },
+      ]);
+      expect(await balances()).toEqual([{ member_id: 1042, balance_pence: -1250 }]);
+    });
+
+    it.each([
+      ["owing", -2.9999999999999996, -300],
+      ["in credit", 0.30000000000000004, 30],
+      ["owing half a penny", -1.005, -101],
+      ["in credit by half a penny", 1.005, 101],
+      ["owing a typing error's worth", -59904.64, -5990464],
+    ])(
+      "should round a float Balance %s, legacy %p, to %p pence",
+      async (_, balance, pence) => {
+        await loadStagingFixture(db, {
+          member: [legacyMember({ memberid: 1, balance })],
+        });
+
+        const run = await runTransform();
+
+        expect(run.exitCode).toBe(0);
+        expect((await balanceEntries()).map((e) => [e.kind, e.amount_pence])).toEqual([
+          ["opening", pence],
+        ]);
+        expect(await balances()).toEqual([{ member_id: 1, balance_pence: pence }]);
+      }
+    );
+
+    it.each([0, null, 0.004, -0.0049])(
+      "should give a Member whose legacy Balance is %p, which is 0 in pence, no entry and a Balance of 0",
+      async (balance) => {
+        await loadStagingFixture(db, {
+          member: [legacyMember({ memberid: 1, balance })],
+        });
+
+        const run = await runTransform();
+
+        expect(run.exitCode).toBe(0);
+        expect(await balanceEntries()).toEqual([]);
+        expect(await balances()).toEqual([{ member_id: 1, balance_pence: 0 }]);
+      }
+    );
+
+    it("should give a rejected Member no entry", async () => {
+      await loadStagingFixture(db, {
+        member: [
+          legacyMember({ memberid: 1, cardid: 500, balance: -4 }),
+          legacyMember({ memberid: 2, cardid: 500, balance: -7 }),
+        ],
+      });
+
+      await runTransform();
+
+      expect((await balanceEntries()).map((e) => [e.member_id, e.amount_pence])).toEqual([
+        [1, -400],
+      ]);
+    });
+
+    it("should report how many Members owe and how many are in credit", async () => {
+      await loadStagingFixture(db, {
+        member: [
+          legacyMember({ memberid: 1, balance: -12.5 }),
+          legacyMember({ memberid: 2, balance: -0.5 }),
+          legacyMember({ memberid: 3, balance: 4 }),
+          legacyMember({ memberid: 4, balance: 0.001 }),
+          legacyMember({ memberid: 5, balance: null }),
+        ],
+      });
+
+      const { report, summary } = await runTransform();
+
+      expect(report.members).toMatchObject({ count: 5, owing: 2, inCredit: 1 });
+      expect(summary).toContain(["  2 owing", "  1 in credit"].join("\n"));
+    });
+
+    describe("hard check", () => {
+      const equalsLegacy = "Every Member's Balance equals their legacy Balance, in pence";
+
+      it("should pass when every Member's Balance carries over", async () => {
+        await loadStagingFixture(db, {
+          member: [
+            legacyMember({ memberid: 1, balance: -12.5 }),
+            legacyMember({ memberid: 2, balance: 1.005 }),
+            legacyMember({ memberid: 3, balance: 0 }),
+            legacyMember({ memberid: 4, balance: null }),
+          ],
+        });
+
+        const { exitCode, report, summary } = await runTransform();
+
+        expect(exitCode).toBe(0);
+        expect(report.checks).toContainEqual({
+          name: equalsLegacy,
+          passed: true,
+          failures: 0,
+          examples: [],
+        });
+        expect(summary).toContain(`ok    ${equalsLegacy}`);
+      });
+
+      it("should fail when a Member's Balance differs from their legacy Balance in pence", async () => {
+        await loadStagingFixture(db, {
+          member: [
+            legacyMember({ memberid: 1, balance: -12.5 }),
+            legacyMember({ memberid: 2, balance: -2.9999999999999996 }),
+            legacyMember({ memberid: 3, balance: 0 }),
+            legacyMember({ memberid: 4, balance: 7.25 }),
+          ],
+        });
+        expect((await runTransform()).exitCode).toBe(0);
+
+        await db.query(
+          "update shop.balance_entry set amount_pence = -299 where member_id = 2"
+        );
+        await db.query(
+          `insert into shop.balance_entry (member_id, kind, amount_pence, occurred_at)
+           values (3, 'adjustment', 50, now())`
+        );
+        await db.query("delete from shop.balance_entry where member_id = 4");
+        const broken = await reconcile(db, new Date());
+
+        expect(broken.passed).toBe(false);
+        expect(broken.checks).toContainEqual({
+          name: equalsLegacy,
+          passed: false,
+          failures: 3,
+          examples: ["2", "3", "4"],
+        });
       });
     });
   });

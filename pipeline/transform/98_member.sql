@@ -51,3 +51,14 @@ select
 from member_candidate
 where reject_reason is null
 order by id;
+
+-- Opening Balance: each Member's legacy Balance, rounded to pence, becomes one opening Balance
+-- entry dated at the as-of time, without the till transactions behind it. Where the stored
+-- Balance disagrees with the till history, it wins: it is what the shop confirmed. The old system
+-- counts a missing Balance as 0, and a Balance of 0 needs no entry.
+insert into shop.balance_entry (member_id, kind, amount_pence, occurred_at)
+select m.id, 'opening', pg_temp.pence(s.balance), pg_temp.moment(pg_temp.as_of())
+  from legacy.member s
+  join shop.member m on m.id = s.memberid
+ where pg_temp.pence(s.balance) <> 0
+ order by m.id;

@@ -27,6 +27,19 @@ language sql immutable as $$
   select round(pounds::numeric * 100)::integer
 $$;
 
+-- The legacy data's as-of time, which extract recorded, in the shop's local time like every
+-- legacy time. Every rule that depends on "now" uses it, never the time the transform runs.
+create or replace function pg_temp.as_of() returns timestamp
+language sql stable as $$
+  select as_of from legacy.as_of
+$$;
+
+-- A legacy time, which is the shop's local time in Bristol, as a moment.
+create or replace function pg_temp.moment(local_time timestamp) returns timestamptz
+language sql immutable as $$
+  select local_time at time zone 'Europe/London'
+$$;
+
 -- A number where the legacy 0/-1 placeholders mean "none".
 create or replace function pg_temp.clean_number(value integer) returns integer
 language sql immutable as $$

@@ -3,9 +3,10 @@ import type { ClientBase } from "pg";
 /**
  * The staging schemas: raw copies of the source tables, reduced to the columns the clean schemas
  * need. `legacy` holds the legacy catalogue tables, rental history and Members, which `extract`
- * fills from SQL Server. `website` holds what is salvaged from the retiring website database,
- * which `extract website` fills from a copy of it. Tests fill both with fixtures. They live only
- * in the local Postgres and are never part of the Supabase migrations.
+ * fills from SQL Server, and the legacy data's as-of time. `website` holds what is salvaged from
+ * the retiring website database, which `extract website` fills from a copy of it. Tests fill
+ * both with fixtures. They live only in the local Postgres and are never part of the Supabase
+ * migrations.
  */
 
 export type StagingSchema = "legacy" | "website";
@@ -332,8 +333,8 @@ export const legacyTables: StagingTable[] = inSchema("legacy", [
     target: "shop.member",
     // MemberID is the internal key and CardId the Member number. Dropped: Password, which is
     // plaintext; the marketing flags Spam and UseInMailshot; and SecLevel, the access level,
-    // because Staff sign in through Cloudflare Access (ADR-0005). Balance is for the Member's
-    // opening Balance entry (#19), which no step writes yet.
+    // because Staff sign in through Cloudflare Access (ADR-0005). Balance, a float in pounds,
+    // becomes the Member's opening Balance entry.
     columns: [
       column("MemberID", "integer"),
       column("CardId", "integer"),
@@ -473,6 +474,29 @@ export async function insertStagingRows(
     `insert into ${name}
      select * from json_populate_recordset(null::${name}, $1::json)`,
     [JSON.stringify(rows)]
+  );
+}
+
+/**
+ * The legacy data's as-of time: when the backup was taken. Every rule that depends on "now" uses
+ * it rather than when the pipeline runs, so re-running the same backup gives the same result.
+ */
+export interface AsOf {
+  /** The shop's local time, as legacy records times, e.g. `2026-10-01 18:04:12`. */
+  time: string;
+  takenFrom: "the backup's finish time" | "the latest Rental out-date";
+}
+
+/**
+ * Records the legacy data's as-of time in `legacy.as_of`, a one-row table beside the `legacy`
+ * staging tables, replacing any recorded before.
+ */
+export async function recordAsOf(client: ClientBase, asOf: AsOf): Promise<void> {
+  await client.query("drop table if exists legacy.as_of");
+  await client.query(
+    `create table legacy.as_of as
+     select $1::timestamp as as_of, $2::text as taken_from`,
+    [asOf.time, asOf.takenFrom]
   );
 }
 

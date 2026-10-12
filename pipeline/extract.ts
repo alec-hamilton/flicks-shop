@@ -5,7 +5,9 @@ import {
   createStaging,
   insertStagingRows,
   legacyTables,
+  recordAsOf,
   websiteTables,
+  type AsOf,
   type StagingRow,
   type StagingTable,
 } from "./staging";
@@ -16,6 +18,12 @@ export interface ExtractedTable {
   source: string;
   staging: string;
   rows: number;
+}
+
+/** What `extract` staged: the legacy tables, and the legacy data's as-of time. */
+export interface Extraction {
+  tables: ExtractedTable[];
+  asOf: AsOf;
 }
 
 function quotedSourceName(table: StagingTable): string {
@@ -69,15 +77,43 @@ async function copyTable(
 }
 
 /**
+ * The finish time of the backup the legacy database was restored from, which SQL Server's
+ * restore history records in the legacy server's local time. Null if the history has no record
+ * of it, as for a database attached rather than restored.
+ */
+async function backupFinishTime(legacy: ConnectionPool): Promise<AsOf | null> {
+  // Formatted by SQL Server, so the time never passes through a JavaScript Date.
+  const result = await legacy.request().query(
+    `select top 1 convert(varchar(19), b.backup_finish_date, 120) as time
+       from msdb.dbo.restorehistory r
+       join msdb.dbo.backupset b on b.backup_set_id = r.backup_set_id
+      where r.destination_database_name = db_name()
+      order by r.restore_date desc, r.restore_history_id desc`
+  );
+  const [row] = result.recordset;
+  return row ? { time: row.time, takenFrom: "the backup's finish time" } : null;
+}
+
+/** The latest out-date of the staged Rentals. Null if there are none. */
+async function latestRentalOutDate(catalogue: ClientBase): Promise<AsOf | null> {
+  const { rows } = await catalogue.query(
+    "select max(outdate)::text as time from legacy.rental"
+  );
+  const [{ time }] = rows;
+  return time ? { time, takenFrom: "the latest Rental out-date" } : null;
+}
+
+/**
  * Replaces the `legacy` staging schema with a fresh copy of the legacy catalogue tables, rental
- * history and Members, in one transaction, so running it twice gives the same staging. Only ever
- * selects from SQL Server. Fails, keeping the previous staging, if any table's row count differs
- * from SQL Server's.
+ * history and Members, in one transaction, so running it twice gives the same staging. Records
+ * the legacy data's as-of time beside them: the backup's finish time, or failing that the latest
+ * Rental out-date. Only ever selects from SQL Server. Fails, keeping the previous staging, if any
+ * table's row count differs from SQL Server's.
  */
 export function extract(
   legacy: ConnectionPool,
   catalogue: ClientBase
-): Promise<ExtractedTable[]> {
+): Promise<Extraction> {
   return inTransaction(catalogue, async () => {
     await createStaging(catalogue, "legacy");
     const extracted: ExtractedTable[] = [];
@@ -95,7 +131,16 @@ export function extract(
         rows: copied,
       });
     }
-    return extracted;
+    const asOf =
+      (await backupFinishTime(legacy)) ?? (await latestRentalOutDate(catalogue));
+    if (!asOf) {
+      throw new Error(
+        "No as-of time for the legacy data: SQL Server's restore history has no record of the " +
+          "backup, and there are no Rentals."
+      );
+    }
+    await recordAsOf(catalogue, asOf);
+    return { tables: extracted, asOf };
   });
 }
 

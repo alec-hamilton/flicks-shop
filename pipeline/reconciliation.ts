@@ -123,6 +123,10 @@ export interface Members {
   memberNumberNotId: number;
   withSpecialTerms: number;
   leftOffOverdueReport: number;
+  /** Members whose Balance is negative. */
+  owing: number;
+  /** Members whose Balance is positive. */
+  inCredit: number;
 }
 
 export interface Reconciliation {
@@ -349,6 +353,17 @@ const hardChecks = [
        order by s.memberid`,
   },
   {
+    name: "Every Member's Balance equals their legacy Balance, in pence",
+    // The legacy Balance is a float in pounds; the old system counts a missing one as 0.
+    // Rounded through numeric, as the transform rounds it (transform/01_helpers.sql).
+    failingKeys: `
+      select s.memberid::text as key
+        from legacy.member s
+        join shop.balance b on b.member_id = s.memberid
+       where b.balance_pence <> round(coalesce(s.balance, 0)::numeric * 100)
+       order by s.memberid`,
+  },
+  {
     // Legacy passwords are plaintext and must never be carried over (ADR-0003).
     name: `No column in ${cleanSchemas.join(" or ")} has a name containing "password"`,
     failingKeys: `
@@ -537,10 +552,13 @@ async function tmdbMatches(client: ClientBase): Promise<TmdbMatches> {
 async function members(client: ClientBase): Promise<Members> {
   const { rows } = await client.query(
     `select count(*)::int as count,
-            count(*) filter (where member_number <> id)::int as "memberNumberNotId",
-            count(special_terms_pence)::int as "withSpecialTerms",
-            count(*) filter (where left_off_overdue_report)::int as "leftOffOverdueReport"
-       from shop.member`
+            count(*) filter (where m.member_number <> m.id)::int as "memberNumberNotId",
+            count(m.special_terms_pence)::int as "withSpecialTerms",
+            count(*) filter (where m.left_off_overdue_report)::int as "leftOffOverdueReport",
+            count(*) filter (where b.balance_pence < 0)::int as owing,
+            count(*) filter (where b.balance_pence > 0)::int as "inCredit"
+       from shop.member m
+       join shop.balance b on b.member_id = m.id`
   );
   return rows[0];
 }

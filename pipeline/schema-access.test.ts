@@ -9,6 +9,7 @@ import { connectTestDatabase, loadStagingFixture } from "./testing/testDatabase"
  * Closed by default: a new one fails the first test until it is listed here.
  */
 const expectedAccess: Record<string, "read" | "none"> = {
+  "legacy.as_of": "none",
   "legacy.category": "none",
   "legacy.category_poo": "none",
   "legacy.certification": "none",
@@ -60,6 +61,8 @@ const expectedAccess: Record<string, "read" | "none"> = {
   // Derived from Copies, which it reads with its owner's rights.
   "public.title_visibility": "read",
   // Member data, in a schema the Data API never serves (ADR-0004).
+  "shop.balance": "none",
+  "shop.balance_entry": "none",
   "shop.member": "none",
   "website.featured": "none",
   "website.languages": "none",
@@ -72,7 +75,7 @@ const expectedAccess: Record<string, "read" | "none"> = {
  * The views among them. Postgres refuses every write through views like these whatever the
  * grants, so trying one proves nothing: a role must hold no write privilege on them instead.
  */
-const views = ["public.title_visibility"];
+const views = ["public.title_visibility", "shop.balance"];
 
 /** Schemas that come with Supabase's Postgres image or CLI rather than our migrations. */
 const supabaseSchemas = [

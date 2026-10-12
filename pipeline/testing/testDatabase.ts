@@ -7,7 +7,9 @@ import type { Reconciliation } from "../reconciliation";
 import {
   createStaging,
   insertStagingRows,
+  recordAsOf,
   stagingTable,
+  type AsOf,
   type StagingRow,
 } from "../staging";
 import type { Clock, TmdbClient } from "../tmdb";
@@ -47,7 +49,16 @@ export type LegacyFixture = Record<string, StagingRow[]>;
 /** Rows for each `website` staging table, keyed by staging table name. */
 export type WebsiteFixture = Record<string, StagingRow[]>;
 
-/** Replaces both staging schemas with exactly the fixtures' rows. */
+/** The as-of time every fixture's legacy data has unless a test records another. */
+export const fixtureAsOf: AsOf = {
+  time: "2026-10-01 18:04:12",
+  takenFrom: "the backup's finish time",
+};
+
+/**
+ * Replaces both staging schemas with exactly the fixtures' rows, the legacy data as of
+ * `fixtureAsOf`.
+ */
 export async function loadStagingFixture(
   client: Client,
   legacy: LegacyFixture,
@@ -62,6 +73,7 @@ export async function loadStagingFixture(
       await insertStagingRows(client, stagingTable(schema, name), rows);
     }
   }
+  await recordAsOf(client, fixtureAsOf);
 }
 
 export interface TransformRun {

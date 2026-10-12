@@ -93,7 +93,7 @@ What a Member owes the shop or holds in credit with it: the sum of their Balance
 _Avoid_: Account, credit
 
 **Balance entry**:
-One charge, payment or adjustment on a Member's Balance.
+One charge, payment or adjustment on a Member's Balance, or the opening entry that carried their Balance over from the old system.
 _Avoid_: Transaction, till line
 
 **Special terms**:
