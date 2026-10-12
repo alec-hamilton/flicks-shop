@@ -92,10 +92,12 @@ describe("seed-tmdb", () => {
   });
 
   it.each([
-    ["before", "1948-01-01 00:00:00"],
-    ["after", "1950-01-01 00:00:00"],
+    ["one year before", "1948-01-01 00:00:00"],
+    ["one year after", "1950-01-01 00:00:00"],
+    ["two years before", "1947-01-01 00:00:00"],
+    ["two years after", "1951-01-01 00:00:00"],
   ])(
-    "should still be confident of a match when the year made is one year %s TMDB's",
+    "should still be confident of a match when the year made is %s TMDB's",
     async (_, yearmade) => {
       await catalogue(
         legacyTitle({ titleid: 1234, title1: "THE THIRD MAN", yearmade })
@@ -124,6 +126,199 @@ describe("seed-tmdb", () => {
       ]);
     }
   );
+
+  describe("a TV episode disc", () => {
+    it("should match the series named before its series, season, disc, volume, part or episode number, if it started by the disc's year", async () => {
+      await catalogue(
+        legacyTitle({
+          titleid: 9143,
+          title1: "FRIENDS SERIES 6 EPS 17-20",
+          yearmade: "1999-01-01 00:00:00",
+        }),
+        legacyTitle({
+          titleid: 7079,
+          title1: "STAR TREK VOYAGER 4.4",
+          yearmade: "1997-01-01 00:00:00",
+        }),
+        legacyTitle({
+          titleid: 8922,
+          title1: "GORMENGHAST PT.1",
+          yearmade: "2000-01-01 00:00:00",
+        }),
+        legacyTitle({
+          titleid: 9500,
+          title1: "SHAMELESS SERIES 6 DISC 5",
+          yearmade: "2009-01-01 00:00:00",
+        }),
+        legacyTitle({
+          titleid: 9700,
+          title1: "BLACKADDER (SERIES 2, PART 2)",
+          yearmade: "1986-01-01 00:00:00",
+        })
+      );
+      const tmdb = fakeTmdb({
+        tv: {
+          FRIENDS: [
+            tmdbSeries({
+              id: 1668,
+              name: "Friends",
+              first_air_date: "1994-09-22",
+            }),
+          ],
+          "STAR TREK VOYAGER": [
+            tmdbSeries({
+              id: 1855,
+              name: "Star Trek: Voyager",
+              first_air_date: "1995-01-16",
+            }),
+          ],
+          BLACKADDER: [
+            tmdbSeries({
+              id: 7246,
+              name: "Blackadder",
+              first_air_date: "1983-06-15",
+            }),
+          ],
+          GORMENGHAST: [
+            tmdbSeries({
+              id: 4398,
+              name: "Gormenghast",
+              first_air_date: "2000-01-17",
+            }),
+          ],
+          // The American remake started after the disc was made.
+          SHAMELESS: [
+            tmdbSeries({
+              id: 34307,
+              name: "Shameless",
+              first_air_date: "2011-01-09",
+              vote_count: 3000,
+            }),
+            tmdbSeries({
+              id: 1906,
+              name: "Shameless",
+              first_air_date: "2004-01-13",
+              vote_count: 120,
+            }),
+          ],
+        },
+      });
+
+      const run = await runSeedTmdb(tmdb);
+
+      expect(tmdb.searches).toContain("tv: FRIENDS");
+      expect(
+        matches(run).map((m) => [
+          m.Name,
+          m.Status,
+          m["Media type"],
+          m["TMDB ID"],
+        ])
+      ).toEqual([
+        ["STAR TREK VOYAGER 4.4", "automatic", "tv", "1855"],
+        ["GORMENGHAST PT.1", "automatic", "tv", "4398"],
+        ["FRIENDS SERIES 6 EPS 17-20", "automatic", "tv", "1668"],
+        ["SHAMELESS SERIES 6 DISC 5", "automatic", "tv", "1906"],
+        ["BLACKADDER (SERIES 2, PART 2)", "automatic", "tv", "7246"],
+      ]);
+    });
+
+    it("should be uncertain between series of the same name that both started by the disc's year", async () => {
+      await catalogue(
+        legacyTitle({
+          titleid: 9600,
+          title1: "DOCTOR WHO SERIES 2 DISC 1",
+          yearmade: "2006-01-01 00:00:00",
+        })
+      );
+      const tmdb = fakeTmdb({
+        tv: {
+          "DOCTOR WHO": [
+            tmdbSeries({
+              id: 57243,
+              name: "Doctor Who",
+              first_air_date: "2005-03-26",
+              vote_count: 3000,
+            }),
+            tmdbSeries({
+              id: 121,
+              name: "Doctor Who",
+              first_air_date: "1963-11-23",
+              vote_count: 500,
+            }),
+          ],
+        },
+      });
+
+      const run = await runSeedTmdb(tmdb);
+
+      const [match] = matches(run);
+      expect(match.Status).toEqual("uncertain");
+      expect(
+        JSON.parse(match.Candidates).map((c: { id: number }) => c.id)
+      ).toEqual([57243, 121]);
+    });
+
+    it("should only look for a series when its name finds no film", async () => {
+      await catalogue(
+        legacyTitle({
+          titleid: 7300,
+          title1: "KILL BILL VOL. 1",
+          yearmade: "2003-01-01 00:00:00",
+        })
+      );
+      const tmdb = fakeTmdb({
+        films: {
+          "KILL BILL VOL. 1": [
+            tmdbFilm({
+              id: 24,
+              title: "Kill Bill: Vol. 1",
+              release_date: "2003-10-10",
+            }),
+          ],
+        },
+      });
+
+      const run = await runSeedTmdb(tmdb);
+
+      expect(tmdb.searches).toEqual([
+        "films: KILL BILL VOL. 1",
+        "tv: KILL BILL VOL. 1",
+      ]);
+      expect(matches(run)).toEqual([
+        expect.objectContaining({
+          Status: "automatic",
+          "Media type": "movie",
+          "TMDB ID": "24",
+        }),
+      ]);
+    });
+  });
+
+  it("should find nothing more than two years from the year made", async () => {
+    await catalogue(
+      legacyTitle({
+        titleid: 1234,
+        title1: "THE THIRD MAN",
+        yearmade: "1952-01-01 00:00:00",
+      })
+    );
+    const tmdb = fakeTmdb({
+      films: {
+        "THE THIRD MAN": [
+          tmdbFilm({
+            id: 1092,
+            title: "The Third Man",
+            release_date: "1949-08-31",
+          }),
+        ],
+      },
+    });
+
+    const run = await runSeedTmdb(tmdb);
+
+    expect(matches(run)).toEqual([expect.objectContaining({ Status: "none" })]);
+  });
 
   it("should be confident of a candidate with its name that has at least 10 votes and 10 times any other's", async () => {
     await catalogue(

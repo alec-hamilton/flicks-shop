@@ -103,10 +103,13 @@ function seriesCandidate(series: TmdbSeries): TmdbCandidate {
   };
 }
 
+/** How many years TMDB's year for a Title may differ from the shop's year made. */
+const yearWindow = 2;
+
 /**
- * Whether a candidate's year is within one of the Title's year made. Any year could be that of a
- * Title with none. One with no year, mostly a stub on TMDB, can't be filtered by year, so is left
- * out for a Title with one.
+ * Whether a candidate's year is within `yearWindow` of the Title's year made. Any year could be
+ * that of a Title with none. One with no year, mostly a stub on TMDB, can't be filtered by year,
+ * so is left out for a Title with one.
  */
 function yearCouldMatch(
   candidate: TmdbCandidate,
@@ -114,7 +117,8 @@ function yearCouldMatch(
 ): boolean {
   return (
     title.yearMade === null ||
-    (candidate.year !== null && Math.abs(candidate.year - title.yearMade) <= 1)
+    (candidate.year !== null &&
+      Math.abs(candidate.year - title.yearMade) <= yearWindow)
   );
 }
 
@@ -170,6 +174,30 @@ function searchable(name: string): string {
   return articleLast ? `${articleLast[2]} ${articleLast[1]}` : withoutNote;
 }
 
+/**
+ * The series a TV episode disc is of: the name before a series, season, disc, volume, part or
+ * episode number, as in "FRIENDS SERIES 6 EPS 17-20" or "GORMENGHAST PT.1", or before a season
+ * and episode number, as in "STAR TREK VOYAGER 4.4". Null for a name with none.
+ */
+function seriesOf(name: string): string | null {
+  const numbered =
+    /^(.+?)[\s:;,(-]+(?:series|season|disc|disk|vol(?:ume)?|part|pt|eps?|episodes?)\b[\s.]*(?:\d+|[ivx]+|one|two|three|four|five|six|seven|eight|nine|ten)\b/i.exec(
+      name
+    ) ?? /^(.+?)\s+\d+\.\d+$/.exec(name);
+  return numbered ? searchable(numbered[1].trim()) : null;
+}
+
+/**
+ * Whether a TV series could be the one a disc made in the Title's year made is of: it started
+ * by then, or a year after, as the shop and TMDB may date a series' start differently.
+ */
+function startedBy(series: TmdbCandidate, title: CatalogueTitle): boolean {
+  return (
+    title.yearMade === null ||
+    (series.year !== null && series.year <= title.yearMade + 1)
+  );
+}
+
 /** What to search for a Title by: its name, then its second title if that is different. */
 function queries(title: CatalogueTitle): string[] {
   const name = searchable(title.name);
@@ -219,8 +247,9 @@ async function find(
  * Searches TMDB's films and TV for a Title, by each of its queries in turn, keeping what it finds
  * with a year that could be the Title's. The match is confident when, across the searches so far,
  * the Title has a year made and the candidates called what was searched for, once normalised,
- * have one it is confident of (`confidentOf`). Otherwise what the searches found are the
- * candidates, those called what was searched for first.
+ * have one it is confident of (`confidentOf`). Failing that, a TV episode disc is matched in the
+ * same way to its series, among those that started by the disc's year made. Otherwise what the
+ * searches found are the candidates, those called what was searched for first.
  */
 async function search(
   title: CatalogueTitle,
@@ -240,11 +269,24 @@ async function search(
     );
     const confident = title.yearMade === null ? null : confidentOf(exact);
     if (confident) {
-      return {
-        status: "automatic",
-        tmdb: entryOf(confident),
-        candidates: [],
-      };
+      return { status: "automatic", tmdb: entryOf(confident), candidates: [] };
+    }
+  }
+  // A TV episode disc: TMDB has its series, not the disc.
+  const series = seriesOf(title.name);
+  if (series) {
+    const found = (await tmdb.searchTv(series)).results
+      .map(seriesCandidate)
+      .filter((c) => startedBy(c, title));
+    const called = found.filter((c) => titleMatches(c, series));
+    addNew(exact, called);
+    addNew(
+      others,
+      found.filter((c) => !called.includes(c))
+    );
+    const confident = title.yearMade === null ? null : confidentOf(called);
+    if (confident) {
+      return { status: "automatic", tmdb: entryOf(confident), candidates: [] };
     }
   }
   const candidates: TmdbCandidate[] = [];

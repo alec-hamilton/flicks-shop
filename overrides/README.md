@@ -68,15 +68,17 @@ records nothing, and the run names its file and row. A later list can change a d
   without a note in brackets at the end, such as "(ORIGINAL)", and with an article at the end,
   as in "DEAD LANDS, THE", put first. A match is automatic when one film or TV series TMDB found
   has the name searched for, ignoring case, accents, spacing, punctuation and a leading The, A or
-  An, and a year within one of its year made: the
-  only one, or one with at least 10 votes on TMDB and 10 times any other's. A Title with no
-  year made is never automatic. An automatic row names the match by Media type (`movie` or `tv`, as TMDB
-  has it) and TMDB ID, with its poster path and original language, and so does a confirmed row
-  unless the reviewer said none of the candidates is the Title. Candidates holds, as JSON,
-  what an uncertain Title could be. Name, Second title and Year made are what was searched
-  with. The seeder never searches again for a Title with a row, so delete a row to have the next
-  run search for it. Each row must name a Title legacy has; one the catalogue leaves out decides
-  nothing.
+  An, and a year within two of its year made: the only one, or one with at least 10 votes on
+  TMDB and 10 times any other's. Failing that, a TV episode disc, such as "FRIENDS SERIES 6 EPS
+  17-20" or "STAR TREK VOYAGER 4.4", is matched the same way to its series, the name before the
+  series, season, disc, volume, part or episode number, among the series that started by a year
+  after its year made. A Title with no year made is never automatic. An automatic row names the
+  match by Media type (`movie` or `tv`, as TMDB has it) and TMDB ID, with its poster path and
+  original language, and so does a confirmed row unless the reviewer said none of the candidates
+  is the Title. Candidates holds, as JSON, what an uncertain Title could be. Name, Second title
+  and Year made are what was searched with. The seeder never searches again for a Title with a
+  row, so delete a row to have the next run search for it. Each row must name a Title legacy
+  has; one the catalogue leaves out decides nothing.
 - **`placeholder-lookups.csv`** (Lookup, Code, Decision). The review list of lookup rows the
   pipeline recreated for codes legacy uses but has no row for, for the developer: the Category
   codes Titles use that legacy has no Category for, and the Role IDs credits use that legacy
