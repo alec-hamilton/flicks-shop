@@ -1,6 +1,6 @@
 # Member data lives in a schema the API doesn't serve
 
-Supabase's usual pattern puts every table in the API-exposed `public` schema and protects it with row level security. We do that for the catalogue, which is meant to be public. Member data (Members, Rentals, notes and Balance entries) goes in a separate schema that the Data API doesn't serve at all. Members will eventually log in and rent from the website. When they do, they get a small set of purpose-built functions ("my profile", "my rentals", "my balance", "have I rented this?", "rent this Copy"), each limited to the signed-in Member. Staff tools reach the schema from server code.
+Supabase's usual pattern puts every table in the API-exposed `public` schema and protects it with row level security. We do that for the catalogue, which is meant to be public. Member data (Members, Rentals, notes and Balance entries) goes in a separate schema that the Data API doesn't serve at all. Members will eventually log in and rent from the website. When they do, they get a small set of purpose-built server functions in the app (ADR-0005), not Data API access ("my profile", "my rentals", "my balance", "have I rented this?", "rent this Copy"), each limited to the signed-in Member. Staff tools reach the schema from server code.
 
 ## Considered Options
 
