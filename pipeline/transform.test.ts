@@ -134,6 +134,8 @@ describe("transform", () => {
           last_shown_on_tv: "2005-12-26 23:15:00",
           all_time_rental_count: 0,
           tmdb_poster_path: null,
+          tmdb_media_type: null,
+          tmdb_id: null,
         },
       ]);
     });
@@ -571,11 +573,11 @@ describe("transform", () => {
         "select * from public.title_language order by title_number, language_code"
       );
       expect(languages).toEqual([
-        { title_number: 1234, language_code: "FR", is_main: false },
-        { title_number: 1234, language_code: "GB", is_main: true },
+        { title_number: 1234, language_code: "FR", is_main: false, from_tmdb: false },
+        { title_number: 1234, language_code: "GB", is_main: true, from_tmdb: false },
         // A Title with no Languages of its own takes those of the Title merged into it.
-        { title_number: 5678, language_code: "ES", is_main: true },
-        { title_number: 5678, language_code: "JA", is_main: false },
+        { title_number: 5678, language_code: "ES", is_main: true, from_tmdb: false },
+        { title_number: 5678, language_code: "JA", is_main: false, from_tmdb: false },
       ]);
       expect(reviewLists["review-lists/developer/language-disagreements.csv"].split("\n")).toHaveLength(2);
       expect(report.tables).toEqual(
@@ -4775,6 +4777,226 @@ describe("transform", () => {
       return formatCsv([header, ...rows]);
     }
 
+    /** Each Title's TMDB film or series and poster, as [Title number, media type, ID, poster]. */
+    async function tmdbOfTitles() {
+      const { rows } = await db.query(
+        `select title_number, tmdb_media_type, tmdb_id, tmdb_poster_path
+           from public.title order by title_number`
+      );
+      return rows.map((r) => [r.title_number, r.tmdb_media_type, r.tmdb_id, r.tmdb_poster_path]);
+    }
+
+    it("should give a Title its automatic match's TMDB film or series and poster, and an uncertain match with no decision nothing", async () => {
+      await loadStagingFixture(db, withTitles);
+
+      const { exitCode } = await runTransform({
+        [tmdbMatches]: file(
+          ["1234", "automatic", "movie", "1092", "/third-man.jpg", "en", ""],
+          ["4411", "automatic", "tv", "2021", "", "", ""],
+          ["5678", "uncertain", "", "", "", "", ladykillers],
+          ["9645", "none", "", "", "", "", ""]
+        ),
+      });
+
+      expect(exitCode).toBe(0);
+      expect(await tmdbOfTitles()).toEqual([
+        [1234, "movie", 1092, "/third-man.jpg"],
+        // TMDB has no poster for it.
+        [4411, "tv", 2021, null],
+        [5678, null, null, null],
+        [9645, null, null, null],
+      ]);
+    });
+
+    it("should rank a poster salvaged from the website above an automatic match, keeping the match only where it has the same poster", async () => {
+      await loadStagingFixture(db, withTitles, {
+        titles: [
+          websiteTitle(1234, "THE THIRD MAN", "/third-man-website.jpg"),
+          websiteTitle(4411, "HAMLET", "/hamlet.jpg"),
+          websiteTitle(5678, "THE LADYKILLERS", "/ladykillers.jpg"),
+        ],
+      });
+
+      const { exitCode, report } = await runTransform({
+        [tmdbMatches]: file(
+          ["1234", "automatic", "movie", "1092", "/third-man.jpg", "en", ""],
+          ["5678", "automatic", "movie", "5506", "/ladykillers.jpg", "en", ""]
+        ),
+      });
+
+      expect(exitCode).toBe(0);
+      expect(await tmdbOfTitles()).toEqual([
+        // The match has another poster, so it may be another film.
+        [1234, null, null, "/third-man-website.jpg"],
+        [4411, null, null, "/hamlet.jpg"],
+        [5678, "movie", 5506, "/ladykillers.jpg"],
+        [9645, null, null, null],
+      ]);
+      expect(report.tables).toContainEqual(
+        expect.objectContaining({ source: "website.titles", read: 3, written: 3, balanced: true })
+      );
+    });
+
+    // A reviewer's decision replaces the seeder's row for the Title, so it outranks an automatic
+    // match by being the only row: two rows of one Title contradict each other.
+    it("should rank a reviewer's decision above a poster salvaged from the website, even one saying none of the candidates is the Title", async () => {
+      await loadStagingFixture(db, withTitles, {
+        titles: [
+          websiteTitle(1234, "THE THIRD MAN", "/third-man-website.jpg"),
+          websiteTitle(4411, "HAMLET", "/hamlet.jpg"),
+          websiteTitle(5678, "THE LADYKILLERS", "/ladykillers.jpg"),
+        ],
+      });
+
+      const { exitCode, report } = await runTransform({
+        [tmdbMatches]: file(
+          ["1234", "confirmed", "movie", "1092", "/third-man.jpg", "en", ""],
+          ["4411", "confirmed", "", "", "", "", ladykillers],
+          ["5678", "confirmed", "movie", "5506", "/ladykillers.jpg", "en", ladykillers]
+        ),
+      });
+
+      expect(exitCode).toBe(0);
+      expect(await tmdbOfTitles()).toEqual([
+        [1234, "movie", 1092, "/third-man.jpg"],
+        [4411, null, null, null],
+        [5678, "movie", 5506, "/ladykillers.jpg"],
+        [9645, null, null, null],
+      ]);
+      expect(report.tables).toContainEqual({
+        source: "website.titles",
+        target: "public.title",
+        read: 3,
+        written: 1,
+        dropped: { "A reviewer's TMDB decision outranks it": 2 },
+        rejected: {},
+        difference: 0,
+        balanced: true,
+      });
+    });
+
+    it("should apply the file without calling TMDB", async () => {
+      await loadStagingFixture(db, withTitles);
+      const fetch = jest
+        .spyOn(globalThis, "fetch")
+        .mockRejectedValue(new Error("transform must not reach the network"));
+
+      try {
+        const { exitCode } = await runTransform({
+          [tmdbMatches]: file(["1234", "automatic", "movie", "1092", "/third-man.jpg", "en", ""]),
+        });
+
+        expect(exitCode).toBe(0);
+        expect(fetch).not.toHaveBeenCalled();
+      } finally {
+        fetch.mockRestore();
+      }
+    });
+
+    describe("for Titles with no Language", () => {
+      /**
+       * Titles 1234, 4411 and 5678, with a DVD Release each for 1234 and 5678, 10 and 20, and
+       * Languages, most with ISO codes.
+       */
+      function withLanguages(spoken: StagingRow[]) {
+        return loadStagingFixture(
+          db,
+          {
+            certification: legacyCertifications,
+            title: [
+              legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" }),
+              legacyTitle({ titleid: 4411, title1: "HAMLET" }),
+              legacyTitle({ titleid: 5678, title1: "THE LADYKILLERS" }),
+            ],
+            format: legacyFormats,
+            release: [
+              legacyRelease({ releaseid: 10, titleid: 1234 }),
+              legacyRelease({ releaseid: 20, titleid: 5678 }),
+            ],
+            language: [
+              ...legacyLanguages,
+              legacyLanguage("MN", "Mandarin"),
+              legacyLanguage("CN", "Cantonese"),
+            ],
+            spoken,
+          },
+          {
+            languages: [
+              websiteLanguage(1, "English", "en"),
+              websiteLanguage(2, "French", "fr"),
+              websiteLanguage(3, "German", "de"),
+              // ISO 639-1 doesn't tell these apart.
+              websiteLanguage(4, "Mandarin", "zh"),
+              websiteLanguage(5, "Cantonese", "zh"),
+            ],
+          }
+        );
+      }
+
+      /** Each Title's Languages, as [Title number, Language code, main, from TMDB]. */
+      async function titleLanguages() {
+        const { rows } = await db.query(
+          "select * from public.title_language order by title_number, language_code"
+        );
+        return rows.map((r) => [r.title_number, r.language_code, r.is_main, r.from_tmdb]);
+      }
+
+      it("should give a Title with no Language its TMDB match's original language as its main Language, leaving a Title with Languages untouched", async () => {
+        await withLanguages([legacySpoken(1, 10, "GB")]);
+
+        const { exitCode, report } = await runTransform({
+          [tmdbMatches]: file(
+            ["1234", "automatic", "movie", "1092", "", "de", ""],
+            ["4411", "confirmed", "movie", "10549", "", "en", ""],
+            ["5678", "automatic", "movie", "5506", "", "fr", ""]
+          ),
+        });
+
+        expect(exitCode).toBe(0);
+        expect(await titleLanguages()).toEqual([
+          [1234, "GB", true, false],
+          // A Title with no Releases has no Languages from them either.
+          [4411, "GB", true, true],
+          [5678, "FR", true, true],
+        ]);
+        expect(report.tables).toContainEqual(
+          expect.objectContaining({ source: "legacy.spoken", read: 1, written: 1, balanced: true })
+        );
+      });
+
+      it("should leave a Title without a Language when its original language matches no one Language, and report them by original language", async () => {
+        await withLanguages([]);
+
+        const { exitCode, report, summary } = await runTransform({
+          [tmdbMatches]: file(
+            // Japanese has no ISO code.
+            ["1234", "automatic", "movie", "1092", "/third-man.jpg", "ja", ""],
+            ["4411", "automatic", "movie", "10549", "", "zh", ""],
+            ["5678", "automatic", "movie", "5506", "", "fr", ""]
+          ),
+        });
+
+        expect(exitCode).toBe(0);
+        expect(await titleLanguages()).toEqual([[5678, "FR", true, true]]);
+        expect(report.tmdbMatches).toEqual({
+          titlesWithMatch: 3,
+          titlesWithPoster: 1,
+          languagesFromTmdb: 1,
+          unmatchedOriginalLanguages: { ja: 1, zh: 1 },
+        });
+        expect(summary).toContain(
+          [
+            "TMDB",
+            "  3 Titles with a TMDB film or series",
+            "  1 Title with a poster",
+            "  1 Title with no Language given TMDB's original language",
+            "  2 Titles whose original language matches no one Language, left without one: " +
+              "ja (1), zh (1)",
+          ].join("\n")
+        );
+      });
+    });
+
     it("should accept a file a person wrote, with or without facts, deciding nothing for a Title the catalogue leaves out", async () => {
       // 4411 is confirmed as none of its candidates.
       await loadStagingFixture(db, withTitles);
@@ -4828,6 +5050,11 @@ describe("transform", () => {
         "with a poster path that isn't TMDB's",
         file(["1234", "automatic", "movie", "1092", "https://example.com/third-man.jpg", "", ""]),
         [{ row: 2, problem: 'Poster path "https://example.com/third-man.jpg" is not a TMDB poster path' }],
+      ],
+      [
+        "with a poster path that isn't at the root of TMDB's image server",
+        file(["1234", "automatic", "movie", "1092", "/w500/third-man.jpg", "", ""]),
+        [{ row: 2, problem: 'Poster path "/w500/third-man.jpg" is not a TMDB poster path' }],
       ],
       [
         "with an original language that isn't a two-letter code",

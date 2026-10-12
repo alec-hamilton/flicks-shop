@@ -176,6 +176,8 @@ export const legacyTables: StagingTable[] = inSchema("legacy", [
     name: "spoken",
     source: "CFusion.Spoken",
     target: "public.title_language",
+    // The rest are TMDB's original languages for Titles the shop recorded no Language for.
+    writtenWhere: "not from_tmdb",
     columns: [
       column("ID", "integer"),
       column("ReleaseID", "integer"),

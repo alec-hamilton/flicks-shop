@@ -92,7 +92,15 @@ records nothing, and the run names its file and row. A later list can change a d
   row, so delete a row to have the next run search for it. Each row must name a Title legacy
   has; one the catalogue leaves out decides nothing. A confirmed row for a Title merged into
   another is invalid, so the reviewer's decision can move to the surviving Title; the seeder's
-  rows for it decide nothing.
+  rows for it decide nothing. `transform` gives each Title its TMDB film or series and poster
+  from the first of: a confirmed row; a poster salvaged from the website; an automatic row. A
+  confirmed row naming no film or series gives the Title none, website poster or not. An
+  uncertain row gives none. A website poster names no film or series, so beside one the Title
+  keeps its automatic match only when the match has the same poster. A Title the shop recorded
+  no Language for then takes its match's original language as its main Language: the one
+  Language with that ISO 639-1 code. Where no Language has it, or more than one does, the Title
+  is left without one, and the report counts it by original language. `transform` never calls
+  TMDB.
 - **`placeholder-lookups.csv`** (Lookup, Code, Decision). The review list of lookup rows the
   pipeline recreated for codes legacy uses but has no row for, for the developer: the Category
   codes Titles use that legacy has no Category for, and the Role IDs credits use that legacy

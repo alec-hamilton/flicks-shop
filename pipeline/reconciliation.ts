@@ -101,6 +101,21 @@ export interface WithoutIsoCode {
   countries: string[];
 }
 
+/** What the TMDB override file gave the Titles. */
+export interface TmdbMatches {
+  /** How many Titles have a TMDB film or series. */
+  titlesWithMatch: number;
+  /** How many Titles have a TMDB poster, from their match or the website. */
+  titlesWithPoster: number;
+  /** How many Titles the shop recorded no Language for took TMDB's original language. */
+  languagesFromTmdb: number;
+  /**
+   * How many Titles with no Language were left without one, their TMDB original language
+   * matching no one Language, by that original language.
+   */
+  unmatchedOriginalLanguages: Record<string, number>;
+}
+
 export interface Reconciliation {
   command: "transform";
   startedAt: string;
@@ -112,12 +127,13 @@ export interface Reconciliation {
   copyLabelCollisions: CopyLabelCollision[];
   /** How many Titles have an in-stock Copy that isn't hidden from the public. */
   publiclyVisibleTitles: number;
-  /** How many Titles have an in-stock Copy but no Language, for TMDB to fill later. */
+  /** How many Titles have an in-stock Copy but no Language, even from TMDB. */
   inStockTitlesWithoutLanguage: number;
   popularity: Popularity;
   categories: Categories;
   credits: Credits;
   withoutIsoCode: WithoutIsoCode;
+  tmdbMatches: TmdbMatches;
   reviewLists: WrittenReviewList[];
 }
 
@@ -461,6 +477,25 @@ async function withoutIsoCode(client: ClientBase): Promise<WithoutIsoCode> {
   return rows[0];
 }
 
+async function tmdbMatches(client: ClientBase): Promise<TmdbMatches> {
+  const { rows } = await client.query(
+    `select (select count(tmdb_id)::int from public.title) as "titlesWithMatch",
+            (select count(tmdb_poster_path)::int from public.title) as "titlesWithPoster",
+            (select count(*)::int from public.title_language where from_tmdb)
+              as "languagesFromTmdb"`
+  );
+  const { rows: unmatched } = await client.query(
+    `select original_language, count(*)::int as n from pipeline.unmatched_original_language
+      group by original_language order by original_language`
+  );
+  return {
+    ...rows[0],
+    unmatchedOriginalLanguages: Object.fromEntries(
+      unmatched.map((r) => [r.original_language, r.n])
+    ),
+  };
+}
+
 async function writtenReviewLists(
   client: ClientBase
 ): Promise<WrittenReviewList[]> {
@@ -589,6 +624,7 @@ export async function reconcile(
     categories: await categories(client),
     credits: await credits(client),
     withoutIsoCode: await withoutIsoCode(client),
+    tmdbMatches: await tmdbMatches(client),
     reviewLists: await writtenReviewLists(client),
   };
 }

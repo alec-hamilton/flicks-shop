@@ -32,6 +32,7 @@ const expectedAccess: Record<string, "read" | "none"> = {
   "pipeline.invalid_override": "none",
   "pipeline.rejected_row": "none",
   "pipeline.review_list_row": "none",
+  "pipeline.unmatched_original_language": "none",
   "public.category": "read",
   "public.certification": "read",
   // Labels and purchase prices stay off the public API.

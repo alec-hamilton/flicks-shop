@@ -11,6 +11,7 @@ import {
   type Reconciliation,
   type RowCountCheck,
   type TableAccounting,
+  type TmdbMatches,
   type WithoutIsoCode,
   type WrittenReviewList,
 } from "./reconciliation";
@@ -131,6 +132,22 @@ function formatWithoutIsoCode({ languages, countries }: WithoutIsoCode): string[
   ];
 }
 
+function formatTmdbMatches(tmdbMatches: TmdbMatches): string[] {
+  const { titlesWithMatch, titlesWithPoster, languagesFromTmdb, unmatchedOriginalLanguages } =
+    tmdbMatches;
+  const unmatched = Object.entries(unmatchedOriginalLanguages)
+    .map(([language, n]) => `${language} (${formatCount(n)})`)
+    .join(", ");
+  return [
+    `  ${formatQuantity(titlesWithMatch, "Title")} with a TMDB film or series`,
+    `  ${formatQuantity(titlesWithPoster, "Title")} with a poster`,
+    `  ${formatQuantity(languagesFromTmdb, "Title")} with no Language given TMDB's original ` +
+      "language",
+    `  ${formatQuantity(total(unmatchedOriginalLanguages), "Title")} whose original language ` +
+      `matches no one Language, left without one${unmatched ? `: ${unmatched}` : ""}`,
+  ];
+}
+
 /** A review list a run wrote, as a line of a summary. */
 export function formatReviewList(list: WrittenReviewList): string {
   const rows = formatQuantity(list.rows, "row");
@@ -177,6 +194,9 @@ function formatTransformSummary(reconciliation: Reconciliation): string {
     "",
     "ISO codes from the website",
     ...formatWithoutIsoCode(reconciliation.withoutIsoCode),
+    "",
+    "TMDB",
+    ...formatTmdbMatches(reconciliation.tmdbMatches),
     "",
     "Review lists",
     ...reconciliation.reviewLists.map(formatReviewList),

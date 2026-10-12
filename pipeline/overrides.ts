@@ -339,7 +339,8 @@ function readTmdbEntry(
     return { problem: `TMDB ID "${fields["TMDB ID"]}" is not positive` };
   }
   const posterPath = fields["Poster path"].trim();
-  if (posterPath !== "" && !/^\/\S+$/.test(posterPath)) {
+  // A file at the root of TMDB's image server, as public.title.tmdb_poster_path checks.
+  if (posterPath !== "" && !/^\/[^/\s]+$/.test(posterPath)) {
     return {
       problem: `Poster path "${fields["Poster path"]}" is not a TMDB poster path`,
     };
