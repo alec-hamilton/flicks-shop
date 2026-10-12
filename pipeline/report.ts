@@ -7,6 +7,7 @@ import {
   type Credits,
   type HardCheck,
   type LoadReconciliation,
+  type Members,
   type Popularity,
   type Reconciliation,
   type RowCountCheck,
@@ -148,6 +149,16 @@ function formatTmdbMatches(tmdbMatches: TmdbMatches): string[] {
   ];
 }
 
+function formatMembers(members: Members): string[] {
+  const { count, memberNumberNotId, withSpecialTerms, leftOffOverdueReport } = members;
+  return [
+    `  ${formatQuantity(count, "Member")}`,
+    `  ${formatCount(memberNumberNotId)} with a Member number other than their legacy ID`,
+    `  ${formatCount(withSpecialTerms)} with Special terms`,
+    `  ${formatCount(leftOffOverdueReport)} left off the overdue report`,
+  ];
+}
+
 /** A review list a run wrote, as a line of a summary. */
 export function formatReviewList(list: WrittenReviewList): string {
   const rows = formatQuantity(list.rows, "row");
@@ -198,6 +209,9 @@ function formatTransformSummary(reconciliation: Reconciliation): string {
     "TMDB",
     ...formatTmdbMatches(reconciliation.tmdbMatches),
     "",
+    "Members",
+    ...formatMembers(reconciliation.members),
+    "",
     "Review lists",
     ...reconciliation.reviewLists.map(formatReviewList),
     "",
@@ -220,7 +234,7 @@ function formatLoadSummary(load: LoadReconciliation): string {
       load.passed ? "PASSED" : "FAILED"
     }`,
     "",
-    "Row counts in Supabase against the local clean catalogue",
+    "Row counts in Supabase against the local clean schemas",
     ...load.tables.map(formatRowCountCheck),
     "",
   ].join("\n");

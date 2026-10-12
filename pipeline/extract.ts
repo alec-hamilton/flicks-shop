@@ -69,8 +69,8 @@ async function copyTable(
 }
 
 /**
- * Replaces the `legacy` staging schema with a fresh copy of the legacy catalogue tables and
- * rental history, in one transaction, so running it twice gives the same staging. Only ever
+ * Replaces the `legacy` staging schema with a fresh copy of the legacy catalogue tables, rental
+ * history and Members, in one transaction, so running it twice gives the same staging. Only ever
  * selects from SQL Server. Fails, keeping the previous staging, if any table's row count differs
  * from SQL Server's.
  */

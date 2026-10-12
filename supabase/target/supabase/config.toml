@@ -9,7 +9,8 @@ project_id = "flicks-shop-target"
 
 [api]
 port = 54521
-# As in ../../config.toml, so the API serves the loaded catalogue the way production will.
+# As in ../../config.toml, so the API serves the loaded catalogue the way production will, and
+# never the member schema, `shop` (ADR-0004).
 schemas = ["public", "graphql_public"]
 extra_search_path = ["public", "extensions"]
 max_rows = 1000

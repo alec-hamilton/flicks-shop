@@ -32,6 +32,35 @@ describe("staging", () => {
     ]);
   });
 
+  it("should hold the legacy Members without their password, marketing flags or access level", async () => {
+    await loadStagingFixture(db, {});
+
+    const { rows } = await db.query(
+      `select array_agg(column_name::text order by ordinal_position) as columns
+         from information_schema.columns
+        where table_schema = 'legacy' and table_name = 'member'`
+    );
+
+    expect(rows[0].columns).toEqual([
+      "memberid",
+      "cardid",
+      "forenames",
+      "surname",
+      "address",
+      "hometel",
+      "worktel",
+      "mobile",
+      "email",
+      "joindate",
+      "addrdate",
+      "emaildate",
+      "studentdate",
+      "specterms",
+      "showoverdues",
+      "balance",
+    ]);
+  });
+
   // `extract website` selects exactly the staging columns from the website database.
   it("should hold no OMDb image link from the website, nor any of its catalogue but the names and poster paths of its titles", async () => {
     await loadStagingFixture(db, {});

@@ -104,7 +104,7 @@ async function extractWebsiteCommand({
 }
 
 /**
- * Staging and override files -> clean catalogue, then reconciliation. Fails if any row is
+ * Staging and override files -> clean schemas, then reconciliation. Fails if any row is
  * unaccounted for.
  */
 async function transformCommand(options: MainOptions): Promise<number> {
@@ -159,7 +159,7 @@ async function seedTmdbCommand(
   }
 }
 
-/** Local clean catalogue -> Supabase, then reconciliation against Supabase. */
+/** Local clean schemas -> Supabase, then reconciliation against Supabase. */
 async function loadCommand(options: MainOptions): Promise<number> {
   const targetUrl = supabaseDatabaseUrl(options.env);
   const local = new Client({

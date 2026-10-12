@@ -11,7 +11,7 @@ import {
 const transformDir = path.join(__dirname, "transform");
 
 /**
- * Rebuilds the clean catalogue and the bookkeeping tables from the staging schemas and the
+ * Rebuilds the clean schemas and the bookkeeping tables from the staging schemas and the
  * override files, in one transaction. The steps are the SQL files in `transform/`, run in
  * file-name order.
  */

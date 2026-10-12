@@ -1,5 +1,5 @@
 import type { ClientBase } from "pg";
-import type { LoadedTable } from "./load";
+import { cleanSchemas, type LoadedTable } from "./load";
 import type { InvalidOverride } from "./overrides";
 import {
   duplicateCredits,
@@ -25,7 +25,7 @@ export interface TableAccounting {
   balanced: boolean;
 }
 
-/** A check on the clean catalogue as a whole. Any failure fails the run. */
+/** A check on the clean schemas as a whole. Any failure fails the run. */
 export interface HardCheck {
   name: string;
   passed: boolean;
@@ -116,6 +116,15 @@ export interface TmdbMatches {
   unmatchedOriginalLanguages: Record<string, number>;
 }
 
+/** The Members in the member schema. */
+export interface Members {
+  count: number;
+  /** Members whose Member number, legacy `CardId`, isn't their legacy ID. */
+  memberNumberNotId: number;
+  withSpecialTerms: number;
+  leftOffOverdueReport: number;
+}
+
 export interface Reconciliation {
   command: "transform";
   startedAt: string;
@@ -134,6 +143,7 @@ export interface Reconciliation {
   credits: Credits;
   withoutIsoCode: WithoutIsoCode;
   tmdbMatches: TmdbMatches;
+  members: Members;
   reviewLists: WrittenReviewList[];
 }
 
@@ -326,6 +336,34 @@ const hardChecks = [
        order by title_number`,
   },
   {
+    name: "Every legacy Member is present with the same Member number",
+    // The Member number is legacy CardId.
+    failingKeys: `
+      select s.memberid::text as key
+        from legacy.member s
+       where not exists (
+               select 1
+                 from shop.member m
+                where m.id = s.memberid
+                  and m.member_number = s.cardid)
+       order by s.memberid`,
+  },
+  {
+    // Legacy passwords are plaintext and must never be carried over (ADR-0003).
+    name: `No column in ${cleanSchemas.join(" or ")} has a name containing "password"`,
+    failingKeys: `
+      select format('%s.%s.%s', n.nspname, c.relname, a.attname) as key
+        from pg_attribute a
+        join pg_class c on c.oid = a.attrelid
+        join pg_namespace n on n.oid = c.relnamespace
+       where n.nspname in (${cleanSchemas.map((name) => `'${name}'`).join(", ")})
+         and c.relkind in ('r', 'p', 'v', 'm', 'f')
+         and a.attnum > 0
+         and not a.attisdropped
+         and a.attname ilike '%password%'
+       order by n.nspname, c.relname, a.attnum`,
+  },
+  {
     name: "All override files are valid",
     failingKeys: `
       select case
@@ -496,6 +534,17 @@ async function tmdbMatches(client: ClientBase): Promise<TmdbMatches> {
   };
 }
 
+async function members(client: ClientBase): Promise<Members> {
+  const { rows } = await client.query(
+    `select count(*)::int as count,
+            count(*) filter (where member_number <> id)::int as "memberNumberNotId",
+            count(special_terms_pence)::int as "withSpecialTerms",
+            count(*) filter (where left_off_overdue_report)::int as "leftOffOverdueReport"
+       from shop.member`
+  );
+  return rows[0];
+}
+
 async function writtenReviewLists(
   client: ClientBase
 ): Promise<WrittenReviewList[]> {
@@ -625,11 +674,12 @@ export async function reconcile(
     credits: await credits(client),
     withoutIsoCode: await withoutIsoCode(client),
     tmdbMatches: await tmdbMatches(client),
+    members: await members(client),
     reviewLists: await writtenReviewLists(client),
   };
 }
 
-/** One catalogue table's row count in the target Supabase against the local clean catalogue. */
+/** One clean table's row count in the target Supabase against the local clean schemas. */
 export interface RowCountCheck {
   table: string;
   local: number;
@@ -641,7 +691,7 @@ export interface LoadReconciliation {
   command: "load";
   startedAt: string;
   finishedAt: string;
-  /** Where the catalogue was loaded: host, port and database, without credentials. */
+  /** Where the clean schemas were loaded: host, port and database, without credentials. */
   targetDatabase: string;
   passed: boolean;
   tables: RowCountCheck[];

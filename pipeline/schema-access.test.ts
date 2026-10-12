@@ -1,4 +1,7 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import type { Client, DatabaseError } from "pg";
+import { repoRoot } from "./config";
 import { connectTestDatabase, loadStagingFixture } from "./testing/testDatabase";
 
 /**
@@ -14,6 +17,7 @@ const expectedAccess: Record<string, "read" | "none"> = {
   "legacy.item": "none",
   "legacy.itemaudit": "none",
   "legacy.language": "none",
+  "legacy.member": "none",
   "legacy.nationality": "none",
   "legacy.person": "none",
   "legacy.release": "none",
@@ -55,6 +59,8 @@ const expectedAccess: Record<string, "read" | "none"> = {
   "public.title_merge": "none",
   // Derived from Copies, which it reads with its owner's rights.
   "public.title_visibility": "read",
+  // Member data, in a schema the Data API never serves (ADR-0004).
+  "shop.member": "none",
   "website.featured": "none",
   "website.languages": "none",
   "website.nationalities": "none",
@@ -85,6 +91,27 @@ const supabaseSchemas = [
 ];
 
 const publicRoles = ["anon", "authenticated"];
+
+/** The member schema, which the Data API never serves (ADR-0004). */
+const memberSchema = "shop";
+
+/** The Supabase configs, each setting which schemas its Data API serves. */
+const supabaseConfigs = [
+  "supabase/config.toml",
+  // The local dev target, standing in for the hosted project.
+  "supabase/target/supabase/config.toml",
+];
+
+/** The schemas a Supabase config has the Data API serve: the `schemas` of its `[api]` table. */
+async function exposedSchemas(configFile: string): Promise<string[]> {
+  const config = await readFile(path.join(repoRoot, configFile), "utf8");
+  const api = config.split(/^(?=\[)/m).find((t) => t.startsWith("[api]\n"));
+  const schemas = api?.match(/^schemas\s*=\s*(\[[^\]]*\])/m);
+  if (!schemas) {
+    throw new Error(`${configFile} sets no [api] schemas`);
+  }
+  return JSON.parse(schemas[1]);
+}
 const insufficientPrivilege = "42501";
 
 const tables = Object.keys(expectedAccess);
@@ -180,6 +207,38 @@ describe("public access", () => {
       }
     });
 
+    it(`should have no usage of the ${memberSchema} schema`, async () => {
+      const { rows } = await db.query(
+        `select privilege
+           from unnest(array['USAGE', 'CREATE']) privilege
+          where has_schema_privilege($1, $2, privilege)`,
+        [role, memberSchema]
+      );
+
+      expect(rows.map((r) => r.privilege)).toEqual([]);
+    });
+
+    // Without usage of the schema, every read and write above is refused whatever the grants,
+    // so a table grant made by mistake only shows here.
+    it(`should hold no privilege on the tables in the ${memberSchema} schema`, async () => {
+      const { rows } = await db.query(
+        `select format('%I.%I %s', n.nspname, c.relname, privilege) as privilege
+           from pg_class c
+           join pg_namespace n on n.oid = c.relnamespace
+          cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE',
+                                  'REFERENCES', 'TRIGGER']) privilege
+          where n.nspname = $2
+            and c.relkind in ('r', 'p', 'v', 'm', 'f')
+            and (has_table_privilege($1, c.oid, privilege)
+                 or privilege in ('SELECT', 'INSERT', 'UPDATE', 'REFERENCES')
+                    and has_any_column_privilege($1, c.oid, privilege))
+          order by 1`,
+        [role, memberSchema]
+      );
+
+      expect(rows.map((r) => r.privilege)).toEqual([]);
+    });
+
     it.each(views)("should hold no write privilege on %s", async (view) => {
       // Column grants count: they allow inserts and updates too.
       const { rows } = await db.query(
@@ -196,4 +255,34 @@ describe("public access", () => {
       expect(rows.map((r) => r.privilege)).toEqual([]);
     });
   });
+
+  it(`should have row level security on every table in the ${memberSchema} schema, with no policies`, async () => {
+    const { rows } = await db.query(
+      `select format('%I.%I', n.nspname, c.relname) as table,
+              c.relrowsecurity as "rowLevelSecurity",
+              (select count(*)::int from pg_policy p where p.polrelid = c.oid) as policies
+         from pg_class c
+         join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = $1 and c.relkind in ('r', 'p')
+        order by 1`,
+      [memberSchema]
+    );
+
+    expect(rows).toEqual(
+      baseTables
+        .filter((t) => t.startsWith(`${memberSchema}.`))
+        .sort()
+        .map((table) => ({ table, rowLevelSecurity: true, policies: 0 }))
+    );
+  });
+
+  it.each(supabaseConfigs)(
+    `should not have the Data API serve the ${memberSchema} schema in %s`,
+    async (configFile) => {
+      const schemas = await exposedSchemas(configFile);
+
+      expect(schemas).toContain("public");
+      expect(schemas).not.toContain(memberSchema);
+    }
+  );
 });

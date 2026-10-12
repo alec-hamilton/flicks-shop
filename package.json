@@ -2,7 +2,7 @@
   "name": "flicks-shop",
   "version": "0.1.0",
   "private": true,
-  "description": "Catalogue migration pipeline: legacy shop backup to the new Supabase catalogue",
+  "description": "Migration pipeline: legacy shop backup to the new Supabase catalogue and member schema",
   "engines": {
     "node": ">=22"
   },

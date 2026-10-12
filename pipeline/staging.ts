@@ -1,11 +1,11 @@
 import type { ClientBase } from "pg";
 
 /**
- * The staging schemas: raw copies of the source tables, reduced to the columns the catalogue
- * needs. `legacy` holds the legacy catalogue tables and rental history, which `extract` fills
- * from SQL Server. `website` holds what is salvaged from the retiring website database, which
- * `extract website` fills from a copy of it. Tests fill both with fixtures. They live only in
- * the local Postgres and are never part of the Supabase migrations.
+ * The staging schemas: raw copies of the source tables, reduced to the columns the clean schemas
+ * need. `legacy` holds the legacy catalogue tables, rental history and Members, which `extract`
+ * fills from SQL Server. `website` holds what is salvaged from the retiring website database,
+ * which `extract website` fills from a copy of it. Tests fill both with fixtures. They live only
+ * in the local Postgres and are never part of the Supabase migrations.
  */
 
 export type StagingSchema = "legacy" | "website";
@@ -288,9 +288,9 @@ export const legacyTables: StagingTable[] = inSchema("legacy", [
       column("Rolename", "text"),
     ],
   },
-  // Rental history, for popularity only. The catalogue pipeline handles no personal data it
-  // doesn't need, so it never extracts Member, note, transaction, review, log or password
-  // columns: the history is reduced to what was rented and when.
+  // Rental history, for popularity only, reduced to what was rented and when. The catalogue
+  // handles no personal data, so these never extract Member, note, transaction, review, log or
+  // password columns.
   {
     name: "rental",
     source: "CFusion.Rental",
@@ -322,6 +322,36 @@ export const legacyTables: StagingTable[] = inSchema("legacy", [
     // Only which labels it records matters, so not its millions of state changes.
     distinct: true,
     columns: [column("ItemID", "text")],
+  },
+  // The member half (#19): personal data. Staged, it stays in the local Postgres; only the
+  // member schema is loaded. Never staged: till transactions, holds, the old system's member
+  // records (dbo.OldMemberNotes) and the per-member trend table (dbo.MemberRentalTrend).
+  {
+    name: "member",
+    source: "CFusion.Member",
+    target: "shop.member",
+    // MemberID is the internal key and CardId the Member number. Dropped: Password, which is
+    // plaintext; the marketing flags Spam and UseInMailshot; and SecLevel, the access level,
+    // because Staff sign in through Cloudflare Access (ADR-0005). Balance is for the Member's
+    // opening Balance entry (#19), which no step writes yet.
+    columns: [
+      column("MemberID", "integer"),
+      column("CardId", "integer"),
+      column("Forenames", "text"),
+      column("Surname", "text"),
+      column("Address", "text"),
+      column("HomeTel", "text"),
+      column("WorkTel", "text"),
+      column("Mobile", "text"),
+      column("Email", "text"),
+      column("JoinDate", "timestamp"),
+      column("AddrDate", "timestamp"),
+      column("EmailDate", "timestamp"),
+      column("StudentDate", "timestamp"),
+      column("SpecTerms", "double precision"),
+      column("ShowOverdues", "integer"),
+      column("Balance", "double precision"),
+    ],
   },
 ]);
 

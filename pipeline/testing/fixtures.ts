@@ -269,6 +269,31 @@ export function legacyRent(
   return { movie_number, tape_number, date_hired };
 }
 
+/**
+ * A legacy Member, Holly Martins, whose Member number (`CardId`) is their ID, with no Special
+ * terms and on the overdue report, unless the row says otherwise. The phone numbers are in Ofcom's drama ranges.
+ */
+export function legacyMember(row: StagingRow & { memberid: number }): StagingRow {
+  return {
+    cardid: row.memberid,
+    forenames: "Holly",
+    surname: "Martins",
+    address: "Flat 2\r\n15 Stadtpark Road\r\nBristol",
+    hometel: "0117 496 0123",
+    worktel: null,
+    mobile: "07700 900123",
+    email: "holly.martins@example.com",
+    joindate: "1999-04-01 00:00:00",
+    addrdate: "2024-05-12 14:30:00",
+    emaildate: null,
+    studentdate: null,
+    specterms: -1,
+    showoverdues: 1,
+    balance: 0,
+    ...row,
+  };
+}
+
 /*
  * Synthetic rows from the retiring website database, shaped like the `website` staging tables.
  * Nothing here comes from the real website.

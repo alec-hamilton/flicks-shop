@@ -16,7 +16,7 @@ export function loadDotEnv(): void {
 }
 
 /**
- * The local Postgres holding the staging schemas and the clean catalogue. Defaults to the one
+ * The local Postgres holding the staging schemas and the clean schemas. Defaults to the one
  * `supabase db start` runs. Use 127.0.0.1, not localhost: see `applyMigrations`.
  */
 export function catalogueDatabaseUrl(env: Environment): string {

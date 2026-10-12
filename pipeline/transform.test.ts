@@ -17,6 +17,7 @@ import {
   legacyItemAudit,
   legacyLanguage,
   legacyLanguages,
+  legacyMember,
   legacyNationality,
   legacyPerson,
   legacyRelease,
@@ -5244,6 +5245,11 @@ describe("transform", () => {
         legacyTitlePerson(5, 77, 4, 1, 1),
         legacyTitlePerson(6, 1, 3, 12, 4),
       ],
+      member: [
+        legacyMember({ memberid: 1, forenames: " ", joindate: "1967-12-31 00:00:00" }),
+        legacyMember({ memberid: 2, cardid: 64183, specterms: 0, showoverdues: 0 }),
+        legacyMember({ memberid: 3, cardid: 64183 }),
+      ],
     });
 
     function everythingOut() {
@@ -5264,6 +5270,7 @@ describe("transform", () => {
         "select * from public.person order by id",
         "select * from public.credit order by title_number, person_id, role_id",
         "select * from public.title_merge order by old_title_number",
+        "select * from shop.member order by id",
         "select * from pipeline.rejected_row order by id",
         "select * from pipeline.dropped_row order by id",
         "select * from pipeline.review_list_row order by id",
@@ -5303,6 +5310,7 @@ describe("transform", () => {
       second.report.popularity,
       second.report.categories,
       second.report.credits,
+      second.report.members,
     ]).toEqual([
       first.report.tables,
       first.report.checks,
@@ -5310,6 +5318,7 @@ describe("transform", () => {
       first.report.popularity,
       first.report.categories,
       first.report.credits,
+      first.report.members,
     ]);
   });
 
@@ -5657,6 +5666,381 @@ describe("transform", () => {
     });
   });
 
+  describe("Members", () => {
+    async function members() {
+      const { rows } = await db.query("select * from shop.member order by id");
+      return rows;
+    }
+
+    it("should carry every Member over with their details, keyed by their legacy ID", async () => {
+      await loadStagingFixture(db, {
+        member: [
+          legacyMember({
+            memberid: 1042,
+            cardid: 1042,
+            forenames: "Holly",
+            surname: "Martins",
+            address: "Flat 2\r\n15 Stadtpark Road\r\nBristol",
+            hometel: "0117 496 0123",
+            worktel: "0117 496 0456",
+            mobile: "07700 900123",
+            email: "holly.martins@example.com",
+            joindate: "1999-04-01 00:00:00",
+            addrdate: "2024-05-12 14:30:00",
+            emaildate: "2019-01-20 09:15:00",
+            studentdate: "2001-06-30 00:00:00",
+            specterms: -1,
+            showoverdues: 1,
+          }),
+        ],
+      });
+
+      const run = await runTransform();
+
+      expect(run.exitCode).toBe(0);
+      expect(await members()).toEqual([
+        {
+          id: 1042,
+          member_number: 1042,
+          forenames: "Holly",
+          surname: "Martins",
+          address: "Flat 2\r\n15 Stadtpark Road\r\nBristol",
+          home_phone: "0117 496 0123",
+          work_phone: "0117 496 0456",
+          mobile_phone: "07700 900123",
+          email: "holly.martins@example.com",
+          join_date: "1999-04-01",
+          address_confirmed_date: "2024-05-12",
+          email_confirmed_date: "2019-01-20",
+          student_until: "2001-06-30",
+          special_terms_pence: null,
+          left_off_overdue_report: false,
+        },
+      ]);
+    });
+
+    it("should store blank names, address, phones and email as none, trimming the rest", async () => {
+      await loadStagingFixture(db, {
+        member: [
+          legacyMember({
+            memberid: 7,
+            forenames: " ",
+            surname: "",
+            address: " \r\n",
+            hometel: "",
+            worktel: " ",
+            mobile: "\t",
+            email: "  ",
+          }),
+          legacyMember({
+            memberid: 8,
+            forenames: " Anna ",
+            surname: "Schmidt\r\n",
+            address: "\r\n3 Josefstadt Lane\r\nBristol ",
+            hometel: " 0117 496 0789",
+            worktel: "0117 496 0790 ",
+            mobile: " 07700 900456 ",
+            email: "anna.schmidt@example.com ",
+          }),
+        ],
+      });
+
+      const run = await runTransform();
+
+      expect(run.exitCode).toBe(0);
+      expect(
+        (await members()).map((m) => [
+          m.id,
+          m.forenames,
+          m.surname,
+          m.address,
+          m.home_phone,
+          m.work_phone,
+          m.mobile_phone,
+          m.email,
+        ])
+      ).toEqual([
+        [7, null, null, null, null, null, null, null],
+        [
+          8,
+          "Anna",
+          "Schmidt",
+          "3 Josefstadt Lane\r\nBristol",
+          "0117 496 0789",
+          "0117 496 0790",
+          "07700 900456",
+          "anna.schmidt@example.com",
+        ],
+      ]);
+    });
+
+    it("should treat the legacy 1967-12-31 join date as unknown", async () => {
+      await loadStagingFixture(db, {
+        member: [
+          legacyMember({ memberid: 1, joindate: "1967-12-31 00:00:00" }),
+          legacyMember({ memberid: 2, joindate: "1968-01-01 00:00:00" }),
+          legacyMember({ memberid: 3, joindate: null }),
+        ],
+      });
+
+      const run = await runTransform();
+
+      expect(run.exitCode).toBe(0);
+      expect((await members()).map((m) => [m.id, m.join_date])).toEqual([
+        [1, null],
+        [2, "1968-01-01"],
+        [3, null],
+      ]);
+    });
+
+    it("should take each Member's Member number from legacy `CardId`, where it differs from their ID", async () => {
+      await loadStagingFixture(db, {
+        member: [
+          legacyMember({ memberid: 5, cardid: 5 }),
+          legacyMember({ memberid: 6, cardid: 64183 }),
+          legacyMember({ memberid: -12, cardid: -64184 }),
+        ],
+      });
+
+      const run = await runTransform();
+
+      expect(run.exitCode).toBe(0);
+      expect((await members()).map((m) => [m.id, m.member_number])).toEqual([
+        [-12, -64184],
+        [5, 5],
+        [6, 64183],
+      ]);
+    });
+
+    it("should let Members share an email", async () => {
+      await loadStagingFixture(db, {
+        member: [
+          legacyMember({ memberid: 1, forenames: "Holly", email: "martins@example.com" }),
+          legacyMember({ memberid: 2, forenames: "Anna", email: "martins@example.com" }),
+        ],
+      });
+
+      const run = await runTransform();
+
+      expect(run.exitCode).toBe(0);
+      expect((await members()).map((m) => [m.forenames, m.email])).toEqual([
+        ["Holly", "martins@example.com"],
+        ["Anna", "martins@example.com"],
+      ]);
+    });
+
+    it.each([
+      [-1, null],
+      [-2.5, null],
+      [0, 0],
+      [1, 100],
+      [2.99, 299],
+      [null, null],
+    ])(
+      "should carry legacy Special terms of %p over as %p pence, where only 0 or more is a price",
+      async (specterms, pence) => {
+        await loadStagingFixture(db, {
+          member: [legacyMember({ memberid: 1, specterms })],
+        });
+
+        const run = await runTransform();
+
+        expect(run.exitCode).toBe(0);
+        expect((await members()).map((m) => m.special_terms_pence)).toEqual([pence]);
+      }
+    );
+
+    it("should leave the Members the old system left off the overdue report off it", async () => {
+      await loadStagingFixture(db, {
+        member: [
+          legacyMember({ memberid: 1, showoverdues: 0 }),
+          legacyMember({ memberid: 2, showoverdues: 1 }),
+          legacyMember({ memberid: 3, showoverdues: null }),
+        ],
+      });
+
+      const run = await runTransform();
+
+      expect(run.exitCode).toBe(0);
+      expect((await members()).map((m) => [m.id, m.left_off_overdue_report])).toEqual([
+        [1, true],
+        [2, false],
+        [3, true],
+      ]);
+    });
+
+    it("should reject a Member whose Member number is another Member's, or who has none, with a reason", async () => {
+      await loadStagingFixture(db, {
+        member: [
+          legacyMember({ memberid: 1, cardid: 500 }),
+          legacyMember({ memberid: 2, cardid: 500 }),
+          legacyMember({ memberid: 3, cardid: 3 }),
+          legacyMember({ memberid: 4, cardid: null }),
+        ],
+      });
+
+      const { report, summary } = await runTransform();
+
+      expect((await members()).map((m) => [m.id, m.member_number])).toEqual([
+        [1, 500],
+        [3, 3],
+      ]);
+      expect(await rejects()).toEqual([
+        {
+          source_table: "legacy.member",
+          source_key: "2",
+          reason: "Member number is another Member's",
+        },
+        {
+          source_table: "legacy.member",
+          source_key: "4",
+          reason: "Member has no Member number",
+        },
+      ]);
+      expect(report.tables).toContainEqual({
+        source: "legacy.member",
+        target: "shop.member",
+        read: 4,
+        written: 2,
+        dropped: {},
+        rejected: {
+          "Member has no Member number": 1,
+          "Member number is another Member's": 1,
+        },
+        difference: 0,
+        balanced: true,
+      });
+      expect(summary).toContain(
+        [
+          "  legacy.member -> shop.member",
+          "    read 4, written 2, dropped 0, rejected 2: ok",
+        ].join("\n")
+      );
+    });
+
+    it("should report how many Members there are, with a Member number other than their ID, with Special terms and left off the overdue report", async () => {
+      await loadStagingFixture(db, {
+        member: [
+          legacyMember({ memberid: 1 }),
+          legacyMember({ memberid: 2, cardid: 64183, specterms: 0 }),
+          legacyMember({ memberid: 3, cardid: 64184, specterms: 2.5 }),
+          legacyMember({ memberid: 4, showoverdues: 0 }),
+        ],
+      });
+
+      const { report, summary } = await runTransform();
+
+      expect(report.members).toEqual({
+        count: 4,
+        memberNumberNotId: 2,
+        withSpecialTerms: 2,
+        leftOffOverdueReport: 1,
+      });
+      expect(summary).toContain(
+        [
+          "Members",
+          "  4 Members",
+          "  2 with a Member number other than their legacy ID",
+          "  2 with Special terms",
+          "  1 left off the overdue report",
+        ].join("\n")
+      );
+    });
+
+    describe("hard checks", () => {
+      const present = "Every legacy Member is present with the same Member number";
+      const noPassword = 'No column in public or shop has a name containing "password"';
+
+      it("should pass when every Member comes through with their Member number, and no column holds a password", async () => {
+        await loadStagingFixture(db, {
+          member: [
+            legacyMember({ memberid: 1 }),
+            legacyMember({ memberid: 2, cardid: 64183 }),
+          ],
+        });
+
+        const { exitCode, report, summary } = await runTransform();
+
+        expect(exitCode).toBe(0);
+        for (const name of [present, noPassword]) {
+          expect(report.checks).toContainEqual({
+            name,
+            passed: true,
+            failures: 0,
+            examples: [],
+          });
+          expect(summary).toContain(`ok    ${name}`);
+        }
+      });
+
+      it("should fail the run when a legacy Member is rejected", async () => {
+        await loadStagingFixture(db, {
+          member: [
+            legacyMember({ memberid: 1, cardid: 500 }),
+            legacyMember({ memberid: 2, cardid: 500 }),
+            legacyMember({ memberid: 3, cardid: null }),
+          ],
+        });
+
+        const { exitCode, report, summary } = await runTransform();
+
+        expect(exitCode).toBe(1);
+        expect(report.checks).toContainEqual({
+          name: present,
+          passed: false,
+          failures: 2,
+          examples: ["2", "3"],
+        });
+        expect(summary).toContain(`FAIL  ${present}: 2 failing, e.g. 2, 3`);
+      });
+
+      it("should fail when a Member is missing or their Member number differs from legacy", async () => {
+        await loadStagingFixture(db, {
+          member: [
+            legacyMember({ memberid: 1 }),
+            legacyMember({ memberid: 2, cardid: 64183 }),
+            legacyMember({ memberid: 3 }),
+          ],
+        });
+        expect((await runTransform()).exitCode).toBe(0);
+
+        await db.query("update shop.member set member_number = 2 where id = 2");
+        await db.query("delete from shop.member where id = 3");
+        const broken = await reconcile(db, new Date());
+
+        expect(broken.passed).toBe(false);
+        expect(broken.checks).toContainEqual({
+          name: present,
+          passed: false,
+          failures: 2,
+          examples: ["2", "3"],
+        });
+      });
+
+      it("should fail when a column in public or shop has a name containing password", async () => {
+        await loadStagingFixture(db, { member: [legacyMember({ memberid: 1 })] });
+        expect((await runTransform()).exitCode).toBe(0);
+
+        await db.query("begin");
+        try {
+          await db.query("alter table shop.member add column legacy_password text");
+          await db.query('alter table public.title add column "PasswordHint" text');
+          const broken = await reconcile(db, new Date());
+
+          expect(broken.passed).toBe(false);
+          expect(broken.checks).toContainEqual({
+            name: noPassword,
+            passed: false,
+            failures: 2,
+            examples: ["public.title.PasswordHint", "shop.member.legacy_password"],
+          });
+        } finally {
+          await db.query("rollback");
+        }
+      });
+    });
+  });
+
   describe("reconciliation", () => {
     it("should fail the run when a legacy row is unaccounted for, naming the table and the difference", async () => {
       // The legacy primary key rules out a repeated Title number, so no rule handles one:
@@ -5925,6 +6309,7 @@ describe("transform", () => {
         ["legacy.rental", 0],
         ["legacy.rent", 0],
         ["legacy.itemaudit", 0],
+        ["legacy.member", 0],
         ["website.titles", 0],
         ["website.news", 0],
         ["website.featured", 0],
