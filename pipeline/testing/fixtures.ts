@@ -61,35 +61,6 @@ export function legacyRelease(
   };
 }
 
-export function legacyLocation(
-  locationid: string,
-  description: string | null = locationid.trim()
-): StagingRow {
-  return { locationid, description };
-}
-
-/** Each location code the old system uses, described as the spec names them. */
-export const legacyLocations: StagingRow[] = [
-  legacyLocation("IL", "Internal Lockup"),
-  legacyLocation("MA", "Main Store"),
-  legacyLocation("HI", "On Hire"),
-  legacyLocation("BO", "Booked drawer"),
-  legacyLocation("RD", "Request drawer"),
-  legacyLocation("GB", "Going back"),
-  legacyLocation("CA", "Ex-Rental Cabinet"),
-  legacyLocation("TO", "Lazy Dog"),
-  legacyLocation("BS", "Friendly Records"),
-  legacyLocation("DT", "Dead Title storage"),
-  legacyLocation("AR", "Awaiting replacement"),
-  legacyLocation("DA", "Damaged drawer"),
-  legacyLocation("TB", "To be replaced"),
-  legacyLocation("SL", "Search list"),
-  legacyLocation("MI", "Missing"),
-  legacyLocation("ST", "Stolen"),
-  legacyLocation("DE", "Deleted"),
-  legacyLocation("XX", "Unclassified"),
-];
-
 export function legacyStatus(
   statusid: string,
   description: string | null = statusid.trim()

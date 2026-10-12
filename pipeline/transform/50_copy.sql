@@ -57,9 +57,6 @@ checked as (
   select
     c.*,
     pg_temp.copy_state_code(c.current_code, c.home_code, c.status_code) as copy_state_code,
-    -- The Location its legacy home code names, or failing that its current location code.
-    -- Temporary drawers and problem codes are never Locations.
-    coalesce(home_location.code, current_location.code) as location_code,
     d.release_id,
     case
       -- Whatever its Copy state: it was never a disc the shop owns.
@@ -78,8 +75,6 @@ checked as (
       when c.screen_ratio <= 0 then 'Screen ratio is not positive'
     end as constraint_reason
   from cleaned c
-  left join public.location home_location on home_location.code = c.home_code
-  left join public.location current_location on current_location.code = c.current_code
   left join copy_destination d on d.legacy_release_id = c.legacy_release_id
 )
 select
@@ -120,11 +115,11 @@ select 'legacy.item', source_key, reject_reason, source_row
  order by source_key collate "C";
 
 insert into public.copy (
-  label, release_id, copy_state_code, location_code, bought_date, bought_price_pence,
+  label, release_id, copy_state_code, bought_date, bought_price_pence,
   supplier_invoice_reference, screen_ratio, for_rent, for_sale, hidden_from_public
 )
 select
-  label, release_id, copy_state_code, location_code, bought_date, bought_price_pence,
+  label, release_id, copy_state_code, bought_date, bought_price_pence,
   supplier_invoice_reference, screen_ratio, for_rent, for_sale, hidden_from_public
 from copy_candidate
 where drop_rule is null and reject_reason is null

@@ -129,13 +129,6 @@ export const legacyTables: StagingTable[] = inSchema("legacy", [
     ],
   },
   {
-    name: "location",
-    source: "CFusion.location",
-    target: "public.location",
-    // Rank only orders the old system's drop-down.
-    columns: [column("LocationID", "text"), column("Description", "text")],
-  },
-  {
     name: "status",
     source: "CFusion.status",
     target: null,
@@ -148,7 +141,7 @@ export const legacyTables: StagingTable[] = inSchema("legacy", [
     target: "public.copy",
     // ItemID is the Copy label. Dropped: TitleID, because a Copy's Title is reached through its
     // Release; MemberID, which is Member data; cull (the cull score); and status and branch,
-    // free-text notes that are mostly blank.
+    // free-text notes that are mostly blank. LocationID and HomeID only feed Copy states.
     columns: [
       column("ItemID", "text"),
       column("ReleaseID", "integer"),

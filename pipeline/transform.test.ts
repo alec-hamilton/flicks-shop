@@ -17,8 +17,6 @@ import {
   legacyItemAudit,
   legacyLanguage,
   legacyLanguages,
-  legacyLocation,
-  legacyLocations,
   legacyNationality,
   legacyPerson,
   legacyRelease,
@@ -90,7 +88,6 @@ describe("transform", () => {
         legacyRelease({ releaseid: 10, titleid: 1234 }),
         legacyRelease({ releaseid: 20, titleid: 5678 }),
       ],
-      location: legacyLocations,
       status: legacyStatuses,
       item,
       ...fixture,
@@ -1975,7 +1972,6 @@ describe("transform", () => {
           label: "1234-XA",
           release_id: 10,
           copy_state_code: "in_stock",
-          location_code: "MA",
           bought_date: "2005-09-15",
           bought_price_pence: 1299,
           supplier_invoice_reference: "INV-0042",
@@ -2008,64 +2004,63 @@ describe("transform", () => {
       ]);
     });
 
-    it("should give each Copy the Copy state and Location its legacy codes call for", async () => {
-      // [legacy location, home and status codes] -> [Copy state, Location]
-      const cases: [string, string, string, string, string | null][] = [
-        // Each location code as where the Copy is now, with a home code that isn't a place.
-        ["MA", "XX", "OK", "in_stock", "MA"],
-        ["IL", "XX", "OK", "in_stock", "IL"],
-        ["DT", "XX", "OK", "in_stock", "DT"],
-        ["CA", "XX", "OK", "in_stock", "CA"],
-        ["TO", "XX", "OK", "in_stock", "TO"],
-        ["BS", "XX", "OK", "in_stock", "BS"],
-        ["HI", "XX", "OK", "in_stock", null],
-        ["BO", "XX", "OK", "in_stock", null],
-        ["RD", "XX", "OK", "in_stock", null],
-        ["GB", "XX", "OK", "in_stock", null],
-        ["SL", "XX", "OK", "in_stock", null],
-        ["XX", "XX", "OK", "in_stock", null],
-        ["AR", "XX", "OK", "damaged", null],
-        ["DA", "XX", "OK", "damaged", null],
-        ["TB", "XX", "OK", "damaged", null],
-        ["MI", "XX", "OK", "missing", null],
-        ["ST", "XX", "OK", "stolen", null],
-        ["DE", "XX", "OK", "retired", null],
+    it("should give each Copy the Copy state its legacy codes call for", async () => {
+      // [legacy location, home and status codes] -> Copy state
+      const cases: [string, string, string, string][] = [
+        // Each location code as where the Copy is now, with a home code no rule names.
+        ["MA", "XX", "OK", "in_stock"],
+        ["IL", "XX", "OK", "in_stock"],
+        ["DT", "XX", "OK", "in_stock"],
+        ["CA", "XX", "OK", "in_stock"],
+        ["TO", "XX", "OK", "in_stock"],
+        ["BS", "XX", "OK", "in_stock"],
+        ["HI", "XX", "OK", "in_stock"],
+        ["BO", "XX", "OK", "in_stock"],
+        ["RD", "XX", "OK", "in_stock"],
+        ["GB", "XX", "OK", "in_stock"],
+        ["SL", "XX", "OK", "in_stock"],
+        ["XX", "XX", "OK", "in_stock"],
+        ["AR", "XX", "OK", "damaged"],
+        ["DA", "XX", "OK", "damaged"],
+        ["TB", "XX", "OK", "damaged"],
+        ["MI", "XX", "OK", "missing"],
+        ["ST", "XX", "OK", "stolen"],
+        ["DE", "XX", "OK", "retired"],
         // Each location code as the home code of a Copy now in Dead Title storage.
-        ["DT", "MA", "OK", "in_stock", "MA"],
-        ["DT", "IL", "OK", "in_stock", "IL"],
-        ["DT", "DT", "OK", "in_stock", "DT"],
-        ["DT", "CA", "OK", "in_stock", "CA"],
-        ["DT", "TO", "OK", "in_stock", "TO"],
-        ["DT", "BS", "OK", "in_stock", "BS"],
-        ["DT", "HI", "OK", "in_stock", "DT"],
-        ["DT", "BO", "OK", "in_stock", "DT"],
-        ["DT", "RD", "OK", "in_stock", "DT"],
-        ["DT", "GB", "OK", "in_stock", "DT"],
-        ["DT", "SL", "OK", "in_stock", "DT"],
-        ["DT", "AR", "OK", "in_stock", "DT"],
-        ["DT", "DA", "OK", "in_stock", "DT"],
-        ["DT", "TB", "OK", "in_stock", "DT"],
-        ["DT", "MI", "OK", "in_stock", "DT"],
-        ["DT", "ST", "OK", "in_stock", "DT"],
-        ["DT", "DE", "OK", "retired", "DT"],
+        ["DT", "MA", "OK", "in_stock"],
+        ["DT", "IL", "OK", "in_stock"],
+        ["DT", "DT", "OK", "in_stock"],
+        ["DT", "CA", "OK", "in_stock"],
+        ["DT", "TO", "OK", "in_stock"],
+        ["DT", "BS", "OK", "in_stock"],
+        ["DT", "HI", "OK", "in_stock"],
+        ["DT", "BO", "OK", "in_stock"],
+        ["DT", "RD", "OK", "in_stock"],
+        ["DT", "GB", "OK", "in_stock"],
+        ["DT", "SL", "OK", "in_stock"],
+        ["DT", "AR", "OK", "in_stock"],
+        ["DT", "DA", "OK", "in_stock"],
+        ["DT", "TB", "OK", "in_stock"],
+        ["DT", "MI", "OK", "in_stock"],
+        ["DT", "ST", "OK", "in_stock"],
+        ["DT", "DE", "OK", "retired"],
         // Each status code, in the main store.
-        ["MA", "MA", "OK", "in_stock", "MA"],
-        ["MA", "MA", "CK", "in_stock", "MA"],
-        ["MA", "MA", "RE", "damaged", "MA"],
-        ["MA", "MA", "RO", "damaged", "MA"],
-        ["MA", "MA", "RP", "in_stock", "MA"],
-        ["MA", "MA", "SL", "in_stock", "MA"],
-        ["MA", "MA", "DA", "damaged", "MA"],
-        ["MA", "MA", "XX", "in_stock", "MA"],
+        ["MA", "MA", "OK", "in_stock"],
+        ["MA", "MA", "CK", "in_stock"],
+        ["MA", "MA", "RE", "damaged"],
+        ["MA", "MA", "RO", "damaged"],
+        ["MA", "MA", "RP", "in_stock"],
+        ["MA", "MA", "SL", "in_stock"],
+        ["MA", "MA", "DA", "damaged"],
+        ["MA", "MA", "XX", "in_stock"],
         // The first matching rule wins.
-        ["MI", "DE", "DA", "retired", null],
-        ["MI", "MA", "DA", "missing", "MA"],
-        ["ST", "MA", "RE", "stolen", "MA"],
+        ["MI", "DE", "DA", "retired"],
+        ["MI", "MA", "DA", "missing"],
+        ["ST", "MA", "RE", "stolen"],
         // Codes are trimmed and uppercased first.
-        ["mi ", "MA", "OK", "missing", "MA"],
-        ["MA", " de", "OK", "retired", "MA"],
-        ["MA", "MA", "ro", "damaged", "MA"],
-        ["hi", " Il", "OK", "in_stock", "IL"],
+        ["mi ", "MA", "OK", "missing"],
+        ["MA", " de", "OK", "retired"],
+        ["MA", "MA", "ro", "damaged"],
       ];
       const label = (i: number) => `1234-${String(i).padStart(2, "0")}`;
       await loadStagingFixture(
@@ -2090,7 +2085,7 @@ describe("transform", () => {
       expect(
         cases.map(([location, home, status], i) => {
           const copy = byLabel.get(label(i));
-          return [location, home, status, copy?.copy_state_code, copy?.location_code];
+          return [location, home, status, copy?.copy_state_code];
         })
       ).toEqual(cases);
     });
@@ -2301,22 +2296,6 @@ describe("transform", () => {
       ]);
     });
 
-    it.each(["HI", "BO", "RD", "GB"])(
-      "should never make the temporary drawer %s a Location, using the Copy's home code instead",
-      async (drawer) => {
-        await loadStagingFixture(
-          db,
-          withCopies([
-            legacyItem({ itemid: "1234-XA", releaseid: 10, locationid: drawer, homeid: "IL" }),
-          ])
-        );
-
-        await runTransform();
-
-        expect((await copies()).map((c) => c.location_code)).toEqual(["IL"]);
-      }
-    );
-
     it("should keep a Copy legacy marks Deleted (DE) as Retired, with its Copy label unchanged", async () => {
       await loadStagingFixture(
         db,
@@ -2391,87 +2370,7 @@ describe("transform", () => {
     );
   });
 
-  describe("Locations and Copy states", () => {
-    async function locations() {
-      const { rows } = await db.query(
-        "select * from public.location order by code"
-      );
-      return rows;
-    }
-
-    it("should keep only the places a Copy lives as Locations, dropping the other codes by a named rule", async () => {
-      await loadStagingFixture(db, { location: legacyLocations });
-
-      const { exitCode, report, summary } = await runTransform();
-
-      expect(exitCode).toBe(0);
-      expect(await locations()).toEqual([
-        { code: "BS", description: "Friendly Records" },
-        { code: "CA", description: "Ex-Rental Cabinet" },
-        { code: "DT", description: "Dead Title storage" },
-        { code: "IL", description: "Internal Lockup" },
-        { code: "MA", description: "Main Store" },
-        { code: "TO", description: "Lazy Dog" },
-      ]);
-      expect(report.tables).toContainEqual({
-        source: "legacy.location",
-        target: "public.location",
-        read: 18,
-        written: 6,
-        dropped: { "Location code is not a place": 12 },
-        rejected: {},
-        difference: 0,
-        balanced: true,
-      });
-      expect(summary).toContain("    dropped 12: Location code is not a place");
-    });
-
-    it("should resolve codes differing only by case or trailing spaces to one Location", async () => {
-      await loadStagingFixture(db, {
-        location: [
-          legacyLocation("ma ", "ma (duplicate)"),
-          legacyLocation("MA", "Main Store"),
-          legacyLocation("Il"),
-        ],
-      });
-
-      const { exitCode, report } = await runTransform();
-
-      expect(exitCode).toBe(0);
-      expect(await locations()).toEqual([
-        { code: "IL", description: "Il" },
-        { code: "MA", description: "Main Store" },
-      ]);
-      expect(report.tables).toContainEqual(
-        expect.objectContaining({
-          source: "legacy.location",
-          dropped: { "Duplicate Location code once trimmed and uppercased": 1 },
-          balanced: true,
-        })
-      );
-    });
-
-    it.each([" ", "0", "-1"])(
-      "should reject a Location with the blank or placeholder code %j",
-      async (code) => {
-        await loadStagingFixture(db, {
-          location: [legacyLocation("MA"), legacyLocation(code, "None")],
-        });
-
-        const { exitCode } = await runTransform();
-
-        expect(exitCode).toBe(0);
-        expect(await locations()).toEqual([{ code: "MA", description: "MA" }]);
-        expect(await rejects()).toEqual([
-          {
-            source_table: "legacy.location",
-            source_key: code,
-            reason: "Location code is blank or a placeholder",
-          },
-        ]);
-      }
-    );
-
+  describe("Copy states", () => {
     it("should have the five Copy states, and account for the legacy status codes they replace", async () => {
       await loadStagingFixture(db, { status: legacyStatuses });
 
@@ -5235,7 +5134,6 @@ describe("transform", () => {
           release: [legacyRelease({ releaseid: 10, titleid: 1234 })],
         },
       ],
-      ["Location", { location: [...legacyLocations, legacyLocation(" ma", "Main")] }],
       ["Language", { language: [...legacyLanguages, legacyLanguage("Gb", "english")] }],
     ])(
       "should list a %s collision too",
@@ -5257,10 +5155,9 @@ describe("transform", () => {
       await loadStagingFixture(
         db,
         withCopies([], {
-          // Neither Format has a Release, and neither drawer is a Location.
+          // Neither Format has a Release.
           format: [legacyFormat("VHS"), legacyFormat("vhs ")],
           release: [],
-          location: [legacyLocation("HI"), legacyLocation("hi ")],
         })
       );
 
@@ -5287,7 +5184,6 @@ describe("transform", () => {
         legacyRelease({ releaseid: 3, titleid: 2, formatid: "DVD" }),
         legacyRelease({ releaseid: 4, titleid: 3, formatid: "BR" }),
       ],
-      location: [...legacyLocations, legacyLocation("ma ")],
       status: legacyStatuses,
       item: [
         legacyItem({ itemid: "1-XA", releaseid: 1 }),
@@ -5356,7 +5252,6 @@ describe("transform", () => {
         "select * from public.title order by title_number",
         "select * from public.format order by code",
         "select * from public.release order by id",
-        "select * from public.location order by code",
         "select * from public.copy_state order by code",
         "select * from public.copy order by id",
         "select * from public.language order by code",
@@ -5398,7 +5293,7 @@ describe("transform", () => {
       expect.objectContaining({ title: "Possible duplicate Titles", rows: 2 })
     );
     expect(first.report.reviewLists).toContainEqual(
-      expect.objectContaining({ title: "Case and spacing collisions", rows: 6 })
+      expect.objectContaining({ title: "Case and spacing collisions", rows: 5 })
     );
     expect(second.reviewLists).toEqual(first.reviewLists);
     expect([
@@ -6014,7 +5909,6 @@ describe("transform", () => {
         ["legacy.title", 2],
         ["legacy.format", 0],
         ["legacy.release", 0],
-        ["legacy.location", 0],
         ["legacy.status", 0],
         ["legacy.item", 0],
         ["legacy.language", 0],
