@@ -143,6 +143,19 @@ export const largeBalances: ReviewList = {
   facts: ["Member number", "Name", "Legacy Balance", "Last Rental date"],
 };
 
+/**
+ * Open Rentals of Copies the old system says are in stock that went out two or more years before
+ * the legacy data's as-of time, for staff to check the shelf for. The default takes the Copy as
+ * returned at the as-of time. A decision keeps it Out or ends it as Never returned instead. It
+ * names Members, so its filled-in file is a member override file, never in git.
+ */
+export const shelfChecks: ReviewList = {
+  name: "shelf-checks",
+  title: "Shelf checks",
+  audience: "staff",
+  facts: ["Copy label", "Title number", "Title", "Member number", "Member", "Out date"],
+};
+
 /** The lists `transform` writes. */
 export const reviewLists: ReviewList[] = [
   junkLookingTitles,
@@ -153,6 +166,7 @@ export const reviewLists: ReviewList[] = [
   placeholderLookups,
   caseAndSpacingCollisions,
   largeBalances,
+  shelfChecks,
 ];
 
 /** A list's file name, in a run's folder and in the overrides folder. */

@@ -148,6 +148,13 @@ export interface Rentals {
   returnedBeforeOutEarlierDay: number;
   /** Rentals legacy records as due before they went out, each taken as due when it went out. */
   dueBeforeOut: number;
+  /**
+   * Rentals on the "Shelf checks" list, by what became of them: taken as returned at the as-of
+   * time, kept Out or ended as Never returned.
+   */
+  shelfChecks: { returned: number; out: number; neverReturned: number };
+  /** How many of those a decision on the list chose for, rather than the default. */
+  shelfChecksReviewed: number;
 }
 
 export interface Reconciliation {
@@ -424,6 +431,23 @@ const hardChecks = [
        order by x.id`,
   },
   {
+    name: "Every legacy open Rental is Out, Never returned, or on the Shelf checks list and ended as decided there",
+    // Legacy records no return for an open Rental, so one taken as returned must have been on the
+    // list, for staff to check the shelf, and one on the list ends as its decision says. Those
+    // left out are accounted for as dropped or rejected.
+    failingKeys: `
+      select x.id::text as key
+        from legacy.member_rental s
+        join shop.rental x on x.id = s.rentalid
+        left join pipeline.shelf_check c on c.rental_id = x.id
+       where s.indate is null
+         and case
+               when c.rental_id is null then x.ending = 'returned'
+               else x.ending is distinct from nullif(c.decision, 'out')
+             end
+       order by x.id`,
+  },
+  {
     // Legacy passwords are plaintext and must never be carried over (ADR-0003).
     name: `No column in ${cleanSchemas.join(" or ")} has a name containing "password"`,
     failingKeys: `
@@ -635,7 +659,14 @@ async function rentals(client: ClientBase): Promise<Rentals> {
               as "returnedBeforeOutSameDay",
             count(*) filter (where s.indate::date < s.outdate::date)::int
               as "returnedBeforeOutEarlierDay",
-            count(*) filter (where s.duedate < s.outdate)::int as "dueBeforeOut"
+            count(*) filter (where s.duedate < s.outdate)::int as "dueBeforeOut",
+            (select json_build_object(
+                      'returned', count(*) filter (where decision = 'returned'),
+                      'out', count(*) filter (where decision = 'out'),
+                      'neverReturned', count(*) filter (where decision = 'never_returned'))
+               from pipeline.shelf_check) as "shelfChecks",
+            (select count(*) filter (where reviewed)::int from pipeline.shelf_check)
+              as "shelfChecksReviewed"
        from shop.rental x
        left join legacy.member_rental s on s.rentalid = x.id`
   );

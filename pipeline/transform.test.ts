@@ -79,6 +79,9 @@ describe("transform", () => {
     return rows;
   }
 
+  /** Out for days, not years, as of every fixture's as-of time: a current loan. */
+  const outRecently = { outdate: "2026-09-28 16:20:00", duedate: "2026-10-05 00:00:00" };
+
   /** Titles 1234 and 5678 with a DVD Release each (10 and 20), and the given Copies. */
   function withCopies(
     item: StagingRow[],
@@ -5236,6 +5239,7 @@ describe("transform", () => {
         legacyItem({ itemid: "1-xb", releaseid: 1, locationid: "DE" }),
         legacyItem({ itemid: "2-XA", releaseid: 3, locationid: "DE" }),
         legacyItem({ itemid: "3-XA", releaseid: 4, statusid: "DA" }),
+        legacyItem({ itemid: "1-XC", releaseid: 1 }),
       ],
       itemaudit: [legacyItemAudit("1-XA"), legacyItemAudit("3-XZ")],
       rental: [
@@ -5295,12 +5299,14 @@ describe("transform", () => {
         legacyMember({ memberid: 3, cardid: 64183 }),
       ],
       member_rental: [
-        legacyMemberRental({ rentalid: 1, itemid: "1-XA", memberid: 1, indate: null }),
+        legacyMemberRental({ rentalid: 1, itemid: "1-XA", memberid: 1, ...outRecently, indate: null }),
         legacyMemberRental({ rentalid: 2, itemid: "1-xb", memberid: 2, indate: "2012-03-01 10:00:00" }),
         legacyMemberRental({ rentalid: 3, itemid: "1-XZ", memberid: 2, indate: null }),
         legacyMemberRental({ rentalid: 4, itemid: "9-XA", memberid: 1 }),
         legacyMemberRental({ rentalid: 5, itemid: "1-XA", memberid: 9 }),
         legacyMemberRental({ rentalid: 6, itemid: "3-XA", memberid: 3 }),
+        // Open since 2012, so on the Shelf checks list.
+        legacyMemberRental({ rentalid: 7, itemid: "1-XC", memberid: 1, indate: null }),
       ],
     });
 
@@ -5375,7 +5381,10 @@ describe("transform", () => {
       first.report.members,
       first.report.rentals,
     ]);
-    expect(first.report.rentals).toMatchObject({ count: 3, out: 1, neverReturned: 1 });
+    expect(first.report.rentals).toMatchObject({ count: 4, out: 1, neverReturned: 1 });
+    expect(first.report.reviewLists).toContainEqual(
+      expect.objectContaining({ title: "Shelf checks", rows: 1 })
+    );
   });
 
   describe("Website salvage", () => {
@@ -6500,7 +6509,7 @@ describe("transform", () => {
             {
               file: "large-balance.csv",
               row: null,
-              problem: "Not a member override file: they are large-balances.csv",
+              problem: "Not a member override file: they are large-balances.csv and shelf-checks.csv",
             },
           ],
         ],
@@ -6883,7 +6892,7 @@ describe("transform", () => {
             legacyItem({ itemid: "1234-XE", releaseid: 10, locationid: "ST" }),
           ],
           member_rental: [
-            legacyMemberRental({ rentalid: 1, itemid: "1234-XA", ...open }),
+            legacyMemberRental({ rentalid: 1, itemid: "1234-XA", ...open, ...outRecently }),
             legacyMemberRental({ rentalid: 2, itemid: "1234-XB", ...open }),
             legacyMemberRental({ rentalid: 3, itemid: "1234-XC", ...open }),
             legacyMemberRental({ rentalid: 4, itemid: "1234-XD", ...open }),
@@ -6947,7 +6956,7 @@ describe("transform", () => {
             legacyItem({ itemid: "1234-XB", releaseid: 10, locationid: "MI" }),
           ],
           member_rental: [
-            legacyMemberRental({ rentalid: 1, itemid: "1234-XA", indate: null }),
+            legacyMemberRental({ rentalid: 1, itemid: "1234-XA", ...outRecently, indate: null }),
             legacyMemberRental({ rentalid: 2, itemid: "1234-XA", ...out, indate: "2012-03-02 09:05:00" }),
             legacyMemberRental({ rentalid: 3, itemid: "1234-XA", ...out, indate: "2012-02-28 10:00:00" }),
             legacyMemberRental({ rentalid: 4, itemid: "1234-XZ", ...out, duedate: "2012-02-27 00:00:00", indate: null }),
@@ -6969,6 +6978,8 @@ describe("transform", () => {
         returnedBeforeOutSameDay: 1,
         returnedBeforeOutEarlierDay: 1,
         dueBeforeOut: 1,
+        shelfChecks: { returned: 0, out: 0, neverReturned: 0 },
+        shelfChecksReviewed: 0,
       });
       expect(summary).toContain(
         [
@@ -6991,8 +7002,8 @@ describe("transform", () => {
         db,
         withMembers({
           member_rental: [
-            legacyMemberRental({ rentalid: 1, itemid: "1234-XA", indate: null }),
-            legacyMemberRental({ rentalid: 2, itemid: "1234-xa", indate: null, memberid: 1043 }),
+            legacyMemberRental({ rentalid: 1, itemid: "1234-XA", ...outRecently, indate: null }),
+            legacyMemberRental({ rentalid: 2, itemid: "1234-xa", ...outRecently, indate: null, memberid: 1043 }),
           ],
         })
       );
@@ -7011,15 +7022,297 @@ describe("transform", () => {
       );
     });
 
+    describe("Shelf checks", () => {
+      const shelfChecksList = "review-lists/staff/shelf-checks.csv";
+      /** The fixture's as-of time, 2026-10-01 18:04:12 in Bristol, in British Summer Time. */
+      const asOfMoment = new Date("2026-10-01T17:04:12Z");
+
+      it("should list an open Rental of an in-stock Copy out for two years or more for Dave or staff, taking it as returned at the as-of time by default", async () => {
+        await loadStagingFixture(
+          db,
+          withMembers({
+            item: [
+              legacyItem({ itemid: "1234-XA", releaseid: 10 }),
+              legacyItem({ itemid: "1234-XB", releaseid: 10 }),
+              legacyItem({ itemid: "5678-XA", releaseid: 20 }),
+            ],
+            member_rental: [
+              // Exactly two years before the as-of time.
+              legacyMemberRental({ rentalid: 1, itemid: "1234-XA", memberid: 1043, outdate: "2024-10-01 18:04:12", indate: null }),
+              legacyMemberRental({ rentalid: 2, itemid: " 5678-xa", outdate: "2019-05-03 10:00:00", indate: null }),
+              // Just under.
+              legacyMemberRental({ rentalid: 3, itemid: "1234-XB", outdate: "2024-10-01 18:04:13", indate: null }),
+            ],
+          })
+        );
+
+        const { exitCode, report, summary, reviewLists } = await runTransform();
+
+        expect(exitCode).toBe(0);
+        expect(reviewLists[shelfChecksList]).toEqual(
+          [
+            "﻿Copy label,Title number,Title,Member number,Member,Out date,Default,Decision",
+            "1234-XA,1234,THE THIRD MAN,1043,Anna Schmidt,2024-10-01,Returned,",
+            "5678-XA,5678,BRIEF ENCOUNTER,1042,Holly Martins,2019-05-03,Returned,",
+            "",
+          ].join("\n")
+        );
+        expect(report.reviewLists).toContainEqual({
+          file: shelfChecksList,
+          title: "Shelf checks",
+          audience: "staff",
+          rows: 2,
+        });
+        expect(summary).toContain(`  ${shelfChecksList}: 2 rows, for Dave or staff`);
+        expect(report.rentals).toMatchObject({
+          shelfChecks: { returned: 2, out: 0, neverReturned: 0 },
+          shelfChecksReviewed: 0,
+        });
+        expect(summary).toContain(
+          [
+            "  2 on the Shelf checks list: 2 taken as returned at the as-of time, 0 Out, 0 Never returned",
+            "  0 shelf checks decided by review",
+          ].join("\n")
+        );
+        expect((await rentals()).map((r) => [r.id, r.copy, r.ending, r.returned_at])).toEqual([
+          [1, "1234-XA", "returned", asOfMoment],
+          [2, "5678-XA", "returned", asOfMoment],
+          [3, "1234-XB", null, null],
+        ]);
+      });
+
+      it("should measure two years from the legacy data's as-of time, never from when it runs", async () => {
+        await loadStagingFixture(
+          db,
+          withMembers({
+            member_rental: [
+              legacyMemberRental({ rentalid: 1, itemid: "1234-XA", outdate: "2023-06-01 12:00:00", duedate: "2023-06-08 00:00:00", indate: null }),
+            ],
+          })
+        );
+        const asOf = (time: string) =>
+          recordAsOf(db, { time, takenFrom: "the backup's finish time" });
+
+        // Out for more than two years by the time this runs, but not as of the legacy data.
+        await asOf("2025-06-01 11:59:59");
+        for (const run of [1, 2]) {
+          expect([run, (await runTransform()).exitCode]).toEqual([run, 0]);
+          expect((await rentals()).map((r) => [r.id, r.ending, r.returned_at])).toEqual([
+            [1, null, null],
+          ]);
+        }
+
+        await asOf("2025-06-01 12:00:00");
+        const { exitCode, report } = await runTransform();
+
+        expect(exitCode).toBe(0);
+        expect(report.reviewLists).toContainEqual(
+          expect.objectContaining({ title: "Shelf checks", rows: 1 })
+        );
+        expect((await rentals()).map((r) => [r.id, r.ending, r.returned_at])).toEqual([
+          [1, "returned", new Date("2025-06-01T11:00:00Z")],
+        ]);
+      });
+
+      describe("decisions", () => {
+        const decisions = "shelf-checks.csv";
+
+        /** Open since 2019 on four in-stock Copies, so all four are on the list. */
+        const oldOpenRentals = withMembers({
+          item: [
+            legacyItem({ itemid: "1234-XA", releaseid: 10 }),
+            legacyItem({ itemid: "1234-XB", releaseid: 10 }),
+            legacyItem({ itemid: "1234-XC", releaseid: 10 }),
+            legacyItem({ itemid: "5678-XA", releaseid: 20 }),
+            legacyItem({ itemid: "5678-XB", releaseid: 20, locationid: "MI" }),
+          ],
+          member_rental: ["1234-XA", "1234-XB", "1234-XC", "5678-XA"].map((itemid, i) =>
+            legacyMemberRental({ rentalid: i + 1, itemid, outdate: "2019-05-03 10:00:00", indate: null })
+          ),
+        });
+
+        it("should keep a Rental Out, end it as Never returned or take it as returned on a saved decision, on every later run", async () => {
+          await loadStagingFixture(db, oldOpenRentals);
+          const listed = await runTransform();
+          // Staff find 5678-XA on the shelf, 1234-XC gone for good, and leave 1234-XB blank.
+          const filledIn = listed.reviewLists[shelfChecksList]
+            .replace("1234-XA,1234,THE THIRD MAN,1042,Holly Martins,2019-05-03,Returned,", "1234-XA,1234,THE THIRD MAN,1042,Holly Martins,2019-05-03,Returned,Out")
+            .replace("1234-XC,1234,THE THIRD MAN,1042,Holly Martins,2019-05-03,Returned,", "1234-XC,1234,THE THIRD MAN,1042,Holly Martins,2019-05-03,Returned,Never returned")
+            .replace("5678-XA,5678,BRIEF ENCOUNTER,1042,Holly Martins,2019-05-03,Returned,", "5678-XA,5678,BRIEF ENCOUNTER,1042,Holly Martins,2019-05-03,Returned,Returned")
+            // Kept from an earlier list, though its Rental is no longer on it: Returned does no
+            // harm, so it decides nothing.
+            .concat("5678-XB,5678,BRIEF ENCOUNTER,1042,Holly Martins,2018-01-05,Returned,Returned\n");
+
+          for (const later of [1, 2]) {
+            const run = await runTransform({}, { [decisions]: filledIn });
+
+            expect([later, run.exitCode]).toEqual([later, 0]);
+            expect(run.report.invalidOverrides).toEqual([]);
+            expect(run.report.checks.every((c) => c.passed)).toBe(true);
+            expect(run.report.rentals).toMatchObject({
+              shelfChecks: { returned: 2, out: 1, neverReturned: 1 },
+              shelfChecksReviewed: 3,
+            });
+            expect(run.summary).toContain(
+              [
+                "  4 on the Shelf checks list: 2 taken as returned at the as-of time, 1 Out, 1 Never returned",
+                "  3 shelf checks decided by review",
+              ].join("\n")
+            );
+            expect((await rentals()).map((r) => [r.id, r.copy, r.ending, r.returned_at])).toEqual([
+              [1, "1234-XA", null, null],
+              [2, "1234-XB", "returned", asOfMoment],
+              [3, "1234-XC", "never_returned", null],
+              [4, "5678-XA", "returned", asOfMoment],
+            ]);
+            // The list still shows every Rental needing a shelf check, for the decisions to stay
+            // beside.
+            expect(run.reviewLists[shelfChecksList]).toEqual(listed.reviewLists[shelfChecksList]);
+          }
+        });
+
+        it.each([
+          ["Out", null],
+          [" out ", null],
+          ["Never returned", "never_returned"],
+          ["NEVER-RETURNED", "never_returned"],
+          ["neverreturned", "never_returned"],
+          ["returned", "returned"],
+        ])("should read the decision %p as ending the Rental %p, null for Out", async (decision, ending) => {
+          await loadStagingFixture(db, oldOpenRentals);
+
+          const { exitCode, report } = await runTransform(
+            {},
+            // Copy labels are read as the transform normalises them.
+            { [decisions]: formatCsv([["Copy label", "Decision"], [" 1234-xa", decision]]) }
+          );
+
+          expect(exitCode).toBe(0);
+          expect(report.invalidOverrides).toEqual([]);
+          expect((await rentals()).map((r) => [r.copy, r.ending])).toContainEqual(["1234-XA", ending]);
+        });
+
+        it.each([
+          [
+            "with no Decision column",
+            { [decisions]: "Copy label,Default\n1234-XA,Out\n" },
+            [{ file: decisions, row: 1, problem: "No Decision column" }],
+          ],
+          [
+            "with no Copy label column",
+            { [decisions]: "Title number,Decision\n1234,Out\n" },
+            [{ file: decisions, row: 1, problem: "No Copy label column" }],
+          ],
+          [
+            "with a decision that isn't Returned, Out or Never returned",
+            { [decisions]: "Copy label,Decision\n1234-XA,Lost\n1234-XB,Not returned\n" },
+            [
+              { file: decisions, row: 2, problem: 'Decision "Lost" is not Returned, Out or Never returned' },
+              { file: decisions, row: 3, problem: 'Decision "Not returned" is not Returned, Out or Never returned' },
+            ],
+          ],
+          [
+            "with a blank Copy label",
+            { [decisions]: "Copy label,Decision\n ,Out\n" },
+            [{ file: decisions, row: 2, problem: "Copy label is blank" }],
+          ],
+          [
+            "naming no Copy",
+            { [decisions]: "Copy label,Decision\n9999-XA,Out\n9999-xb,Returned\n" },
+            [
+              { file: decisions, row: 2, problem: "No Copy has Copy label 9999-XA" },
+              { file: decisions, row: 3, problem: "No Copy has Copy label 9999-XB" },
+            ],
+          ],
+          [
+            "naming a Copy with no Rental on the list",
+            // 5678-XB is missing, and has no Rental at all.
+            { [decisions]: "Copy label,Decision\n5678-XB,Out\n" },
+            [{ file: decisions, row: 2, problem: "Copy label 5678-XB is not on the Shelf checks list" }],
+          ],
+          [
+            "with contradictory rows",
+            // Out and out agree.
+            { [decisions]: "Copy label,Decision\n1234-XA,Out\n1234-xa,Never returned\n1234-XB,Returned\n1234-XA,out\n" },
+            [
+              { file: decisions, row: 2, problem: "Contradicts row 3" },
+              { file: decisions, row: 3, problem: "Contradicts rows 2 and 5" },
+              { file: decisions, row: 5, problem: "Contradicts row 3" },
+            ],
+          ],
+          [
+            "under an unknown name",
+            { "shelf-check.csv": "Copy label,Decision\n1234-XA,Out\n" },
+            [
+              {
+                file: "shelf-check.csv",
+                row: null,
+                problem: "Not a member override file: they are large-balances.csv and shelf-checks.csv",
+              },
+            ],
+          ],
+        ])(
+          "should fail the run on a member override file %s, naming the file and row, and apply nothing in it",
+          async (_, files, invalidOverrides) => {
+            await loadStagingFixture(db, oldOpenRentals);
+
+            const { exitCode, report, summary } = await runTransform({}, files);
+
+            expect(exitCode).toBe(1);
+            expect(report.invalidOverrides).toEqual(invalidOverrides);
+            expect(report.checks).toContainEqual(
+              expect.objectContaining({
+                name: "All override files are valid",
+                passed: false,
+                failures: invalidOverrides.length,
+              })
+            );
+            const [first] = invalidOverrides;
+            const where = first.row === null ? first.file : `${first.file} row ${first.row}`;
+            expect(summary).toContain(`  ${where}: ${first.problem}`);
+            // Nothing in an invalid row is applied, so every Rental on the list is returned.
+            expect((await rentals()).map((r) => [r.id, r.ending])).toEqual([
+              [1, "returned"],
+              [2, "returned"],
+              [3, "returned"],
+              [4, "returned"],
+            ]);
+          }
+        );
+
+        it("should fail the run on a shelf-checks file in the tracked overrides folder, never reading it", async () => {
+          await loadStagingFixture(db, oldOpenRentals);
+
+          const { exitCode, report } = await runTransform({
+            [decisions]: "Copy label,Decision\n1234-XA,Out\n",
+          });
+
+          expect(exitCode).toBe(1);
+          expect(report.invalidOverrides).toEqual([
+            {
+              file: decisions,
+              row: null,
+              problem:
+                "A member override file: it names Members, so it belongs in the untracked member-overrides folder, never in git",
+            },
+          ]);
+          expect((await rentals()).map((r) => [r.copy, r.ending])).toContainEqual(["1234-XA", "returned"]);
+        });
+      });
+    });
+
     describe("hard checks", () => {
       const ofCopyTitle =
         "Every Rental has a Title, and every Rental with a Copy is of its Copy's Title";
       const outOnce = "No Copy has two Rentals Out";
       const outInStock = "No Rental is Out on a Copy that isn't in stock";
+      const openResolved =
+        "Every legacy open Rental is Out, Never returned, or on the Shelf checks list and ended as decided there";
 
       /**
        * 1234-XA in stock, Out on Rental 1 and returned on Rental 2; 1234-XB missing, Never
-       * returned on Rental 3; and Rental 4 of a hard-deleted Copy of 5678.
+       * returned on Rental 3; Rental 4 of a hard-deleted Copy of 5678; and 1234-XC in stock, open
+       * since 2012 on Rental 5, so taken as returned after a shelf check.
        */
       async function transformRentals() {
         await loadStagingFixture(
@@ -7028,12 +7321,14 @@ describe("transform", () => {
             item: [
               legacyItem({ itemid: "1234-XA", releaseid: 10 }),
               legacyItem({ itemid: "1234-XB", releaseid: 10, locationid: "MI" }),
+              legacyItem({ itemid: "1234-XC", releaseid: 10 }),
             ],
             member_rental: [
-              legacyMemberRental({ rentalid: 1, itemid: "1234-XA", indate: null }),
+              legacyMemberRental({ rentalid: 1, itemid: "1234-XA", ...outRecently, indate: null }),
               legacyMemberRental({ rentalid: 2, itemid: "1234-XA" }),
               legacyMemberRental({ rentalid: 3, itemid: "1234-XB", indate: null }),
               legacyMemberRental({ rentalid: 4, itemid: "5678-XZ" }),
+              legacyMemberRental({ rentalid: 5, itemid: "1234-XC", indate: null }),
             ],
           })
         );
@@ -7053,11 +7348,11 @@ describe("transform", () => {
         }
       }
 
-      it("should pass when every Rental is of its Copy's Title, and a Copy is Out at most once and only in stock", async () => {
+      it("should pass when every Rental is of its Copy's Title, a Copy is Out at most once and only in stock, and every open Rental is resolved", async () => {
         const { exitCode, report, summary } = await transformRentals();
 
         expect(exitCode).toBe(0);
-        for (const name of [ofCopyTitle, outOnce, outInStock]) {
+        for (const name of [ofCopyTitle, outOnce, outInStock, openResolved]) {
           expect(report.checks).toContainEqual({ name, passed: true, failures: 0, examples: [] });
           expect(summary).toContain(`ok    ${name}`);
         }
@@ -7112,6 +7407,25 @@ describe("transform", () => {
           passed: false,
           failures: 1,
           examples: ["1"],
+        });
+      });
+
+      it("should fail when a legacy open Rental is taken as returned without a shelf check, or doesn't end as decided on the list", async () => {
+        expect((await transformRentals()).exitCode).toBe(0);
+
+        const broken = await reconcileChanged([
+          // Out, as legacy records it, but now returned.
+          "update shop.rental set ending = 'returned', returned_at = out_at where id = 1",
+          // On the list as returned, but Never returned.
+          "update shop.rental set ending = 'never_returned', returned_at = null where id = 5",
+        ]);
+
+        expect(broken.passed).toBe(false);
+        expect(broken.checks).toContainEqual({
+          name: openResolved,
+          passed: false,
+          failures: 2,
+          examples: ["1", "5"],
         });
       });
     });

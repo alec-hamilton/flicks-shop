@@ -32,6 +32,16 @@ resolved as (
       when l.legacy_returned_at is not null then 'returned'
       when c.id is null or c.copy_state_code <> 'in_stock' then 'never_returned'
     end as ending,
+    -- But one that went out two or more years before the as-of time, never the time the
+    -- transform runs, needs a shelf check first, even on an in-stock Copy.
+    coalesce(
+      l.legacy_returned_at is null
+        and c.copy_state_code = 'in_stock'
+        and l.outdate <= pg_temp.as_of() - interval '2 years',
+      false
+    ) as needs_shelf_check,
+    -- The day it went out, in the shop's local time.
+    l.outdate::date as out_date,
     pg_temp.pence(l.rentalcost) as rental_price_pence,
     pg_temp.pence(l.overduecost) as overdue_rate_pence,
     l.memberid not in (select memberid from legacy.member) as member_deleted,
@@ -82,6 +92,69 @@ select 'legacy.member_rental', id::text, reject_reason, source_row
  where reject_reason is not null
  order by id;
 
+-- Shelf checks: each Rental written that needs one goes on the "Shelf checks" review list for
+-- Dave or staff, to check the shelf for its Copy before cutover. By default its Copy is taken as
+-- returned at the as-of time.
+insert into pipeline.shelf_check (rental_id, decision, reviewed)
+select id, 'returned', false
+  from member_rental_candidate
+ where needs_shelf_check and drop_rule is null and reject_reason is null
+ order by id;
+
+insert into pipeline.review_list_row (list, facts, default_decision)
+select
+  'shelf-checks',
+  jsonb_build_object(
+    'Copy label', c.label,
+    'Title number', k.title_number,
+    'Title', t.name,
+    'Member number', m.member_number,
+    'Member', concat_ws(' ', m.forenames, m.surname),
+    'Out date', k.out_date
+  ),
+  'Returned'
+from pipeline.shelf_check s
+join member_rental_candidate k on k.id = s.rental_id
+join public.copy c on c.id = k.copy_id
+join public.title t on t.title_number = k.title_number
+join shop.member m on m.id = k.member_id
+order by k.title_number, c.label collate "C", k.id;
+
+-- Shelf checks decisions (shelf-checks.csv in the member-overrides folder), after the Large
+-- Balances decisions: Out keeps a Rental Out and Never returned ends it so, in place of Returned,
+-- the default. An invalid decision is recorded and fails the run; it decides nothing.
+create temp table shelf_check_decision on commit drop as
+select
+  d.*,
+  c.id as copy_id,
+  case
+    when c.id is null then format('No Copy has Copy label %s', d.copy_label)
+    -- Returned does no harm for a Copy whose Rental is no longer on the list, but any other
+    -- decision would end a Rental no one was asked to check.
+    when d.decision <> 'returned' and not exists (
+           select 1
+             from pipeline.shelf_check s
+             join member_rental_candidate k on k.id = s.rental_id
+            where k.copy_id = c.id)
+      then format('Copy label %s is not on the Shelf checks list', d.copy_label)
+  end as problem
+from override_shelf_check_decision d
+left join public.copy c on c.label = d.copy_label;
+
+insert into pipeline.invalid_override (file, row_in_file, problem)
+select file, row_in_file, problem
+  from shelf_check_decision
+ where problem is not null
+ order by file, row_in_file;
+
+-- Valid rows deciding the same Copy agree, so each Rental on the list takes one decision.
+update pipeline.shelf_check s
+   set decision = d.decision, reviewed = true
+  from member_rental_candidate k,
+       (select distinct copy_id, decision from shelf_check_decision where problem is null) d
+ where k.id = s.rental_id
+   and d.copy_id = k.copy_id;
+
 -- The legacy primary key rules out a repeated RentalID, and the old system returns a Copy's open
 -- Rental before it goes out again, so there is no rule for either. If one ever happens, the extra
 -- Rental is left out here and fails reconciliation as unaccounted for.
@@ -90,11 +163,19 @@ insert into shop.rental (
   rental_price_pence, overdue_rate_pence, provenance
 )
 select
-  id, member_id, title_number, copy_id, copy_label, out_at, due_at, returned_at, ending,
-  rental_price_pence, overdue_rate_pence, 'legacy_2001_onwards'
-from member_rental_candidate
-where drop_rule is null and reject_reason is null
-order by id
+  k.id, k.member_id, k.title_number, k.copy_id, k.copy_label, k.out_at, k.due_at,
+  -- One on the Shelf checks list ends as decided there: returned at the as-of time, Out or Never
+  -- returned.
+  case
+    when s.rental_id is null then k.returned_at
+    when s.decision = 'returned' then pg_temp.moment(pg_temp.as_of())
+  end,
+  case when s.rental_id is null then k.ending else nullif(s.decision, 'out') end,
+  k.rental_price_pence, k.overdue_rate_pence, 'legacy_2001_onwards'
+from member_rental_candidate k
+left join pipeline.shelf_check s on s.rental_id = k.id
+where k.drop_rule is null and k.reject_reason is null
+order by k.id
 on conflict do nothing;
 
 -- Rentals made after cutover are numbered after every legacy one. Marked as used up to the

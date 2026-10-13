@@ -119,12 +119,12 @@ None occur in the October 2026 backup, so a way to choose another row waits unti
 ## Member override files
 
 Decisions about named Members never go in git. They are member override files, in the untracked
-`member-overrides/` folder at the repo root, or the folder `MEMBER_OVERRIDES_DIR` names, which
-must not be inside this one. A member override file in this folder fails the run and decides
-nothing. They are checked like the files above: their columns and values, the Members they name
-and rows that contradict each other. Any other file in that folder, apart from a README, fails
-the run. A missing folder decides nothing. The folder is destroyed along with the legacy backups
-within six months of go-live.
+`member-overrides/` folder at the repo root, or the folder `MEMBER_OVERRIDES_DIR` names, which must
+not be inside this one. A member override file in this folder fails the run and decides nothing.
+They are checked like the files above: their columns and values, the Members and Copies they name
+and rows that contradict each other. Any other file in that folder, apart from a README, fails the
+run. A missing folder decides nothing. The folder is destroyed along with the legacy backups within
+six months of go-live.
 
 - **`large-balances.csv`** (Member number, Decision). The review list of Members whose legacy
   Balance, rounded to pence, is over £100 either way, for Dave or staff, with their name and last
@@ -136,6 +136,16 @@ within six months of go-live.
   for a Member on the list. The list keeps showing the legacy Balance, and a decision replaces
   whatever legacy Balance a later backup has, so after restoring a fresh backup check the decided
   rows' legacy Balances against the new list.
+- **`shelf-checks.csv`** (Copy label, Decision). The review list of open Rentals that went out two
+  or more years before the legacy data's as-of time, never the time the transform runs, of Copies
+  the old system says are in stock, for Dave or staff to check the shelf for each Copy before
+  cutover. Each row has the Copy label, the Title number and name, the Member number and name of the
+  Member who has it and the day it went out, and is keyed by its Copy label. Returned, the default,
+  takes the Copy as returned at the as-of time. Out keeps the Rental Out, and Never returned ends it
+  so. A Copy label is read trimmed and uppercased, and must name a Copy in the catalogue. A decision
+  other than Returned must be for a Copy whose Rental is on the list. An open Rental of an in-stock
+  Copy out for less than two years stays Out, and one of a Copy that isn't in stock, or is no longer
+  in the catalogue, is Never returned; neither goes on the list.
 
 ## Order
 

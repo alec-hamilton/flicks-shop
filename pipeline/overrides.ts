@@ -12,6 +12,7 @@ import {
   possibleDuplicatePeople,
   possibleDuplicateTitles,
   reviewListFile,
+  shelfChecks,
 } from "./reviewLists";
 import { tmdbMediaTypes } from "./tmdb";
 import {
@@ -453,6 +454,11 @@ const tmdbMatches: OverrideFile = {
   },
 };
 
+/** A decision as written, lowercased without spaces or hyphens, so "As is" and "as-is" agree. */
+function decisionWord(written: string): string {
+  return written.toLowerCase().replace(/[\s-]/g, "");
+}
+
 /**
  * The Balance in pence a decision on the "Large Balances" list sets: null for As-is, 0 for Zero,
  * or an amount in pounds, negative when the Member owes, such as -599.04 or -£1,000. Or what is
@@ -461,7 +467,7 @@ const tmdbMatches: OverrideFile = {
 function readBalanceDecision(
   written: string
 ): { pence: number | null } | { problem: string } {
-  const word = written.toLowerCase().replace(/[\s-]/g, "");
+  const word = decisionWord(written);
   if (word === "asis") {
     return { pence: null };
   }
@@ -512,6 +518,41 @@ const largeBalanceDecisions: OverrideFile = {
   },
 };
 
+/** What a decision on the "Shelf checks" list makes of its Rental, as the transform reads it. */
+const shelfCheckOutcomes = new Map([
+  ["returned", "returned"],
+  ["out", "out"],
+  ["neverreturned", "never_returned"],
+]);
+
+/**
+ * Each decision says the Rental on the list of a Copy, by its Copy label, was returned at the
+ * as-of time, the default, is still Out, or was Never returned.
+ */
+const shelfCheckDecisions: OverrideFile = {
+  file: reviewListFile(shelfChecks),
+  columns: ["Copy label", "Decision"],
+  table: "override_shelf_check_decision",
+  // The decision is returned, out or never_returned.
+  tableColumns: { copy_label: "text", decision: "text" },
+  read: (fields) => {
+    const written = fields.Decision.trim();
+    if (written === "") {
+      return null;
+    }
+    const decision = shelfCheckOutcomes.get(decisionWord(written));
+    if (!decision) {
+      return { problem: `Decision "${written}" is not Returned, Out or Never returned` };
+    }
+    // Normalised as the transform normalises Copy labels.
+    const copyLabel = fields["Copy label"].trim().toUpperCase();
+    if (copyLabel === "") {
+      return { problem: "Copy label is blank" };
+    }
+    return { key: copyLabel, values: { copy_label: copyLabel, decision } };
+  },
+};
+
 /**
  * Every override file, in the order overrides apply: Title merges, junk and keep decisions,
  * credit and person decisions, Language decisions, TMDB decisions, then website-edit
@@ -531,8 +572,11 @@ const overrideFiles = [
   placeholderDecisions,
 ];
 
-/** Every member override file, in the order they apply, in a slot after every override file. */
-const memberOverrideFiles = [largeBalanceDecisions];
+/**
+ * Every member override file, in the order they apply, in a slot after every override file:
+ * Large Balances decisions, then Shelf checks decisions.
+ */
+const memberOverrideFiles = [largeBalanceDecisions, shelfCheckDecisions];
 
 /** Something wrong with an override file. The run fails, and the file or row decides nothing. */
 export interface InvalidOverride {

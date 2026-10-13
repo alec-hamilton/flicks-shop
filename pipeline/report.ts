@@ -181,6 +181,8 @@ function formatRentals(rentals: Rentals): string[] {
     returnedBeforeOutSameDay,
     returnedBeforeOutEarlierDay,
     dueBeforeOut,
+    shelfChecks,
+    shelfChecksReviewed,
   } = rentals;
   return [
     `  ${formatQuantity(count, "Rental")}`,
@@ -192,6 +194,10 @@ function formatRentals(rentals: Rentals): string[] {
       `${formatCount(returnedBeforeOutSameDay)} on the same day, ` +
       `${formatCount(returnedBeforeOutEarlierDay)} on an earlier day`,
     `  Due before going out, so taken as due then: ${formatCount(dueBeforeOut)}`,
+    `  ${formatCount(total(shelfChecks))} on the Shelf checks list: ` +
+      `${formatCount(shelfChecks.returned)} taken as returned at the as-of time, ` +
+      `${formatCount(shelfChecks.out)} Out, ${formatCount(shelfChecks.neverReturned)} Never returned`,
+    `  ${formatQuantity(shelfChecksReviewed, "shelf check")} decided by review`,
   ];
 }
 
