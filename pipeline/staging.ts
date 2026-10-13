@@ -2,11 +2,11 @@ import type { ClientBase } from "pg";
 
 /**
  * The staging schemas: raw copies of the source tables, reduced to the columns the clean schemas
- * need. `legacy` holds the legacy catalogue tables, rental history and Members, which `extract`
- * fills from SQL Server, and the legacy data's as-of time. `website` holds what is salvaged from
- * the retiring website database, which `extract website` fills from a copy of it. Tests fill
- * both with fixtures. They live only in the local Postgres and are never part of the Supabase
- * migrations.
+ * need. `legacy` holds the legacy catalogue tables, rental history, Members and their Rentals,
+ * which `extract` fills from SQL Server, and the legacy data's as-of time. `website` holds what
+ * is salvaged from the retiring website database, which `extract website` fills from a copy of
+ * it. Tests fill both with fixtures. They live only in the local Postgres and are never part of
+ * the Supabase migrations.
  */
 
 export type StagingSchema = "legacy" | "website";
@@ -289,21 +289,15 @@ export const legacyTables: StagingTable[] = inSchema("legacy", [
       column("Rolename", "text"),
     ],
   },
-  // Rental history: what was rented and when, for popularity, and from 2001 onwards by which
-  // Member, for the member half. These never extract note, transaction, review, log or password
-  // columns.
+  // Rental history: what was rented and when, for popularity, identifying no one. The member
+  // half stages the Rentals from 2001 onwards again, with their Members, as legacy.member_rental.
+  // These never extract note, transaction, review, log or password columns.
   {
     name: "rental",
     source: "CFusion.Rental",
     target: allTimeRentalCount,
-    // ItemID is the Copy label. MemberID gives each Member their last Rental date on the "Large
-    // Balances" review list. Dropped: NoteID and ReservationID, the due and return dates, the
-    // costs, and RentalID.
-    columns: [
-      column("ItemID", "text"),
-      column("OutDate", "timestamp"),
-      column("MemberID", "integer"),
-    ],
+    // ItemID is the Copy label. Dropped: everything else.
+    columns: [column("ItemID", "text"), column("OutDate", "timestamp")],
   },
   {
     // The 1997–2001 system's Rentals.
@@ -357,6 +351,27 @@ export const legacyTables: StagingTable[] = inSchema("legacy", [
       column("SpecTerms", "double precision"),
       column("ShowOverdues", "integer"),
       column("Balance", "double precision"),
+    ],
+  },
+  {
+    // The Rentals from 2001 onwards, staged apart from the rental history popularity counts, so
+    // each is accounted for against its own target. Popularity still counts every one of them.
+    name: "member_rental",
+    source: "CFusion.Rental",
+    target: "shop.rental",
+    // RentalID is the internal key and ItemID the Copy label. InDate is the returned time, null
+    // while the Rental is open. RentalCost is the rental price and OverdueCost the overdue rate per
+    // day, both floats in pounds. Dropped: ReservationID and NoteID, the never-used reservation and
+    // note links.
+    columns: [
+      column("RentalID", "integer"),
+      column("ItemID", "text"),
+      column("MemberID", "integer"),
+      column("OutDate", "timestamp"),
+      column("DueDate", "timestamp"),
+      column("InDate", "timestamp"),
+      column("RentalCost", "double precision"),
+      column("OverdueCost", "double precision"),
     ],
   },
 ]);

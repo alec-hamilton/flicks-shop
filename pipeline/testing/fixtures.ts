@@ -244,13 +244,31 @@ export function legacyTitlePerson(
   return { id, titleid, personid, roleid, rank, rolename };
 }
 
-/** A legacy Rental, reduced to the Copy label it was of, when it went out and its Member's ID. */
+/** A legacy Rental as popularity stages it: the Copy label it was of and when it went out. */
 export function legacyRental(
   itemid: string | null,
-  outdate: string | null = "2012-03-02 00:00:00",
-  memberid: number | null = null
+  outdate: string | null = "2012-03-02 00:00:00"
 ): StagingRow {
-  return { itemid, outdate, memberid };
+  return { itemid, outdate };
+}
+
+/**
+ * A legacy Rental from 2001 onwards as the member half stages it: Holly Martins's (Member 1042),
+ * out for a week at £3 with an overdue rate of £1 a day and returned three days later, unless the
+ * row says otherwise. Times are the shop's local time, as legacy records them.
+ */
+export function legacyMemberRental(
+  row: StagingRow & { rentalid: number; itemid: string | null }
+): StagingRow {
+  return {
+    memberid: 1042,
+    outdate: "2012-03-02 14:30:00",
+    duedate: "2012-03-09 00:00:00",
+    indate: "2012-03-05 11:15:00",
+    rentalcost: 3,
+    overduecost: 1,
+    ...row,
+  };
 }
 
 /** A Copy label in the legacy Copy audit log (`ItemAudit`). */

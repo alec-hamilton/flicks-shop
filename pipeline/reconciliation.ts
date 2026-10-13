@@ -131,6 +131,25 @@ export interface Members {
   balancesSetByReview: number;
 }
 
+/** The Rentals in the member schema. */
+export interface Rentals {
+  count: number;
+  /** Rentals of a Copy in the catalogue. */
+  withCopy: number;
+  /** Rentals of a Copy no longer in the catalogue, which take their Title from its label. */
+  withoutCopy: number;
+  out: number;
+  neverReturned: number;
+  /**
+   * Rentals legacy records as returned before they went out, on the same day or an earlier one,
+   * each taken as returned when it went out.
+   */
+  returnedBeforeOutSameDay: number;
+  returnedBeforeOutEarlierDay: number;
+  /** Rentals legacy records as due before they went out, each taken as due when it went out. */
+  dueBeforeOut: number;
+}
+
 export interface Reconciliation {
   command: "transform";
   startedAt: string;
@@ -150,6 +169,7 @@ export interface Reconciliation {
   withoutIsoCode: WithoutIsoCode;
   tmdbMatches: TmdbMatches;
   members: Members;
+  rentals: Rentals;
   reviewLists: WrittenReviewList[];
 }
 
@@ -369,6 +389,41 @@ const hardChecks = [
        order by s.memberid`,
   },
   {
+    name: "Every Rental has a Title, and every Rental with a Copy is of its Copy's Title",
+    // A Copy's Title is its Release's.
+    failingKeys: `
+      select x.id::text as key
+        from shop.rental x
+        left join public.title t on t.title_number = x.title_number
+        left join public.copy c on c.id = x.copy_id
+        left join public.release r on r.id = c.release_id
+       where t.title_number is null
+          or x.copy_id is not null and r.title_number is distinct from x.title_number
+       order by x.id`,
+  },
+  {
+    name: "No Copy has two Rentals Out",
+    // A Rental is Out until it ends.
+    failingKeys: `
+      select c.label as key
+        from shop.rental x
+        join public.copy c on c.id = x.copy_id
+       where x.ending is null
+       group by c.label
+      having count(*) > 1
+       order by c.label`,
+  },
+  {
+    name: "No Rental is Out on a Copy that isn't in stock",
+    failingKeys: `
+      select x.id::text as key
+        from shop.rental x
+        left join public.copy c on c.id = x.copy_id
+       where x.ending is null
+         and c.copy_state_code is distinct from 'in_stock'
+       order by x.id`,
+  },
+  {
     // Legacy passwords are plaintext and must never be carried over (ADR-0003).
     name: `No column in ${cleanSchemas.join(" or ")} has a name containing "password"`,
     failingKeys: `
@@ -569,6 +624,24 @@ async function members(client: ClientBase): Promise<Members> {
   return rows[0];
 }
 
+async function rentals(client: ClientBase): Promise<Rentals> {
+  const { rows } = await client.query(
+    `select count(*)::int as count,
+            count(x.copy_id)::int as "withCopy",
+            count(*) filter (where x.copy_id is null)::int as "withoutCopy",
+            count(*) filter (where x.ending is null)::int as out,
+            count(*) filter (where x.ending = 'never_returned')::int as "neverReturned",
+            count(*) filter (where s.indate < s.outdate and s.indate::date = s.outdate::date)::int
+              as "returnedBeforeOutSameDay",
+            count(*) filter (where s.indate::date < s.outdate::date)::int
+              as "returnedBeforeOutEarlierDay",
+            count(*) filter (where s.duedate < s.outdate)::int as "dueBeforeOut"
+       from shop.rental x
+       left join legacy.member_rental s on s.rentalid = x.id`
+  );
+  return rows[0];
+}
+
 async function writtenReviewLists(
   client: ClientBase
 ): Promise<WrittenReviewList[]> {
@@ -699,6 +772,7 @@ export async function reconcile(
     withoutIsoCode: await withoutIsoCode(client),
     tmdbMatches: await tmdbMatches(client),
     members: await members(client),
+    rentals: await rentals(client),
     reviewLists: await writtenReviewLists(client),
   };
 }

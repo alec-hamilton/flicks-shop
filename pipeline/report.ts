@@ -10,6 +10,7 @@ import {
   type Members,
   type Popularity,
   type Reconciliation,
+  type Rentals,
   type RowCountCheck,
   type TableAccounting,
   type TmdbMatches,
@@ -170,6 +171,30 @@ function formatMembers(members: Members): string[] {
   ];
 }
 
+function formatRentals(rentals: Rentals): string[] {
+  const {
+    count,
+    withCopy,
+    withoutCopy,
+    out,
+    neverReturned,
+    returnedBeforeOutSameDay,
+    returnedBeforeOutEarlierDay,
+    dueBeforeOut,
+  } = rentals;
+  return [
+    `  ${formatQuantity(count, "Rental")}`,
+    `  ${formatCount(withCopy)} of a Copy in the catalogue`,
+    `  ${formatCount(withoutCopy)} of a Copy no longer in it, under its label's Title`,
+    `  ${formatCount(out)} Out`,
+    `  ${formatCount(neverReturned)} Never returned`,
+    "  Returned before going out, so taken as returned then: " +
+      `${formatCount(returnedBeforeOutSameDay)} on the same day, ` +
+      `${formatCount(returnedBeforeOutEarlierDay)} on an earlier day`,
+    `  Due before going out, so taken as due then: ${formatCount(dueBeforeOut)}`,
+  ];
+}
+
 /** A review list a run wrote, as a line of a summary. */
 export function formatReviewList(list: WrittenReviewList): string {
   const rows = formatQuantity(list.rows, "row");
@@ -222,6 +247,9 @@ function formatTransformSummary(reconciliation: Reconciliation): string {
     "",
     "Members",
     ...formatMembers(reconciliation.members),
+    "",
+    "Rentals",
+    ...formatRentals(reconciliation.rentals),
     "",
     "Review lists",
     ...reconciliation.reviewLists.map(formatReviewList),

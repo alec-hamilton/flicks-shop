@@ -24,7 +24,8 @@ describe("clean schema constraints", () => {
     await db.query("begin");
     try {
       await db.query(
-        "truncate public.title, public.language, public.category, shop.member cascade"
+        `truncate public.title, public.format, public.copy_state, public.language,
+                  public.category, shop.member cascade`
       );
       for (const sql of statements) {
         await db.query(sql);
@@ -136,6 +137,136 @@ describe("clean schema constraints", () => {
            values (1042, 'opening', -1250, '2026-10-21 09:00:00+00')`,
         ])
       ).toBe("23505");
+    });
+  });
+
+  describe("a Rental", () => {
+    /**
+     * The Third Man (1234) and Brief Encounter (5678), each with a DVD Release (10 and 20) and an
+     * in-stock Copy (1 and 2), and Holly Martins (1042).
+     */
+    const catalogue = [
+      `insert into public.title (title_number, name)
+       values (1234, 'THE THIRD MAN'), (5678, 'BRIEF ENCOUNTER')`,
+      "insert into public.format (code, description) values ('DVD', 'DVD')",
+      `insert into public.release (id, title_number, format_code, loan_period_days)
+       values (10, 1234, 'DVD', 7), (20, 5678, 'DVD', 7)`,
+      "insert into public.copy_state (code, description) values ('in_stock', 'In stock')",
+      `insert into public.copy
+         (id, label, release_id, copy_state_code, for_rent, for_sale, hidden_from_public)
+       overriding system value
+       values (1, '1234-XA', 10, 'in_stock', true, false, false),
+              (2, '5678-XA', 20, 'in_stock', true, false, false)`,
+      `insert into shop.member (id, member_number, left_off_overdue_report)
+       values (1042, 1042, false)`,
+    ];
+
+    /** Holly Martins's Rental of Copy 1 of The Third Man for a week, with the given values. */
+    function rental(values: Record<string, string | number | null>): string {
+      const row: Record<string, string | number | null> = {
+        id: 1,
+        member_id: 1042,
+        title_number: 1234,
+        copy_id: 1,
+        copy_label: null,
+        out_at: "2026-10-01 14:30:00+01",
+        due_at: "2026-10-08 00:00:00+01",
+        returned_at: "2026-10-04 11:15:00+01",
+        ending: "returned",
+        rental_price_pence: 300,
+        overdue_rate_pence: 100,
+        provenance: "new",
+        ...values,
+      };
+      const literal = (v: string | number | null) =>
+        v === null ? "null" : typeof v === "number" ? String(v) : `'${v}'`;
+      return `insert into shop.rental (${Object.keys(row).join(", ")})
+              values (${Object.values(row).map(literal).join(", ")})`;
+    }
+
+    const out = { returned_at: null, ending: null };
+    const neverReturned = { returned_at: null, ending: "never_returned" };
+    /** Imported from the old system, of a Copy the catalogue no longer has. */
+    const withoutCopy = {
+      copy_id: null,
+      copy_label: "1234-XZ",
+      provenance: "legacy_2001_onwards",
+    };
+
+    it.each([
+      ["returned", {}],
+      ["Out", out],
+      ["Never returned", neverReturned],
+      ["returned at the moment it went out", { returned_at: "2026-10-01 14:30:00+01" }],
+      ["due at the moment it went out", { due_at: "2026-10-01 14:30:00+01" }],
+      ["with no due time", { due_at: null }],
+      ["free, under Special terms of 0", { rental_price_pence: 0 }],
+      ["imported from 2001 onwards with no Copy", withoutCopy],
+      [
+        "imported from before 2001 with no Copy, price or overdue rate",
+        {
+          ...withoutCopy,
+          ...neverReturned,
+          provenance: "legacy_pre_2001",
+          rental_price_pence: null,
+          overdue_rate_pence: null,
+        },
+      ],
+    ])("should allow a Rental %s", async (_, values) => {
+      expect(await attempt([...catalogue, rental(values)])).toBeNull();
+    });
+
+    it.each([
+      ["new with no Copy", { copy_id: null }],
+      ["Out with no Copy", { ...withoutCopy, ...out }],
+      ["of a Title other than its Copy's", { title_number: 5678 }],
+      [
+        "imported of a Title other than its Copy's",
+        { title_number: 5678, provenance: "legacy_2001_onwards" },
+      ],
+      ["due before it went out", { due_at: "2026-10-01 14:29:00+01" }],
+      ["returned before it went out", { returned_at: "2026-09-30 18:00:00+01" }],
+      ["returned with no returned time", { returned_at: null }],
+      ["Out with a returned time", { ending: null }],
+      ["Never returned with a returned time", { ending: "never_returned" }],
+      ["with an unknown ending", { ending: "lost" }],
+      ["of an unknown provenance", { provenance: "website" }],
+      ["with no rental price", { rental_price_pence: null }],
+      ["with no overdue rate", { overdue_rate_pence: null }],
+    ])("should refuse a Rental %s", async (_, values) => {
+      expect(await attempt([...catalogue, rental(values)])).toBe("23514");
+    });
+
+    it("should refuse a second Rental Out on one Copy, but not a second returned one", async () => {
+      const first = rental({ id: 1, ...out });
+      expect(
+        await attempt([...catalogue, first, rental({ id: 2 }), rental({ id: 3, ...neverReturned })])
+      ).toBeNull();
+      expect(await attempt([...catalogue, first, rental({ id: 2, ...out })])).toBe("23505");
+    });
+
+    it("should refuse moving a Copy to another Title unless its Rentals move too", async () => {
+      const moved = "update public.copy set release_id = 20 where id = 1";
+      expect(await attempt([...catalogue, rental({}), moved])).toBe("23514");
+      expect(
+        await attempt([
+          ...catalogue,
+          rental({}),
+          moved,
+          "update shop.rental set title_number = 5678 where copy_id = 1",
+        ])
+      ).toBeNull();
+    });
+
+    it("should refuse giving a Release whose Copies have Rentals another Title", async () => {
+      expect(
+        await attempt([
+          ...catalogue,
+          rental({}),
+          "insert into public.title (title_number, name) values (9012, 'ODD MAN OUT')",
+          "update public.release set title_number = 9012 where id = 10",
+        ])
+      ).toBe("23514");
     });
   });
 });

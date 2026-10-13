@@ -13,7 +13,7 @@ describe("staging", () => {
   });
 
   // The extract selects exactly the staging columns from SQL Server, so these are all it reads.
-  it("should hold the rental history reduced to what was rented, when and, from 2001 onwards, by which Member", async () => {
+  it("should hold the rental history for popularity reduced to what was rented and when, identifying no one", async () => {
     await loadStagingFixture(db, {});
 
     const { rows } = await db.query(
@@ -28,7 +28,28 @@ describe("staging", () => {
     expect(rows).toEqual([
       { table: "itemaudit", columns: ["itemid"] },
       { table: "rent", columns: ["movie_number", "tape_number", "date_hired"] },
-      { table: "rental", columns: ["itemid", "outdate", "memberid"] },
+      { table: "rental", columns: ["itemid", "outdate"] },
+    ]);
+  });
+
+  it("should hold the Members' Rentals from 2001 onwards without their reservation and note links", async () => {
+    await loadStagingFixture(db, {});
+
+    const { rows } = await db.query(
+      `select array_agg(column_name::text order by ordinal_position) as columns
+         from information_schema.columns
+        where table_schema = 'legacy' and table_name = 'member_rental'`
+    );
+
+    expect(rows[0].columns).toEqual([
+      "rentalid",
+      "itemid",
+      "memberid",
+      "outdate",
+      "duedate",
+      "indate",
+      "rentalcost",
+      "overduecost",
     ]);
   });
 

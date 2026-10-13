@@ -22,6 +22,7 @@ import {
   legacyLanguage,
   legacyLanguages,
   legacyMember,
+  legacyMemberRental,
   legacyNationality,
   legacyPerson,
   legacyRelease,
@@ -2760,6 +2761,44 @@ describe("transform", () => {
       });
     });
 
+    it("should count a Rental whatever the member half does with it: keeping, dropping or rejecting it", async () => {
+      await loadStagingFixture(
+        db,
+        withCopies([legacyItem({ itemid: "1234-XA", releaseid: 10 })], {
+          member: [legacyMember({ memberid: 1042 })],
+          itemaudit: [legacyItemAudit("5678-XZ")],
+          // Extract stages each legacy Rental twice: for popularity, and for the member half.
+          rental: [
+            legacyRental("1234-XA"),
+            legacyRental("1234-XA"),
+            legacyRental("5678-XZ"),
+          ],
+          member_rental: [
+            legacyMemberRental({ rentalid: 1, itemid: "1234-XA" }),
+            // Member 7 was deleted.
+            legacyMemberRental({ rentalid: 2, itemid: "1234-XA", memberid: 7 }),
+            legacyMemberRental({ rentalid: 3, itemid: "5678-XZ", rentalcost: null }),
+          ],
+        })
+      );
+
+      const { exitCode, report } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(report.tables).toContainEqual(
+        expect.objectContaining({
+          source: "legacy.member_rental",
+          written: 1,
+          dropped: { "Member deleted": 1 },
+          rejected: { "Rental has no rental price": 1 },
+        })
+      );
+      expect(await rentalCounts()).toEqual([
+        [1234, 2],
+        [5678, 1],
+      ]);
+    });
+
     it("should report how many Rentals were attributed and how, and how many were unattributable", async () => {
       await loadStagingFixture(
         db,
@@ -5255,6 +5294,14 @@ describe("transform", () => {
         legacyMember({ memberid: 2, cardid: 64183, specterms: 0, showoverdues: 0 }),
         legacyMember({ memberid: 3, cardid: 64183 }),
       ],
+      member_rental: [
+        legacyMemberRental({ rentalid: 1, itemid: "1-XA", memberid: 1, indate: null }),
+        legacyMemberRental({ rentalid: 2, itemid: "1-xb", memberid: 2, indate: "2012-03-01 10:00:00" }),
+        legacyMemberRental({ rentalid: 3, itemid: "1-XZ", memberid: 2, indate: null }),
+        legacyMemberRental({ rentalid: 4, itemid: "9-XA", memberid: 1 }),
+        legacyMemberRental({ rentalid: 5, itemid: "1-XA", memberid: 9 }),
+        legacyMemberRental({ rentalid: 6, itemid: "3-XA", memberid: 3 }),
+      ],
     });
 
     function everythingOut() {
@@ -5276,6 +5323,7 @@ describe("transform", () => {
         "select * from public.credit order by title_number, person_id, role_id",
         "select * from public.title_merge order by old_title_number",
         "select * from shop.member order by id",
+        "select * from shop.rental order by id",
         "select * from pipeline.rejected_row order by id",
         "select * from pipeline.dropped_row order by id",
         "select * from pipeline.review_list_row order by id",
@@ -5316,6 +5364,7 @@ describe("transform", () => {
       second.report.categories,
       second.report.credits,
       second.report.members,
+      second.report.rentals,
     ]).toEqual([
       first.report.tables,
       first.report.checks,
@@ -5324,7 +5373,9 @@ describe("transform", () => {
       first.report.categories,
       first.report.credits,
       first.report.members,
+      first.report.rentals,
     ]);
+    expect(first.report.rentals).toMatchObject({ count: 3, out: 1, neverReturned: 1 });
   });
 
   describe("Website salvage", () => {
@@ -6233,11 +6284,11 @@ describe("transform", () => {
           legacyMember({ memberid: 5, balance: -100.004 }),
           legacyMember({ memberid: 6, balance: null }),
         ],
-        rental: [
-          legacyRental("1234-XA", "2019-05-03 10:00:00", 1042),
-          legacyRental("1234-XB", "2024-11-08 14:12:00", 1042),
-          legacyRental("1234-XC", "2012-03-02 00:00:00", 4),
-          legacyRental("1234-XD", "2025-06-01 00:00:00", 2),
+        member_rental: [
+          legacyMemberRental({ rentalid: 1, itemid: "1234-XA", outdate: "2019-05-03 10:00:00" }),
+          legacyMemberRental({ rentalid: 2, itemid: "1234-XB", outdate: "2024-11-08 14:12:00" }),
+          legacyMemberRental({ rentalid: 3, itemid: "1234-XC", outdate: "2012-03-02 00:00:00", memberid: 4 }),
+          legacyMemberRental({ rentalid: 4, itemid: "1234-XD", outdate: "2025-06-01 00:00:00", memberid: 2 }),
         ],
       });
 
@@ -6526,6 +6577,546 @@ describe("transform", () => {
     });
   });
 
+  describe("Rentals", () => {
+    /** Each Rental, with its Copy's label in place of the Copy's internal ID. */
+    async function rentals() {
+      const { rows } = await db.query(
+        `select r.id, r.member_id, r.title_number, c.label as copy, r.copy_label, r.out_at,
+                r.due_at, r.returned_at, r.ending, r.rental_price_pence, r.overdue_rate_pence,
+                r.provenance
+           from shop.rental r
+           left join public.copy c on c.id = r.copy_id
+          order by r.id`
+      );
+      return rows;
+    }
+
+    /** Holly Martins (1042) and Anna Schmidt (1043), with The Third Man's Copy 1234-XA. */
+    function withMembers(fixture: LegacyFixture): LegacyFixture {
+      return withCopies([legacyItem({ itemid: "1234-XA", releaseid: 10 })], {
+        member: [
+          legacyMember({ memberid: 1042 }),
+          legacyMember({ memberid: 1043, forenames: "Anna", surname: "Schmidt" }),
+        ],
+        ...fixture,
+      });
+    }
+
+    it("should carry a Rental of a clean Copy over with its Member, Copy, Title and times, keyed by its legacy rental ID", async () => {
+      await loadStagingFixture(
+        db,
+        withMembers({
+          member_rental: [
+            legacyMemberRental({
+              rentalid: 7,
+              itemid: " 1234-xa",
+              memberid: 1043,
+              outdate: "2019-07-05 14:30:00",
+              duedate: "2019-07-12 00:00:00",
+              indate: "2019-07-08 11:15:00",
+            }),
+          ],
+        })
+      );
+
+      const { exitCode, report, summary } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(await rentals()).toEqual([
+        {
+          id: 7,
+          member_id: 1043,
+          title_number: 1234,
+          copy: "1234-XA",
+          // As legacy wrote it, trimmed.
+          copy_label: "1234-xa",
+          // The shop's local time in Bristol, in British Summer Time.
+          out_at: new Date("2019-07-05T13:30:00Z"),
+          due_at: new Date("2019-07-11T23:00:00Z"),
+          returned_at: new Date("2019-07-08T10:15:00Z"),
+          ending: "returned",
+          rental_price_pence: 300,
+          overdue_rate_pence: 100,
+          provenance: "legacy_2001_onwards",
+        },
+      ]);
+      expect(report.tables).toContainEqual({
+        source: "legacy.member_rental",
+        target: "shop.rental",
+        read: 1,
+        written: 1,
+        dropped: {},
+        rejected: {},
+        difference: 0,
+        balanced: true,
+      });
+      expect(summary).toContain(
+        [
+          "  legacy.member_rental -> shop.rental",
+          "    read 1, written 1, dropped 0, rejected 0: ok",
+        ].join("\n")
+      );
+    });
+
+    it("should number a new Rental after every legacy one", async () => {
+      await loadStagingFixture(
+        db,
+        withMembers({
+          member_rental: [
+            legacyMemberRental({ rentalid: 993240, itemid: "1234-XA" }),
+            legacyMemberRental({ rentalid: 7, itemid: "1234-XA" }),
+          ],
+        })
+      );
+      expect((await runTransform()).exitCode).toBe(0);
+
+      // What load copies to the target, so new Rentals there are numbered after them too.
+      const { rows: sequences } = await db.query(
+        `select last_value from pg_sequences
+          where schemaname = 'shop' and sequencename = 'rental_id_seq'`
+      );
+      expect(sequences).toEqual([{ last_value: "993240" }]);
+      const { rows } = await db.query(
+        `insert into shop.rental
+           (member_id, title_number, copy_id, out_at, due_at, rental_price_pence,
+            overdue_rate_pence, provenance)
+         select 1042, 1234, id, now(), now() + interval '7 days', 300, 100, 'new'
+           from public.copy where label = '1234-XA'
+         returning id`
+      );
+
+      expect(rows).toEqual([{ id: 993241 }]);
+    });
+
+    it("should give a Rental of a Copy the old system hard-deleted no Copy, keeping its label as written and taking its Title from the label's Title number", async () => {
+      await loadStagingFixture(
+        db,
+        withMembers({
+          member_rental: [
+            legacyMemberRental({ rentalid: 1, itemid: "5678-xz " }),
+            // Relabelled: its label names 1234, but its clean Copy's Release is 5678's.
+            legacyMemberRental({ rentalid: 2, itemid: "1234-XB" }),
+          ],
+          item: [
+            legacyItem({ itemid: "1234-XA", releaseid: 10 }),
+            legacyItem({ itemid: "1234-XB", releaseid: 20 }),
+          ],
+        })
+      );
+
+      const { exitCode } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(
+        (await rentals()).map((r) => [r.id, r.title_number, r.copy, r.copy_label])
+      ).toEqual([
+        [1, 5678, null, "5678-xz"],
+        [2, 5678, "1234-XB", "1234-XB"],
+      ]);
+    });
+
+    it("should give a Rental of a merged Title the Title that survives it, with a Copy or without", async () => {
+      await loadStagingFixture(
+        db,
+        withMembers({
+          title: [
+            legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" }),
+            legacyTitle({ titleid: 1235, title1: "THE THIRD MAN" }),
+            legacyTitle({ titleid: 5678, title1: "BRIEF ENCOUNTER" }),
+          ],
+          release: [
+            legacyRelease({ releaseid: 10, titleid: 1234 }),
+            legacyRelease({ releaseid: 11, titleid: 1235, formatid: "VHS" }),
+            legacyRelease({ releaseid: 20, titleid: 5678 }),
+          ],
+          item: [
+            legacyItem({ itemid: "1234-XA", releaseid: 10 }),
+            legacyItem({ itemid: "1235-XA", releaseid: 11 }),
+          ],
+          member_rental: [
+            legacyMemberRental({ rentalid: 1, itemid: "1235-XA" }),
+            // A hard-deleted Copy of 1235.
+            legacyMemberRental({ rentalid: 2, itemid: "1235-XZ" }),
+          ],
+        })
+      );
+
+      const { exitCode } = await runTransform({
+        "possible-duplicate-titles.csv": "Title number,Decision\n1235,1234\n",
+      });
+
+      expect(exitCode).toBe(0);
+      expect((await rentals()).map((r) => [r.id, r.title_number, r.copy])).toEqual([
+        [1, 1234, "1235-XA"],
+        [2, 1234, null],
+      ]);
+    });
+
+    /** The legacy Rentals left out, as [rental ID, rule or reason]. */
+    async function leftOut(bookkeepingTable: "dropped_row" | "rejected_row") {
+      const column = bookkeepingTable === "dropped_row" ? "rule" : "reason";
+      const { rows } = await db.query(
+        `select source_key, ${column} as why from pipeline.${bookkeepingTable}
+          where source_table = 'legacy.member_rental' order by source_key::integer`
+      );
+      return rows.map((r) => [r.source_key, r.why]);
+    }
+
+    it("should reject a Rental whose label names no Title, and drop a Rental of a deleted Member, accounting for every Rental", async () => {
+      await loadStagingFixture(
+        db,
+        withMembers({
+          member_rental: [
+            legacyMemberRental({ rentalid: 1, itemid: "1234-XA" }),
+            legacyMemberRental({ rentalid: 2, itemid: "999-XZ" }),
+            legacyMemberRental({ rentalid: 3, itemid: "XZ-1234" }),
+            legacyMemberRental({ rentalid: 4, itemid: null }),
+            // Member 7 was deleted.
+            legacyMemberRental({ rentalid: 5, itemid: "1234-XA", memberid: 7 }),
+            legacyMemberRental({ rentalid: 6, itemid: "999-XZ", memberid: 7 }),
+          ],
+        })
+      );
+
+      const { exitCode, report, summary } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect((await rentals()).map((r) => r.id)).toEqual([1]);
+      expect(await leftOut("rejected_row")).toEqual([
+        ["2", "Title not found"],
+        ["3", "Title not found"],
+        ["4", "Title not found"],
+      ]);
+      expect(await leftOut("dropped_row")).toEqual([
+        ["5", "Member deleted"],
+        ["6", "Member deleted"],
+      ]);
+      expect(report.tables).toContainEqual({
+        source: "legacy.member_rental",
+        target: "shop.rental",
+        read: 6,
+        written: 1,
+        dropped: { "Member deleted": 2 },
+        rejected: { "Title not found": 3 },
+        difference: 0,
+        balanced: true,
+      });
+      expect(summary).toContain(
+        [
+          "  legacy.member_rental -> shop.rental",
+          "    read 6, written 1, dropped 2, rejected 3: ok",
+          "    dropped 2: Member deleted",
+          "    rejected 3: Title not found",
+        ].join("\n")
+      );
+    });
+
+    it.each([
+      ["with no Member", { memberid: null }, "Rental has no Member"],
+      // Member 1044's Member number is Holly Martins's.
+      ["of a rejected Member", { memberid: 1044 }, "Member was rejected"],
+      ["with no out time", { outdate: null }, "Rental has no out time"],
+      ["with no rental price", { rentalcost: null }, "Rental has no rental price"],
+      ["with no overdue rate", { overduecost: null }, "Rental has no overdue rate"],
+    ])("should reject a Rental %s with a reason", async (_, row, reason) => {
+      const fixture = withMembers({
+        member_rental: [legacyMemberRental({ rentalid: 1, itemid: "1234-XA", ...row })],
+      });
+      await loadStagingFixture(db, {
+        ...fixture,
+        member: [...fixture.member, legacyMember({ memberid: 1044, cardid: 1042 })],
+      });
+
+      const { report } = await runTransform();
+
+      expect(await rentals()).toEqual([]);
+      expect(await leftOut("rejected_row")).toEqual([["1", reason]]);
+      expect(report.tables).toContainEqual(
+        expect.objectContaining({ source: "legacy.member_rental", balanced: true })
+      );
+    });
+
+    it("should treat a Rental recorded as returned or due before it went out as returned or due when it went out", async () => {
+      // All in March 2012, before British Summer Time, so the shop's local time is UTC.
+      const out = { itemid: "1234-XA", outdate: "2012-03-02 14:30:00" };
+      await loadStagingFixture(
+        db,
+        withMembers({
+          member_rental: [
+            legacyMemberRental({ rentalid: 1, ...out, indate: "2012-03-02 09:05:00" }),
+            legacyMemberRental({ rentalid: 2, ...out, indate: "2012-02-28 10:00:00" }),
+            // The old system records due dates at midnight.
+            legacyMemberRental({ rentalid: 3, ...out, duedate: "2012-03-02 00:00:00" }),
+            legacyMemberRental({ rentalid: 4, ...out, duedate: "2012-02-27 00:00:00" }),
+            legacyMemberRental({ rentalid: 5, ...out, duedate: null }),
+            legacyMemberRental({ rentalid: 6, ...out }),
+          ],
+        })
+      );
+
+      const { exitCode } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      const at = (time: string) => new Date(`2012-${time}Z`);
+      expect(
+        (await rentals()).map((r) => [r.id, r.out_at, r.due_at, r.returned_at])
+      ).toEqual([
+        [1, at("03-02T14:30:00"), at("03-09T00:00:00"), at("03-02T14:30:00")],
+        [2, at("03-02T14:30:00"), at("03-09T00:00:00"), at("03-02T14:30:00")],
+        [3, at("03-02T14:30:00"), at("03-02T14:30:00"), at("03-05T11:15:00")],
+        [4, at("03-02T14:30:00"), at("03-02T14:30:00"), at("03-05T11:15:00")],
+        [5, at("03-02T14:30:00"), null, at("03-05T11:15:00")],
+        [6, at("03-02T14:30:00"), at("03-09T00:00:00"), at("03-05T11:15:00")],
+      ]);
+    });
+
+    it("should keep an open Rental of an in-stock Copy Out, and end one of a Copy that isn't in stock or isn't in the catalogue as Never returned", async () => {
+      const open = { indate: null };
+      await loadStagingFixture(
+        db,
+        withMembers({
+          item: [
+            legacyItem({ itemid: "1234-XA", releaseid: 10 }),
+            legacyItem({ itemid: "1234-XB", releaseid: 10, locationid: "MI" }),
+            legacyItem({ itemid: "1234-XC", releaseid: 10, locationid: "DE" }),
+            legacyItem({ itemid: "1234-XD", releaseid: 10, statusid: "DA" }),
+            legacyItem({ itemid: "1234-XE", releaseid: 10, locationid: "ST" }),
+          ],
+          member_rental: [
+            legacyMemberRental({ rentalid: 1, itemid: "1234-XA", ...open }),
+            legacyMemberRental({ rentalid: 2, itemid: "1234-XB", ...open }),
+            legacyMemberRental({ rentalid: 3, itemid: "1234-XC", ...open }),
+            legacyMemberRental({ rentalid: 4, itemid: "1234-XD", ...open }),
+            legacyMemberRental({ rentalid: 5, itemid: "1234-XE", ...open }),
+            // Hard-deleted.
+            legacyMemberRental({ rentalid: 6, itemid: "1234-XZ", ...open }),
+            // Returned, as most are.
+            legacyMemberRental({ rentalid: 7, itemid: "1234-XB" }),
+          ],
+        })
+      );
+
+      const { exitCode } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect((await rentals()).map((r) => [r.id, r.copy, r.ending, r.returned_at])).toEqual([
+        [1, "1234-XA", null, null],
+        [2, "1234-XB", "never_returned", null],
+        [3, "1234-XC", "never_returned", null],
+        [4, "1234-XD", "never_returned", null],
+        [5, "1234-XE", "never_returned", null],
+        [6, null, "never_returned", null],
+        [7, "1234-XB", "returned", new Date("2012-03-05T11:15:00Z")],
+      ]);
+    });
+
+    it.each([
+      ["a float price", 3.2000000000000002, 1, 320, 100],
+      ["half a penny", 1.005, 0.505, 101, 51],
+      ["free, under Special terms of 0", 0, 0, 0, 0],
+      // As the old system recorded them: staff could type any price at the till.
+      ["negative, as legacy recorded it", -2, -1.5, -200, -150],
+    ])(
+      "should carry a Rental's price and overdue rate per day over in pence: %s",
+      async (_, rentalcost, overduecost, pricePence, ratePence) => {
+        await loadStagingFixture(
+          db,
+          withMembers({
+            member_rental: [
+              legacyMemberRental({ rentalid: 1, itemid: "1234-XA", rentalcost, overduecost }),
+            ],
+          })
+        );
+
+        const { exitCode } = await runTransform();
+
+        expect(exitCode).toBe(0);
+        expect(
+          (await rentals()).map((r) => [r.rental_price_pence, r.overdue_rate_pence])
+        ).toEqual([[pricePence, ratePence]]);
+      }
+    );
+
+    it("should report how many Rentals there are, with and without a Copy, Out and Never returned, and how many it took as returned or due when they went out", async () => {
+      const out = { outdate: "2012-03-02 14:30:00" };
+      await loadStagingFixture(
+        db,
+        withMembers({
+          item: [
+            legacyItem({ itemid: "1234-XA", releaseid: 10 }),
+            legacyItem({ itemid: "1234-XB", releaseid: 10, locationid: "MI" }),
+          ],
+          member_rental: [
+            legacyMemberRental({ rentalid: 1, itemid: "1234-XA", indate: null }),
+            legacyMemberRental({ rentalid: 2, itemid: "1234-XA", ...out, indate: "2012-03-02 09:05:00" }),
+            legacyMemberRental({ rentalid: 3, itemid: "1234-XA", ...out, indate: "2012-02-28 10:00:00" }),
+            legacyMemberRental({ rentalid: 4, itemid: "1234-XZ", ...out, duedate: "2012-02-27 00:00:00", indate: null }),
+            legacyMemberRental({ rentalid: 5, itemid: "1234-XB", indate: null }),
+            // Dropped, so not counted. Member 7 was deleted.
+            legacyMemberRental({ rentalid: 6, itemid: "1234-XA", ...out, indate: "2012-03-01 10:00:00", memberid: 7 }),
+          ],
+        })
+      );
+
+      const { report, summary } = await runTransform();
+
+      expect(report.rentals).toEqual({
+        count: 5,
+        withCopy: 4,
+        withoutCopy: 1,
+        out: 1,
+        neverReturned: 2,
+        returnedBeforeOutSameDay: 1,
+        returnedBeforeOutEarlierDay: 1,
+        dueBeforeOut: 1,
+      });
+      expect(summary).toContain(
+        [
+          "Rentals",
+          "  5 Rentals",
+          "  4 of a Copy in the catalogue",
+          "  1 of a Copy no longer in it, under its label's Title",
+          "  1 Out",
+          "  2 Never returned",
+          "  Returned before going out, so taken as returned then: 1 on the same day, 1 on an earlier day",
+          "  Due before going out, so taken as due then: 1",
+        ].join("\n")
+      );
+    });
+
+    it("should fail the run with a report when two open Rentals would leave one Copy Out twice", async () => {
+      // The old system returns a Copy's open Rental before it goes out again, so no rule handles
+      // two. These differ only by case, so both are of the clean Copy 1234-XA.
+      await loadStagingFixture(
+        db,
+        withMembers({
+          member_rental: [
+            legacyMemberRental({ rentalid: 1, itemid: "1234-XA", indate: null }),
+            legacyMemberRental({ rentalid: 2, itemid: "1234-xa", indate: null, memberid: 1043 }),
+          ],
+        })
+      );
+
+      const { exitCode, report } = await runTransform();
+
+      expect(exitCode).toBe(1);
+      expect(report.tables).toContainEqual(
+        expect.objectContaining({
+          source: "legacy.member_rental",
+          read: 2,
+          written: 1,
+          difference: 1,
+          balanced: false,
+        })
+      );
+    });
+
+    describe("hard checks", () => {
+      const ofCopyTitle =
+        "Every Rental has a Title, and every Rental with a Copy is of its Copy's Title";
+      const outOnce = "No Copy has two Rentals Out";
+      const outInStock = "No Rental is Out on a Copy that isn't in stock";
+
+      /**
+       * 1234-XA in stock, Out on Rental 1 and returned on Rental 2; 1234-XB missing, Never
+       * returned on Rental 3; and Rental 4 of a hard-deleted Copy of 5678.
+       */
+      async function transformRentals() {
+        await loadStagingFixture(
+          db,
+          withMembers({
+            item: [
+              legacyItem({ itemid: "1234-XA", releaseid: 10 }),
+              legacyItem({ itemid: "1234-XB", releaseid: 10, locationid: "MI" }),
+            ],
+            member_rental: [
+              legacyMemberRental({ rentalid: 1, itemid: "1234-XA", indate: null }),
+              legacyMemberRental({ rentalid: 2, itemid: "1234-XA" }),
+              legacyMemberRental({ rentalid: 3, itemid: "1234-XB", indate: null }),
+              legacyMemberRental({ rentalid: 4, itemid: "5678-XZ" }),
+            ],
+          })
+        );
+        return runTransform();
+      }
+
+      /** Reconciles what the transform wrote, changed as a broken one might, then undoes it. */
+      async function reconcileChanged(change: string[]) {
+        await db.query("begin");
+        try {
+          for (const sql of change) {
+            await db.query(sql);
+          }
+          return await reconcile(db, new Date());
+        } finally {
+          await db.query("rollback");
+        }
+      }
+
+      it("should pass when every Rental is of its Copy's Title, and a Copy is Out at most once and only in stock", async () => {
+        const { exitCode, report, summary } = await transformRentals();
+
+        expect(exitCode).toBe(0);
+        for (const name of [ofCopyTitle, outOnce, outInStock]) {
+          expect(report.checks).toContainEqual({ name, passed: true, failures: 0, examples: [] });
+          expect(summary).toContain(`ok    ${name}`);
+        }
+      });
+
+      it("should fail when a Rental has no Title, or one other than its Copy's", async () => {
+        expect((await transformRentals()).exitCode).toBe(0);
+
+        const broken = await reconcileChanged([
+          "alter table shop.rental alter column title_number drop not null",
+          "update shop.rental set title_number = null where id = 4",
+          // The database checks this only at commit, which never comes.
+          "update shop.rental set title_number = 5678 where id = 2",
+        ]);
+
+        expect(broken.passed).toBe(false);
+        expect(broken.checks).toContainEqual({
+          name: ofCopyTitle,
+          passed: false,
+          failures: 2,
+          examples: ["2", "4"],
+        });
+      });
+
+      it("should fail when a Copy has two Rentals Out", async () => {
+        expect((await transformRentals()).exitCode).toBe(0);
+
+        const broken = await reconcileChanged([
+          "drop index shop.rental_one_out_per_copy",
+          "update shop.rental set ending = null, returned_at = null where id = 2",
+        ]);
+
+        expect(broken.passed).toBe(false);
+        expect(broken.checks).toContainEqual({
+          name: outOnce,
+          passed: false,
+          failures: 1,
+          examples: ["1234-XA"],
+        });
+      });
+
+      it("should fail when a Rental is Out on a Copy that isn't in stock", async () => {
+        expect((await transformRentals()).exitCode).toBe(0);
+
+        const broken = await reconcileChanged([
+          "update public.copy set copy_state_code = 'missing' where label = '1234-XA'",
+        ]);
+
+        expect(broken.passed).toBe(false);
+        expect(broken.checks).toContainEqual({
+          name: outInStock,
+          passed: false,
+          failures: 1,
+          examples: ["1"],
+        });
+      });
+    });
+  });
+
   describe("reconciliation", () => {
     it("should fail the run when a legacy row is unaccounted for, naming the table and the difference", async () => {
       // The legacy primary key rules out a repeated Title number, so no rule handles one:
@@ -6795,6 +7386,7 @@ describe("transform", () => {
         ["legacy.rent", 0],
         ["legacy.itemaudit", 0],
         ["legacy.member", 0],
+        ["legacy.member_rental", 0],
         ["website.titles", 0],
         ["website.news", 0],
         ["website.featured", 0],

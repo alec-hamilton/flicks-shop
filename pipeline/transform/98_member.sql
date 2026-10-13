@@ -80,7 +80,7 @@ select
 from legacy_balance b
 join shop.member m on m.id = b.member_id
 left join (
-  select memberid, max(outdate)::date as last_out_date from legacy.rental group by memberid
+  select memberid, max(outdate)::date as last_out_date from legacy.member_rental group by memberid
 ) r on r.memberid = b.member_id
 where b.large
 order by m.member_number;
