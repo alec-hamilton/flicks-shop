@@ -131,14 +131,30 @@ export interface Members {
   balancesSetByReview: number;
 }
 
+/** The Rentals imported from the 1997–2001 system. */
+export interface Pre2001Rentals {
+  count: number;
+  /** Rentals with no return date, so Never returned. */
+  neverReturned: number;
+  /**
+   * Rentals that system records as returned on a day before they went out, each taken as
+   * returned when it went out.
+   */
+  returnedBeforeOut: number;
+}
+
 /** The Rentals in the member schema. */
 export interface Rentals {
   count: number;
   /** Rentals of a Copy in the catalogue. */
   withCopy: number;
-  /** Rentals of a Copy no longer in the catalogue, which take their Title from its label. */
+  /**
+   * Rentals from 2001 onwards of a Copy no longer in the catalogue, which take their Title from
+   * its label.
+   */
   withoutCopy: number;
   out: number;
+  /** Rentals from 2001 onwards ended as Never returned. */
   neverReturned: number;
   /**
    * Rentals legacy records as returned before they went out, on the same day or an earlier one,
@@ -155,6 +171,8 @@ export interface Rentals {
   shelfChecks: { returned: number; out: number; neverReturned: number };
   /** How many of those a decision on the list chose for, rather than the default. */
   shelfChecksReviewed: number;
+  /** Rentals from the 1997–2001 system, which have no Copy and take their Title from its number. */
+  pre2001: Pre2001Rentals;
 }
 
 export interface Reconciliation {
@@ -652,9 +670,11 @@ async function rentals(client: ClientBase): Promise<Rentals> {
   const { rows } = await client.query(
     `select count(*)::int as count,
             count(x.copy_id)::int as "withCopy",
-            count(*) filter (where x.copy_id is null)::int as "withoutCopy",
+            count(*) filter (where x.copy_id is null and x.provenance = 'legacy_2001_onwards')::int
+              as "withoutCopy",
             count(*) filter (where x.ending is null)::int as out,
-            count(*) filter (where x.ending = 'never_returned')::int as "neverReturned",
+            count(*) filter (where x.ending = 'never_returned'
+                               and x.provenance = 'legacy_2001_onwards')::int as "neverReturned",
             count(*) filter (where s.indate < s.outdate and s.indate::date = s.outdate::date)::int
               as "returnedBeforeOutSameDay",
             count(*) filter (where s.indate::date < s.outdate::date)::int
@@ -666,9 +686,29 @@ async function rentals(client: ClientBase): Promise<Rentals> {
                       'neverReturned', count(*) filter (where decision = 'never_returned'))
                from pipeline.shelf_check) as "shelfChecks",
             (select count(*) filter (where reviewed)::int from pipeline.shelf_check)
-              as "shelfChecksReviewed"
+              as "shelfChecksReviewed",
+            json_build_object(
+              'count', count(*) filter (where x.provenance = 'legacy_pre_2001'),
+              'neverReturned', count(*) filter (where x.provenance = 'legacy_pre_2001'
+                                                  and x.ending = 'never_returned'),
+              -- Counted in staging, since a pre-2001 Rental doesn't keep the old system's rental
+              -- ID, its primary key: those neither dropped nor rejected were written.
+              'returnedBeforeOut', (
+                select count(*)
+                  from legacy.member_rent s
+                 where s.date_returned < s.date_hired
+                   and not exists (
+                         select 1 from pipeline.dropped_row d
+                          where d.source_table = 'legacy.member_rent'
+                            and d.source_key = s.rental::text)
+                   and not exists (
+                         select 1 from pipeline.rejected_row r
+                          where r.source_table = 'legacy.member_rent'
+                            and r.source_key = s.rental::text))
+            ) as "pre2001"
        from shop.rental x
-       left join legacy.member_rental s on s.rentalid = x.id`
+       left join legacy.member_rental s
+         on s.rentalid = x.id and x.provenance = 'legacy_2001_onwards'`
   );
   return rows[0];
 }

@@ -176,6 +176,7 @@ function formatRentals(rentals: Rentals): string[] {
     count,
     withCopy,
     withoutCopy,
+    pre2001,
     out,
     neverReturned,
     returnedBeforeOutSameDay,
@@ -198,6 +199,10 @@ function formatRentals(rentals: Rentals): string[] {
       `${formatCount(shelfChecks.returned)} taken as returned at the as-of time, ` +
       `${formatCount(shelfChecks.out)} Out, ${formatCount(shelfChecks.neverReturned)} Never returned`,
     `  ${formatQuantity(shelfChecksReviewed, "shelf check")} decided by review`,
+    `  ${formatCount(pre2001.count)} from the 1997–2001 system, with no Copy, by their Title number`,
+    `    ${formatCount(pre2001.neverReturned)} with no return date, so Never returned`,
+    `    ${formatCount(pre2001.returnedBeforeOut)} returned before going out, so taken as ` +
+      "returned then",
   ];
 }
 

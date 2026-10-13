@@ -20,6 +20,16 @@ language sql immutable as $$
   select lower(regexp_replace(value, '[^[:alnum:]]', '', 'g'))
 $$;
 
+-- A Title name as the pre-2001 name check compares it with the 1997–2001 system's film name: as
+-- website salvage compares names, and without a leading "The", "A" or "An", so "The Third Man"
+-- and "THIRD-MAN" are both "thirdman". Null if nothing is left.
+create or replace function pg_temp.pre_2001_comparable_name(value text) returns text
+language sql immutable as $$
+  select nullif(
+    pg_temp.website_comparable_name(regexp_replace(value, '^\s*(the|a|an)\s+', '', 'i')),
+    '')
+$$;
+
 -- An amount of money in pounds, as a legacy float, in whole pence. Going through numeric
 -- first rounds what the float was meant to be: 1.99000001 is 199 and 1.005 is 101.
 create or replace function pg_temp.pence(pounds double precision) returns integer
@@ -38,6 +48,12 @@ $$;
 create or replace function pg_temp.moment(local_time timestamp) returns timestamptz
 language sql immutable as $$
   select local_time at time zone 'Europe/London'
+$$;
+
+-- A day as the 1997–2001 system recorded it, a count of days from 31 December 1967, as a date.
+create or replace function pg_temp.old_system_day(days integer) returns date
+language sql immutable as $$
+  select date '1967-12-31' + days
 $$;
 
 -- A number where the legacy 0/-1 placeholders mean "none".

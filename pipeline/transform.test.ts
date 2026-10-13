@@ -22,7 +22,9 @@ import {
   legacyLanguage,
   legacyLanguages,
   legacyMember,
+  legacyMemberRent,
   legacyMemberRental,
+  legacyMovie,
   legacyNationality,
   legacyPerson,
   legacyRelease,
@@ -2794,6 +2796,40 @@ describe("transform", () => {
           written: 1,
           dropped: { "Member deleted": 1 },
           rejected: { "Rental has no rental price": 1 },
+        })
+      );
+      expect(await rentalCounts()).toEqual([
+        [1234, 2],
+        [5678, 1],
+      ]);
+    });
+
+    it("should count a pre-2001 Rental whatever the member half does with it: importing or dropping it", async () => {
+      await loadStagingFixture(
+        db,
+        withCopies([], {
+          member: [legacyMember({ memberid: 1042 })],
+          // The old system reused 5678 for another film.
+          movie: [legacyMovie("1234", "THE THIRD MAN"), legacyMovie("5678", "THE BIG SLEEP")],
+          // Extract stages each pre-2001 Rental twice: for popularity, and for the member half.
+          rent: [legacyRent("1234"), legacyRent("1234"), legacyRent("5678")],
+          member_rent: [
+            legacyMemberRent({ rental: 1 }),
+            // Member 7 was deleted.
+            legacyMemberRent({ rental: 2, member_number: "7" }),
+            legacyMemberRent({ rental: 3, movie_number: "5678", tape_number: "5678-A" }),
+          ],
+        })
+      );
+
+      const { exitCode, report } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(report.tables).toContainEqual(
+        expect.objectContaining({
+          source: "legacy.member_rent",
+          written: 1,
+          dropped: { "pre-2001: no Member": 1, "pre-2001: name mismatch": 1 },
         })
       );
       expect(await rentalCounts()).toEqual([
@@ -6973,6 +7009,7 @@ describe("transform", () => {
         count: 5,
         withCopy: 4,
         withoutCopy: 1,
+        pre2001: { count: 0, neverReturned: 0, returnedBeforeOut: 0 },
         out: 1,
         neverReturned: 2,
         returnedBeforeOutSameDay: 1,
@@ -7298,6 +7335,422 @@ describe("transform", () => {
           ]);
           expect((await rentals()).map((r) => [r.copy, r.ending])).toContainEqual(["1234-XA", "returned"]);
         });
+      });
+    });
+
+    describe("from the 1997–2001 system", () => {
+      /** Holly Martins and Anna Schmidt, with the old system's films The Third Man and Brief Encounter. */
+      function withOldFilms(fixture: LegacyFixture): LegacyFixture {
+        return withMembers({
+          movie: [legacyMovie("1234", "THE THIRD MAN"), legacyMovie("5678", "BRIEF ENCOUNTER")],
+          ...fixture,
+        });
+      }
+
+      it("should import a pre-2001 Rental with its Member and Title, its days as dates, no Copy and its Copy label as written", async () => {
+        await loadStagingFixture(
+          db,
+          withOldFilms({
+            member_rent: [
+              legacyMemberRent({
+                rental: 31,
+                member_number: "1043",
+                tape_number: " 1234-b",
+                movie_number: "1234",
+                // 5 and 8 July 2000, counted from 31 December 1967.
+                date_hired: 11875,
+                date_returned: 11878,
+              }),
+            ],
+          })
+        );
+
+        const { exitCode, report, summary } = await runTransform();
+
+        expect(exitCode).toBe(0);
+        expect(await rentals()).toEqual([
+          {
+            id: 1,
+            member_id: 1043,
+            title_number: 1234,
+            copy: null,
+            // As the old system wrote it, trimmed.
+            copy_label: "1234-b",
+            // Midnight in Bristol, in British Summer Time.
+            out_at: new Date("2000-07-04T23:00:00Z"),
+            due_at: null,
+            returned_at: new Date("2000-07-07T23:00:00Z"),
+            ending: "returned",
+            rental_price_pence: null,
+            overdue_rate_pence: null,
+            provenance: "legacy_pre_2001",
+          },
+        ]);
+        expect(report.tables).toContainEqual({
+          source: "legacy.member_rent",
+          target: "shop.rental",
+          read: 1,
+          written: 1,
+          dropped: {},
+          rejected: {},
+          difference: 0,
+          balanced: true,
+        });
+        expect(report.tables).toContainEqual({
+          source: "legacy.movie",
+          target: null,
+          read: 2,
+          written: 0,
+          dropped: { "The 1997–2001 system's films only check pre-2001 Rentals' Titles": 2 },
+          rejected: {},
+          difference: 0,
+          balanced: true,
+        });
+        expect(summary).toContain(
+          [
+            "  legacy.member_rent -> shop.rental",
+            "    read 1, written 1, dropped 0, rejected 0: ok",
+          ].join("\n")
+        );
+      });
+
+      /** The pre-2001 Rentals left out, as [the old system's rental ID, rule or reason]. */
+      async function pre2001LeftOut(bookkeepingTable: "dropped_row" | "rejected_row") {
+        const column = bookkeepingTable === "dropped_row" ? "rule" : "reason";
+        const { rows } = await db.query(
+          `select source_key, ${column} as why from pipeline.${bookkeepingTable}
+            where source_table = 'legacy.member_rent' order by source_key::integer`
+        );
+        return rows.map((r) => [r.source_key, r.why]);
+      }
+
+      it("should drop a pre-2001 Rental whose legacy member ID names no Member, whose Title number names no Title, or whose old film doesn't have its Title's name, accounting for every one", async () => {
+        await loadStagingFixture(
+          db,
+          withOldFilms({
+            title: [
+              legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" }),
+              legacyTitle({ titleid: 5678, title1: "BRIEF ENCOUNTER" }),
+              legacyTitle({ titleid: 9012, title1: "THE LADYKILLERS" }),
+            ],
+            // The old system reused 5678 for another film, and had no film 9012.
+            movie: [legacyMovie("1234", "THE THIRD MAN"), legacyMovie("5678", "THE BIG SLEEP")],
+            member_rent: [
+              legacyMemberRent({ rental: 1 }),
+              // Member 7 was deleted.
+              legacyMemberRent({ rental: 2, member_number: "7" }),
+              legacyMemberRent({ rental: 3, member_number: null }),
+              legacyMemberRent({ rental: 4, member_number: "10A2" }),
+              legacyMemberRent({ rental: 5, movie_number: "999" }),
+              legacyMemberRent({ rental: 6, movie_number: null }),
+              legacyMemberRent({ rental: 7, movie_number: "5678" }),
+              legacyMemberRent({ rental: 8, movie_number: "9012" }),
+              // The first failure counts.
+              legacyMemberRent({ rental: 9, member_number: "7", movie_number: "999" }),
+            ],
+          })
+        );
+
+        const { exitCode, report, summary } = await runTransform();
+
+        expect(exitCode).toBe(0);
+        expect((await rentals()).map((r) => [r.member_id, r.title_number])).toEqual([[1042, 1234]]);
+        expect(await pre2001LeftOut("dropped_row")).toEqual([
+          ["2", "pre-2001: no Member"],
+          ["3", "pre-2001: no Member"],
+          ["4", "pre-2001: no Member"],
+          ["5", "pre-2001: no Title"],
+          ["6", "pre-2001: no Title"],
+          ["7", "pre-2001: name mismatch"],
+          ["8", "pre-2001: name mismatch"],
+          ["9", "pre-2001: no Member"],
+        ]);
+        expect(await pre2001LeftOut("rejected_row")).toEqual([]);
+        expect(report.tables).toContainEqual({
+          source: "legacy.member_rent",
+          target: "shop.rental",
+          read: 9,
+          written: 1,
+          dropped: {
+            "pre-2001: no Member": 4,
+            "pre-2001: no Title": 2,
+            "pre-2001: name mismatch": 2,
+          },
+          rejected: {},
+          difference: 0,
+          balanced: true,
+        });
+        expect(summary).toContain(
+          [
+            "  legacy.member_rent -> shop.rental",
+            "    read 9, written 1, dropped 8, rejected 0: ok",
+            "    dropped 2: pre-2001: name mismatch",
+            "    dropped 4: pre-2001: no Member",
+            "    dropped 2: pre-2001: no Title",
+          ].join("\n")
+        );
+      });
+
+      /** Imports, or drops, one pre-2001 Rental of a Title whose old film had another name. */
+      async function importOfOldFilm(oldName: string, titleName: string) {
+        await loadStagingFixture(
+          db,
+          withOldFilms({
+            title: [legacyTitle({ titleid: 1234, title1: titleName })],
+            movie: [legacyMovie("1234", oldName)],
+            member_rent: [legacyMemberRent({ rental: 1 })],
+          })
+        );
+        const { exitCode } = await runTransform();
+        expect(exitCode).toBe(0);
+        return {
+          imported: (await rentals()).map((r) => r.title_number),
+          dropped: await pre2001LeftOut("dropped_row"),
+        };
+      }
+
+      it.each([
+        ["case", "The Third Man", "THE THIRD MAN"],
+        ["punctuation", "DONT LOOK NOW!", "DON'T LOOK NOW"],
+        ["spacing", " BRIEF  ENCOUNTER", "BRIEFENCOUNTER"],
+        ["a leading The", "THIRD MAN", "THE THIRD MAN"],
+        ["a leading A", "A MATTER OF LIFE AND DEATH", "MATTER OF LIFE AND DEATH"],
+        ["a leading An", "AN AMERICAN WEREWOLF IN LONDON", "American Werewolf in London"],
+      ])(
+        "should import a pre-2001 Rental whose old film's name differs from its Title's only in %s",
+        async (_, oldName, titleName) => {
+          expect(await importOfOldFilm(oldName, titleName)).toEqual({ imported: [1234], dropped: [] });
+        }
+      );
+
+      it.each([
+        ["another film", "THE BIG SLEEP", "THE THIRD MAN"],
+        ["the same film's other part", "THE FAR PAVILIONS", "THE FAR PAVILIONS: PART 2"],
+        ["an article not leading it", "THIRD MAN, THE", "THE THIRD MAN"],
+        ["no letters or digits", "?", "!"],
+      ])(
+        "should drop a pre-2001 Rental whose old film's name is %s's",
+        async (_, oldName, titleName) => {
+          expect(await importOfOldFilm(oldName, titleName)).toEqual({
+            imported: [],
+            dropped: [["1", "pre-2001: name mismatch"]],
+          });
+        }
+      );
+
+      it("should give a pre-2001 Rental of a merged Title the Title that survives it", async () => {
+        await loadStagingFixture(
+          db,
+          withOldFilms({
+            title: [
+              legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" }),
+              legacyTitle({ titleid: 1235, title1: "THE THIRD MAN" }),
+            ],
+            release: [
+              legacyRelease({ releaseid: 10, titleid: 1234 }),
+              legacyRelease({ releaseid: 11, titleid: 1235, formatid: "VHS" }),
+            ],
+            movie: [legacyMovie("1235", "THE THIRD MAN")],
+            member_rent: [legacyMemberRent({ rental: 1, movie_number: "1235" })],
+          })
+        );
+
+        const { exitCode } = await runTransform({
+          "possible-duplicate-titles.csv": "Title number,Decision\n1235,1234\n",
+        });
+
+        expect(exitCode).toBe(0);
+        expect((await rentals()).map((r) => [r.title_number, r.provenance])).toEqual([
+          [1234, "legacy_pre_2001"],
+        ]);
+      });
+
+      it("should check a pre-2001 Rental of a merged Title against the merged Title's name as well as its survivor's", async () => {
+        await loadStagingFixture(
+          db,
+          withOldFilms({
+            // A misspelt duplicate, which a reviewer merges into the Title it duplicates.
+            title: [
+              legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" }),
+              legacyTitle({ titleid: 1235, title1: "THE THRID MAN" }),
+            ],
+            release: [
+              legacyRelease({ releaseid: 10, titleid: 1234 }),
+              legacyRelease({ releaseid: 11, titleid: 1235, formatid: "VHS" }),
+            ],
+            movie: [legacyMovie("1235", "THE THRID MAN"), legacyMovie("1236", "THE THIRD MAN")],
+            member_rent: [
+              legacyMemberRent({ rental: 1, movie_number: "1235" }),
+              // Still another film's number, whatever Title it shares a name with.
+              legacyMemberRent({ rental: 2, movie_number: "1236" }),
+            ],
+          })
+        );
+
+        const { exitCode } = await runTransform({
+          "possible-duplicate-titles.csv": "Title number,Decision\n1235,1234\n",
+        });
+
+        expect(exitCode).toBe(0);
+        expect((await rentals()).map((r) => r.title_number)).toEqual([1234]);
+        expect(await pre2001LeftOut("dropped_row")).toEqual([["2", "pre-2001: no Title"]]);
+      });
+
+      it("should read legacy member IDs and Title numbers as the old system wrote them, with spaces or leading zeros", async () => {
+        await loadStagingFixture(
+          db,
+          withOldFilms({
+            member_rent: [
+              legacyMemberRent({ rental: 1, member_number: "01043", movie_number: " 1234 " }),
+              legacyMemberRent({ rental: 2, member_number: " 1042" }),
+            ],
+          })
+        );
+
+        const { exitCode } = await runTransform();
+
+        expect(exitCode).toBe(0);
+        expect((await rentals()).map((r) => [r.member_id, r.title_number])).toEqual([
+          [1043, 1234],
+          [1042, 1234],
+        ]);
+      });
+
+      it("should import a pre-2001 Rental once when the old system lists its film twice, if either has its Title's name", async () => {
+        await loadStagingFixture(
+          db,
+          withOldFilms({
+            movie: [legacyMovie("1234", null), legacyMovie("1234", "THE THIRD MAN"), legacyMovie("1234", "THE THIRD MAN ")],
+            member_rent: [legacyMemberRent({ rental: 1 })],
+          })
+        );
+
+        const { exitCode, report } = await runTransform();
+
+        expect(exitCode).toBe(0);
+        expect((await rentals()).map((r) => r.title_number)).toEqual([1234]);
+        expect(report.tables).toContainEqual(
+          expect.objectContaining({ source: "legacy.movie", read: 3, balanced: true })
+        );
+      });
+
+      it.each([
+        // Member 1044's Member number is Holly Martins's.
+        ["of a rejected Member", { member_number: "1044" }, "Member was rejected"],
+        ["with no out date", { date_hired: null }, "Rental has no out time"],
+      ])("should reject a pre-2001 Rental %s with a reason", async (_, row, reason) => {
+        const fixture = withOldFilms({ member_rent: [legacyMemberRent({ rental: 1, ...row })] });
+        await loadStagingFixture(db, {
+          ...fixture,
+          member: [...fixture.member, legacyMember({ memberid: 1044, cardid: 1042 })],
+        });
+
+        const { report } = await runTransform();
+
+        expect(await rentals()).toEqual([]);
+        expect(await pre2001LeftOut("rejected_row")).toEqual([["1", reason]]);
+        expect(report.tables).toContainEqual(
+          expect.objectContaining({ source: "legacy.member_rent", balanced: true })
+        );
+      });
+
+      it("should end a pre-2001 Rental with no return date as Never returned, and take one returned before it went out as returned when it went out", async () => {
+        await loadStagingFixture(
+          db,
+          withOldFilms({
+            member_rent: [
+              // Out on 1 January 2000, in Greenwich Mean Time.
+              legacyMemberRent({ rental: 1, date_returned: null }),
+              legacyMemberRent({ rental: 2, date_returned: 11680 }),
+              legacyMemberRent({ rental: 3, date_returned: 11689 }),
+            ],
+          })
+        );
+
+        const { exitCode, report } = await runTransform();
+
+        expect(exitCode).toBe(0);
+        const newYearsDay = new Date("2000-01-01T00:00:00Z");
+        expect((await rentals()).map((r) => [r.out_at, r.returned_at, r.ending])).toEqual([
+          [newYearsDay, null, "never_returned"],
+          [newYearsDay, newYearsDay, "returned"],
+          [newYearsDay, newYearsDay, "returned"],
+        ]);
+        expect(report.checks.every((c) => c.passed)).toBe(true);
+      });
+
+      it("should number pre-2001 Rentals in the old system's order after every legacy rental ID from 2001 onwards, and new Rentals after them", async () => {
+        await loadStagingFixture(
+          db,
+          withOldFilms({
+            member_rental: [
+              legacyMemberRental({ rentalid: 7, itemid: "1234-XA" }),
+              // Dropped, since Member 7 was deleted, but its ID is still taken.
+              legacyMemberRental({ rentalid: 993240, itemid: "1234-XA", memberid: 7 }),
+            ],
+            member_rent: [
+              legacyMemberRent({ rental: 5, tape_number: "1234-E" }),
+              legacyMemberRent({ rental: 3, tape_number: "1234-C" }),
+            ],
+          })
+        );
+        expect((await runTransform()).exitCode).toBe(0);
+
+        expect((await rentals()).map((r) => [r.id, r.copy_label, r.provenance])).toEqual([
+          [7, "1234-XA", "legacy_2001_onwards"],
+          [993241, "1234-C", "legacy_pre_2001"],
+          [993242, "1234-E", "legacy_pre_2001"],
+        ]);
+        const { rows } = await db.query(
+          `insert into shop.rental
+             (member_id, title_number, copy_id, out_at, due_at, rental_price_pence,
+              overdue_rate_pence, provenance)
+           select 1042, 1234, id, now(), now() + interval '7 days', 300, 100, 'new'
+             from public.copy where label = '1234-XA'
+           returning id`
+        );
+        expect(rows).toEqual([{ id: 993243 }]);
+      });
+
+      it("should report how many Rentals came from the 1997–2001 system, how many had no return date and how many it took as returned when they went out", async () => {
+        await loadStagingFixture(
+          db,
+          withOldFilms({
+            member_rental: [legacyMemberRental({ rentalid: 1, itemid: "1234-XA" })],
+            member_rent: [
+              legacyMemberRent({ rental: 1 }),
+              legacyMemberRent({ rental: 2, date_returned: null }),
+              legacyMemberRent({ rental: 3, date_returned: 11680 }),
+              // Dropped, so not counted. Member 7 was deleted.
+              legacyMemberRent({ rental: 4, member_number: "7", date_returned: 11680 }),
+            ],
+          })
+        );
+
+        const { report, summary } = await runTransform();
+
+        expect(report.rentals).toEqual({
+          count: 4,
+          withCopy: 1,
+          withoutCopy: 0,
+          out: 0,
+          // Only those from 2001 onwards: the pre-2001 ones are counted on their own.
+          neverReturned: 0,
+          returnedBeforeOutSameDay: 0,
+          returnedBeforeOutEarlierDay: 0,
+          dueBeforeOut: 0,
+          shelfChecks: { returned: 0, out: 0, neverReturned: 0 },
+          shelfChecksReviewed: 0,
+          pre2001: { count: 3, neverReturned: 1, returnedBeforeOut: 1 },
+        });
+        expect(summary).toContain(
+          [
+            "  0 shelf checks decided by review",
+            "  3 from the 1997–2001 system, with no Copy, by their Title number",
+            "    1 with no return date, so Never returned",
+            "    1 returned before going out, so taken as returned then",
+          ].join("\n")
+        );
       });
     });
 
@@ -7701,6 +8154,8 @@ describe("transform", () => {
         ["legacy.itemaudit", 0],
         ["legacy.member", 0],
         ["legacy.member_rental", 0],
+        ["legacy.member_rent", 0],
+        ["legacy.movie", 0],
         ["website.titles", 0],
         ["website.news", 0],
         ["website.featured", 0],

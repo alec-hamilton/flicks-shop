@@ -178,6 +178,126 @@ where k.drop_rule is null and k.reject_reason is null
 order by k.id
 on conflict do nothing;
 
+-- Pre-2001 Rental: legacy.member_rent -> shop.rental. The 1997–2001 system's Rentals, so Members
+-- keep their early history too.
+
+-- The old system's films are only there to check the Titles of its Rentals.
+insert into pipeline.dropped_row (source_table, source_key, rule, source_row)
+select 'legacy.movie', s.movie_number,
+       'The 1997–2001 system''s films only check pre-2001 Rentals'' Titles', to_jsonb(s)
+  from legacy.movie s
+ order by s.movie_number collate "C", s.title collate "C";
+
+-- Each old film's name as the name check compares it, by its Title number.
+create temp table old_film_name on commit drop as
+select distinct
+  pg_temp.clean_text(s.movie_number) as movie_number,
+  pg_temp.pre_2001_comparable_name(s.title) as comparable_name
+from legacy.movie s;
+
+-- Each pre-2001 Rental looks its Title number and either of two names up here. Without the
+-- index, every one of the quarter million scans the whole table.
+create index on old_film_name (movie_number, comparable_name);
+
+create temp table member_rent_candidate on commit drop as
+with parsed as (
+  select
+    s.*,
+    -- Member_Number is not the Member number on the card but the Member's legacy ID, written as
+    -- text, some with leading zeros.
+    case
+      when pg_temp.clean_text(s.member_number) ~ '^[0-9]+$'
+        then pg_temp.clean_text(s.member_number)::numeric
+    end as legacy_member_id,
+    pg_temp.clean_text(s.movie_number) as title_number_as_written,
+    to_jsonb(s) as source_row
+  from legacy.member_rent s
+),
+resolved as (
+  select
+    n.rental as source_key,
+    lm.memberid is not null as member_found,
+    sm.id as member_id,
+    t.title_number,
+    -- The old system reused Title numbers for other films, so a Title number only names its
+    -- Title where the old film of that number has the Title's name, or, for a merged Title, the
+    -- name it had before a reviewer merged it.
+    exists (
+      select 1
+        from old_film_name f
+       where f.movie_number = n.title_number_as_written
+         and f.comparable_name in (
+               pg_temp.pre_2001_comparable_name(t.name),
+               pg_temp.pre_2001_comparable_name(merged.title1))
+    ) as name_matches,
+    -- As the old system wrote it, only trimmed.
+    pg_temp.clean_text(n.tape_number) as copy_label,
+    -- The old system recorded days, not times: each is taken as the start of its day. Like
+    -- later Rentals, one recorded as returned before it went out is taken as returned then.
+    pg_temp.moment(pg_temp.old_system_day(n.date_hired)) as out_at,
+    case
+      when n.date_returned is not null
+        then pg_temp.moment(pg_temp.old_system_day(greatest(n.date_returned, n.date_hired)))
+    end as returned_at,
+    -- With no return date, its Copy never came back.
+    case when n.date_returned is null then 'never_returned' else 'returned' end as ending,
+    n.source_row
+  from parsed n
+  left join legacy.member lm on lm.memberid = n.legacy_member_id
+  left join shop.member sm on sm.id = lm.memberid
+  -- Movie_number became the Title number. Popularity reads it the same way.
+  left join public.title_merge m on m.old_title_number::text = n.title_number_as_written
+  left join legacy.title merged on merged.titleid = m.old_title_number
+  left join public.title t
+    on t.title_number::text = coalesce(m.surviving_title_number::text, n.title_number_as_written)
+),
+classified as (
+  select
+    r.*,
+    -- Early history comes over only where it is trustworthy. The first failure counts.
+    case
+      when not r.member_found then 'pre-2001: no Member'
+      when r.title_number is null then 'pre-2001: no Title'
+      when not r.name_matches then 'pre-2001: name mismatch'
+    end as drop_rule
+  from resolved r
+)
+select
+  k.*,
+  -- Otherwise, the first constraint of shop.rental the row breaks, if any.
+  case
+    when k.drop_rule is not null then null
+    when k.member_id is null then 'Member was rejected'
+    when k.out_at is null then 'Rental has no out time'
+  end as reject_reason
+from classified k;
+
+insert into pipeline.dropped_row (source_table, source_key, rule, source_row)
+select 'legacy.member_rent', source_key::text, drop_rule, source_row
+  from member_rent_candidate
+ where drop_rule is not null
+ order by source_key;
+
+insert into pipeline.rejected_row (source_table, source_key, reason, source_row)
+select 'legacy.member_rent', source_key::text, reject_reason, source_row
+  from member_rent_candidate
+ where reject_reason is not null
+ order by source_key;
+
+-- Numbered in the old system's order, after every legacy rental ID from 2001 onwards, written or
+-- not: the old system's own rental IDs overlap them.
+select setval(pg_get_serial_sequence('shop.rental', 'id'), max(rentalid))
+  from legacy.member_rental
+having max(rentalid) is not null;
+
+insert into shop.rental (
+  member_id, title_number, copy_label, out_at, returned_at, ending, provenance
+)
+select member_id, title_number, copy_label, out_at, returned_at, ending, 'legacy_pre_2001'
+  from member_rent_candidate
+ where drop_rule is null and reject_reason is null
+ order by source_key;
+
 -- Rentals made after cutover are numbered after every legacy one. Marked as used up to the
 -- highest legacy ID, so load copies it to the target too.
 select setval(pg_get_serial_sequence('shop.rental', 'id'), max(id))

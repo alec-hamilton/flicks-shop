@@ -289,6 +289,28 @@ export function legacyRent(
 }
 
 /**
+ * A Rental from the 1997–2001 system (`dbo.Rent`) as the member half stages it: Holly Martins's
+ * (legacy member ID 1042) Copy 1234-A of The Third Man (Title number 1234), out on 1 January 2000
+ * and returned three days later, unless the row says otherwise. That system counted days from
+ * 31 December 1967 and recorded no times.
+ */
+export function legacyMemberRent(row: StagingRow & { rental: number }): StagingRow {
+  return {
+    member_number: "1042",
+    tape_number: "1234-A",
+    movie_number: "1234",
+    date_hired: 11689,
+    date_returned: 11692,
+    ...row,
+  };
+}
+
+/** A film of the 1997–2001 system (`dbo.Movie`): its Title number and name. */
+export function legacyMovie(movie_number: string, title: string | null): StagingRow {
+  return { movie_number, title };
+}
+
+/**
  * A legacy Member, Holly Martins, whose Member number (`CardId`) is their ID, with no Special
  * terms and on the overdue report, unless the row says otherwise. The phone numbers are in Ofcom's drama ranges.
  */

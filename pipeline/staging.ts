@@ -290,8 +290,9 @@ export const legacyTables: StagingTable[] = inSchema("legacy", [
     ],
   },
   // Rental history: what was rented and when, for popularity, identifying no one. The member
-  // half stages the Rentals from 2001 onwards again, with their Members, as legacy.member_rental.
-  // These never extract note, transaction, review, log or password columns.
+  // half stages the same Rentals again, with their Members, as legacy.member_rental (2001
+  // onwards) and legacy.member_rent (1997–2001). These never extract note, transaction, review,
+  // log or password columns.
   {
     name: "rental",
     source: "CFusion.Rental",
@@ -359,6 +360,8 @@ export const legacyTables: StagingTable[] = inSchema("legacy", [
     name: "member_rental",
     source: "CFusion.Rental",
     target: "shop.rental",
+    // The rest are the 1997–2001 system's.
+    writtenWhere: "provenance = 'legacy_2001_onwards'",
     // RentalID is the internal key and ItemID the Copy label. InDate is the returned time, null
     // while the Rental is open. RentalCost is the rental price and OverdueCost the overdue rate per
     // day, both floats in pounds. Dropped: ReservationID and NoteID, the never-used reservation and
@@ -373,6 +376,38 @@ export const legacyTables: StagingTable[] = inSchema("legacy", [
       column("RentalCost", "double precision"),
       column("OverdueCost", "double precision"),
     ],
+  },
+  {
+    // The 1997–2001 system's Rentals, staged apart from the rental history popularity counts, so
+    // each is accounted for against its own target. Popularity still counts every one of them.
+    name: "member_rent",
+    source: "dbo.Rent",
+    target: "shop.rental",
+    // The rest are from 2001 onwards.
+    writtenWhere: "provenance = 'legacy_pre_2001'",
+    // Rental is that system's rental ID, Member_Number the Member's legacy ID as text,
+    // Tape_Number the Copy label and Movie_number the Title number. date_hired and date_returned
+    // count days from 31 December 1967; date_returned is null for a Copy never returned. Dropped:
+    // Comment, CategoryID, the money columns, the day-month-year columns (empty in the October
+    // 2026 backup) and days_of_hire.
+    columns: [
+      column("Rental", "integer"),
+      column("Member_Number", "text"),
+      column("Tape_Number", "text"),
+      column("Movie_number", "text"),
+      column("date_hired", "integer"),
+      column("date_returned", "integer"),
+    ],
+  },
+  {
+    // The 1997–2001 system's films. A pre-2001 Rental's movie number is only trusted to name its
+    // Title where the film of that number has the Title's name.
+    name: "movie",
+    source: "dbo.Movie",
+    target: null,
+    // Movie_Number is the Title number and Title the film's name. Dropped: everything else, the
+    // old system's copy of the catalogue.
+    columns: [column("Movie_Number", "text"), column("Title", "text")],
   },
 ]);
 

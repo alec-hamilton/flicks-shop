@@ -53,6 +53,34 @@ describe("staging", () => {
     ]);
   });
 
+  it("should hold the Members' pre-2001 Rentals reduced to who rented which Copy of which Title and when, and the old system's films reduced to Title number and name", async () => {
+    await loadStagingFixture(db, {});
+
+    const { rows } = await db.query(
+      `select table_name as table,
+              array_agg(column_name::text order by ordinal_position) as columns
+         from information_schema.columns
+        where table_schema = 'legacy' and table_name in ('member_rent', 'movie')
+        group by table_name
+        order by table_name`
+    );
+
+    expect(rows).toEqual([
+      {
+        table: "member_rent",
+        columns: [
+          "rental",
+          "member_number",
+          "tape_number",
+          "movie_number",
+          "date_hired",
+          "date_returned",
+        ],
+      },
+      { table: "movie", columns: ["movie_number", "title"] },
+    ]);
+  });
+
   it("should hold the legacy Members without their password, marketing flags or access level", async () => {
     await loadStagingFixture(db, {});
 
