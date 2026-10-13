@@ -2,11 +2,11 @@ import type { ClientBase } from "pg";
 
 /**
  * The staging schemas: raw copies of the source tables, reduced to the columns the clean schemas
- * need. `legacy` holds the legacy catalogue tables, rental history, Members and their Rentals,
- * which `extract` fills from SQL Server, and the legacy data's as-of time. `website` holds what
- * is salvaged from the retiring website database, which `extract website` fills from a copy of
- * it. Tests fill both with fixtures. They live only in the local Postgres and are never part of
- * the Supabase migrations.
+ * need. `legacy` holds the legacy catalogue tables, rental history, Members, their Rentals and
+ * notes, which `extract` fills from SQL Server, and the legacy data's as-of time. `website` holds
+ * what is salvaged from the retiring website database, which `extract website` fills from a copy
+ * of it. Tests fill both with fixtures. They live only in the local Postgres and are never part
+ * of the Supabase migrations.
  */
 
 export type StagingSchema = "legacy" | "website";
@@ -408,6 +408,25 @@ export const legacyTables: StagingTable[] = inSchema("legacy", [
     // Movie_Number is the Title number and Title the film's name. Dropped: everything else, the
     // old system's copy of the catalogue.
     columns: [column("Movie_Number", "text"), column("Title", "text")],
+  },
+  {
+    // What staff wrote about Members, their Rentals and payments, and Copies.
+    name: "note",
+    source: "CFusion.Note",
+    target: "shop.note",
+    // NoteID is the internal key and Notes the text. MemberID, RentalID and ItemId, a Copy label,
+    // say what a note is about: MemberID 0 is the notice board, MemberID -1 with a Copy label a
+    // note about that Copy, and RentalID -1 a till payment. CreateDate and ExpireDate are optional.
+    // Dropped: CreatorID, which is never populated (always 0 or empty).
+    columns: [
+      column("NoteID", "integer"),
+      column("CreateDate", "timestamp"),
+      column("ExpireDate", "timestamp"),
+      column("MemberID", "integer"),
+      column("RentalID", "integer"),
+      column("ItemId", "text"),
+      column("Notes", "text"),
+    ],
   },
 ]);
 

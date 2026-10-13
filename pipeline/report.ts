@@ -8,6 +8,7 @@ import {
   type HardCheck,
   type LoadReconciliation,
   type Members,
+  type Notes,
   type Popularity,
   type Reconciliation,
   type Rentals,
@@ -206,6 +207,17 @@ function formatRentals(rentals: Rentals): string[] {
   ];
 }
 
+function formatNotes(notes: Notes): string[] {
+  const { count, onMembers, onMembersForRentalsNotWritten, onRentals, onCopies } = notes;
+  return [
+    `  ${formatQuantity(count, "note")}`,
+    `  ${formatCount(onMembers)} on Members`,
+    `    ${formatCount(onMembersForRentalsNotWritten)} about a Rental that wasn't written`,
+    `  ${formatCount(onRentals)} on Rentals`,
+    `  ${formatCount(onCopies)} on Copies`,
+  ];
+}
+
 /** A review list a run wrote, as a line of a summary. */
 export function formatReviewList(list: WrittenReviewList): string {
   const rows = formatQuantity(list.rows, "row");
@@ -261,6 +273,9 @@ function formatTransformSummary(reconciliation: Reconciliation): string {
     "",
     "Rentals",
     ...formatRentals(reconciliation.rentals),
+    "",
+    "Notes",
+    ...formatNotes(reconciliation.notes),
     "",
     "Review lists",
     ...reconciliation.reviewLists.map(formatReviewList),

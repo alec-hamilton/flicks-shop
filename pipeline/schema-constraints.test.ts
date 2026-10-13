@@ -140,27 +140,27 @@ describe("clean schema constraints", () => {
     });
   });
 
-  describe("a Rental", () => {
-    /**
-     * The Third Man (1234) and Brief Encounter (5678), each with a DVD Release (10 and 20) and an
-     * in-stock Copy (1 and 2), and Holly Martins (1042).
-     */
-    const catalogue = [
-      `insert into public.title (title_number, name)
-       values (1234, 'THE THIRD MAN'), (5678, 'BRIEF ENCOUNTER')`,
-      "insert into public.format (code, description) values ('DVD', 'DVD')",
-      `insert into public.release (id, title_number, format_code, loan_period_days)
-       values (10, 1234, 'DVD', 7), (20, 5678, 'DVD', 7)`,
-      "insert into public.copy_state (code, description) values ('in_stock', 'In stock')",
-      `insert into public.copy
-         (id, label, release_id, copy_state_code, for_rent, for_sale, hidden_from_public)
-       overriding system value
-       values (1, '1234-XA', 10, 'in_stock', true, false, false),
-              (2, '5678-XA', 20, 'in_stock', true, false, false)`,
-      `insert into shop.member (id, member_number, left_off_overdue_report)
-       values (1042, 1042, false)`,
-    ];
+  /**
+   * The Third Man (1234) and Brief Encounter (5678), each with a DVD Release (10 and 20) and an
+   * in-stock Copy (1 and 2), and Holly Martins (1042).
+   */
+  const catalogue = [
+    `insert into public.title (title_number, name)
+     values (1234, 'THE THIRD MAN'), (5678, 'BRIEF ENCOUNTER')`,
+    "insert into public.format (code, description) values ('DVD', 'DVD')",
+    `insert into public.release (id, title_number, format_code, loan_period_days)
+     values (10, 1234, 'DVD', 7), (20, 5678, 'DVD', 7)`,
+    "insert into public.copy_state (code, description) values ('in_stock', 'In stock')",
+    `insert into public.copy
+       (id, label, release_id, copy_state_code, for_rent, for_sale, hidden_from_public)
+     overriding system value
+     values (1, '1234-XA', 10, 'in_stock', true, false, false),
+            (2, '5678-XA', 20, 'in_stock', true, false, false)`,
+    `insert into shop.member (id, member_number, left_off_overdue_report)
+     values (1042, 1042, false)`,
+  ];
 
+  describe("a Rental", () => {
     /** Holly Martins's Rental of Copy 1 of The Third Man for a week, with the given values. */
     function rental(values: Record<string, string | number | null>): string {
       const row: Record<string, string | number | null> = {
@@ -267,6 +267,42 @@ describe("clean schema constraints", () => {
           "update public.release set title_number = 9012 where id = 10",
         ])
       ).toBe("23514");
+    });
+  });
+
+  describe("a note", () => {
+    /** The catalogue, and Holly Martins's returned Rental 1 of Copy 1 of The Third Man. */
+    const subjects = [
+      ...catalogue,
+      `insert into shop.rental
+         (id, member_id, title_number, copy_id, out_at, returned_at, ending, rental_price_pence,
+          overdue_rate_pence, provenance)
+       values (1, 1042, 1234, 1, '2026-10-01 14:30:00+01', '2026-10-04 11:15:00+01', 'returned',
+               300, 100, 'new')`,
+    ];
+
+    /** A note about the given Member, Rental and Copy, each null for none. */
+    function note(member: number | null, rental: number | null, copy: number | null): string {
+      return `insert into shop.note (member_id, rental_id, copy_id, text)
+              values (${member}, ${rental}, ${copy}, 'Scratched, skips at 1:02:10')`;
+    }
+
+    it.each([
+      ["a Member", 1042, null, null],
+      ["a Rental", null, 1, null],
+      ["a Copy", null, null, 1],
+    ])("should allow a note about %s", async (_, member, rental, copy) => {
+      expect(await attempt([...subjects, note(member, rental, copy)])).toBeNull();
+    });
+
+    it.each([
+      ["nothing", null, null, null],
+      ["a Member and their Rental", 1042, 1, null],
+      ["a Rental and its Copy", null, 1, 1],
+      ["a Member and a Copy", 1042, null, 1],
+      ["a Member, a Rental and a Copy", 1042, 1, 1],
+    ])("should refuse a note about %s", async (_, member, rental, copy) => {
+      expect(await attempt([...subjects, note(member, rental, copy)])).toBe("23514");
     });
   });
 });

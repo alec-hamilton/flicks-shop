@@ -305,6 +305,23 @@ export function legacyMemberRent(row: StagingRow & { rental: number }): StagingR
   };
 }
 
+/**
+ * A legacy note (`Note`) about the Member Holly Martins (1042), linked to no Rental (0) or Copy,
+ * written on 2 March 2012 with no expiry, unless the row says otherwise. Times are the shop's
+ * local time, as legacy records them.
+ */
+export function legacyNote(row: StagingRow & { noteid: number }): StagingRow {
+  return {
+    createdate: "2012-03-02 14:31:00",
+    expiredate: null,
+    memberid: 1042,
+    rentalid: 0,
+    itemid: null,
+    notes: "Prefers subtitles to dubbing",
+    ...row,
+  };
+}
+
 /** A film of the 1997–2001 system (`dbo.Movie`): its Title number and name. */
 export function legacyMovie(movie_number: string, title: string | null): StagingRow {
   return { movie_number, title };

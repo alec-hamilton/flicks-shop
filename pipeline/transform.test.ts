@@ -26,6 +26,7 @@ import {
   legacyMemberRental,
   legacyMovie,
   legacyNationality,
+  legacyNote,
   legacyPerson,
   legacyRelease,
   legacyRent,
@@ -79,6 +80,23 @@ describe("transform", () => {
       "select source_table, source_key, reason from pipeline.rejected_row order by id"
     );
     return rows;
+  }
+
+  /**
+   * The rows of a staging table keyed by integers that the transform dropped or rejected, as
+   * [key, rule or reason].
+   */
+  async function leftOut(
+    sourceTable: string,
+    bookkeepingTable: "dropped_row" | "rejected_row"
+  ) {
+    const column = bookkeepingTable === "dropped_row" ? "rule" : "reason";
+    const { rows } = await db.query(
+      `select source_key, ${column} as why from pipeline.${bookkeepingTable}
+        where source_table = $1 order by source_key::integer`,
+      [sourceTable]
+    );
+    return rows.map((r) => [r.source_key, r.why]);
   }
 
   /** Out for days, not years, as of every fixture's as-of time: a current loan. */
@@ -6797,16 +6815,6 @@ describe("transform", () => {
       ]);
     });
 
-    /** The legacy Rentals left out, as [rental ID, rule or reason]. */
-    async function leftOut(bookkeepingTable: "dropped_row" | "rejected_row") {
-      const column = bookkeepingTable === "dropped_row" ? "rule" : "reason";
-      const { rows } = await db.query(
-        `select source_key, ${column} as why from pipeline.${bookkeepingTable}
-          where source_table = 'legacy.member_rental' order by source_key::integer`
-      );
-      return rows.map((r) => [r.source_key, r.why]);
-    }
-
     it("should reject a Rental whose label names no Title, and drop a Rental of a deleted Member, accounting for every Rental", async () => {
       await loadStagingFixture(
         db,
@@ -6827,12 +6835,12 @@ describe("transform", () => {
 
       expect(exitCode).toBe(0);
       expect((await rentals()).map((r) => r.id)).toEqual([1]);
-      expect(await leftOut("rejected_row")).toEqual([
+      expect(await leftOut("legacy.member_rental", "rejected_row")).toEqual([
         ["2", "Title not found"],
         ["3", "Title not found"],
         ["4", "Title not found"],
       ]);
-      expect(await leftOut("dropped_row")).toEqual([
+      expect(await leftOut("legacy.member_rental", "dropped_row")).toEqual([
         ["5", "Member deleted"],
         ["6", "Member deleted"],
       ]);
@@ -6875,7 +6883,7 @@ describe("transform", () => {
       const { report } = await runTransform();
 
       expect(await rentals()).toEqual([]);
-      expect(await leftOut("rejected_row")).toEqual([["1", reason]]);
+      expect(await leftOut("legacy.member_rental", "rejected_row")).toEqual([["1", reason]]);
       expect(report.tables).toContainEqual(
         expect.objectContaining({ source: "legacy.member_rental", balanced: true })
       );
@@ -7414,16 +7422,6 @@ describe("transform", () => {
         );
       });
 
-      /** The pre-2001 Rentals left out, as [the old system's rental ID, rule or reason]. */
-      async function pre2001LeftOut(bookkeepingTable: "dropped_row" | "rejected_row") {
-        const column = bookkeepingTable === "dropped_row" ? "rule" : "reason";
-        const { rows } = await db.query(
-          `select source_key, ${column} as why from pipeline.${bookkeepingTable}
-            where source_table = 'legacy.member_rent' order by source_key::integer`
-        );
-        return rows.map((r) => [r.source_key, r.why]);
-      }
-
       it("should drop a pre-2001 Rental whose legacy member ID names no Member, whose Title number names no Title, or whose old film doesn't have its Title's name, accounting for every one", async () => {
         await loadStagingFixture(
           db,
@@ -7455,7 +7453,7 @@ describe("transform", () => {
 
         expect(exitCode).toBe(0);
         expect((await rentals()).map((r) => [r.member_id, r.title_number])).toEqual([[1042, 1234]]);
-        expect(await pre2001LeftOut("dropped_row")).toEqual([
+        expect(await leftOut("legacy.member_rent", "dropped_row")).toEqual([
           ["2", "pre-2001: no Member"],
           ["3", "pre-2001: no Member"],
           ["4", "pre-2001: no Member"],
@@ -7465,7 +7463,7 @@ describe("transform", () => {
           ["8", "pre-2001: name mismatch"],
           ["9", "pre-2001: no Member"],
         ]);
-        expect(await pre2001LeftOut("rejected_row")).toEqual([]);
+        expect(await leftOut("legacy.member_rent", "rejected_row")).toEqual([]);
         expect(report.tables).toContainEqual({
           source: "legacy.member_rent",
           target: "shop.rental",
@@ -7505,7 +7503,7 @@ describe("transform", () => {
         expect(exitCode).toBe(0);
         return {
           imported: (await rentals()).map((r) => r.title_number),
-          dropped: await pre2001LeftOut("dropped_row"),
+          dropped: await leftOut("legacy.member_rent", "dropped_row"),
         };
       }
 
@@ -7593,7 +7591,7 @@ describe("transform", () => {
 
         expect(exitCode).toBe(0);
         expect((await rentals()).map((r) => r.title_number)).toEqual([1234]);
-        expect(await pre2001LeftOut("dropped_row")).toEqual([["2", "pre-2001: no Title"]]);
+        expect(await leftOut("legacy.member_rent", "dropped_row")).toEqual([["2", "pre-2001: no Title"]]);
       });
 
       it("should read legacy member IDs and Title numbers as the old system wrote them, with spaces or leading zeros", async () => {
@@ -7648,7 +7646,7 @@ describe("transform", () => {
         const { report } = await runTransform();
 
         expect(await rentals()).toEqual([]);
-        expect(await pre2001LeftOut("rejected_row")).toEqual([["1", reason]]);
+        expect(await leftOut("legacy.member_rent", "rejected_row")).toEqual([["1", reason]]);
         expect(report.tables).toContainEqual(
           expect.objectContaining({ source: "legacy.member_rent", balanced: true })
         );
@@ -7881,6 +7879,367 @@ describe("transform", () => {
           examples: ["1", "5"],
         });
       });
+    });
+  });
+
+  describe("Notes", () => {
+    /** Each note, with its Copy's label in place of the Copy's internal ID. */
+    async function notes() {
+      const { rows } = await db.query(
+        `select n.id, n.member_id, n.rental_id, c.label as copy, n.text, n.created_at,
+                n.expires_at
+           from shop.note n
+           left join public.copy c on c.id = n.copy_id
+          order by n.id`
+      );
+      return rows;
+    }
+
+    /**
+     * Holly Martins (1042) and Anna Schmidt (1043), The Third Man's Copy 1234-XA, and Holly's
+     * Rental 7 of it.
+     */
+    function withRentals(fixture: LegacyFixture): LegacyFixture {
+      return withCopies([legacyItem({ itemid: "1234-XA", releaseid: 10 })], {
+        member: [
+          legacyMember({ memberid: 1042 }),
+          legacyMember({ memberid: 1043, forenames: "Anna", surname: "Schmidt" }),
+        ],
+        member_rental: [legacyMemberRental({ rentalid: 7, itemid: "1234-XA" })],
+        ...fixture,
+      });
+    }
+
+    it("should carry a note about a Member over to that Member, keyed by its legacy note ID, with its text and times as staged", async () => {
+      await loadStagingFixture(
+        db,
+        withRentals({
+          note: [
+            legacyNote({
+              noteid: 51,
+              memberid: 1043,
+              // As staff typed it, surrounding spaces and line breaks included.
+              notes: " £5 subs\r\n\tpaid in cash ",
+              createdate: "2019-07-05 14:31:07",
+              expiredate: "2019-08-01 00:00:00",
+            }),
+            legacyNote({ noteid: 52, createdate: null, expiredate: null }),
+          ],
+        })
+      );
+
+      const { exitCode, report, summary } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(await notes()).toEqual([
+        {
+          id: 51,
+          member_id: 1043,
+          rental_id: null,
+          copy: null,
+          text: " £5 subs\r\n\tpaid in cash ",
+          // The shop's local time in Bristol, in British Summer Time.
+          created_at: new Date("2019-07-05T13:31:07Z"),
+          expires_at: new Date("2019-07-31T23:00:00Z"),
+        },
+        {
+          id: 52,
+          member_id: 1042,
+          rental_id: null,
+          copy: null,
+          text: "Prefers subtitles to dubbing",
+          created_at: null,
+          expires_at: null,
+        },
+      ]);
+      expect(report.tables).toContainEqual({
+        source: "legacy.note",
+        target: "shop.note",
+        read: 2,
+        written: 2,
+        dropped: {},
+        rejected: {},
+        difference: 0,
+        balanced: true,
+      });
+      expect(summary).toContain(
+        [
+          "  legacy.note -> shop.note",
+          "    read 2, written 2, dropped 0, rejected 0: ok",
+        ].join("\n")
+      );
+    });
+
+    it("should number a new note after every legacy one, written or not", async () => {
+      await loadStagingFixture(
+        db,
+        withRentals({
+          note: [legacyNote({ noteid: 3 }), legacyNote({ noteid: 290400, notes: null })],
+        })
+      );
+      expect((await runTransform()).exitCode).toBe(0);
+
+      // What load copies to the target, so new notes there are numbered after them too.
+      const { rows: sequences } = await db.query(
+        `select last_value from pg_sequences
+          where schemaname = 'shop' and sequencename = 'note_id_seq'`
+      );
+      expect(sequences).toEqual([{ last_value: "290400" }]);
+      const { rows } = await db.query(
+        `insert into shop.note (member_id, text) values (1042, 'Wants the director''s cut')
+         returning id`
+      );
+
+      expect(rows).toEqual([{ id: 290401 }]);
+    });
+
+    it("should attach a note about a Rental to that Rental, and one about a till payment or linked to no Rental to its Member", async () => {
+      await loadStagingFixture(
+        db,
+        withRentals({
+          note: [
+            legacyNote({ noteid: 1, rentalid: 7, notes: "(autoreturn thru door)" }),
+            // RentalID -1 links a note to a payment at the till, which isn't carried over.
+            legacyNote({ noteid: 2, rentalid: -1, notes: "£5 subs" }),
+            legacyNote({ noteid: 3, rentalid: 0 }),
+            legacyNote({ noteid: 4, rentalid: null }),
+            // Copy labels on a Member's notes say nothing about what they're about.
+            legacyNote({ noteid: 5, rentalid: null, itemid: "1234-XA" }),
+          ],
+        })
+      );
+
+      const { exitCode } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(
+        (await notes()).map((n) => [n.id, n.member_id, n.rental_id, n.copy, n.text])
+      ).toEqual([
+        [1, null, 7, null, "(autoreturn thru door)"],
+        [2, 1042, null, null, "£5 subs"],
+        [3, 1042, null, null, "Prefers subtitles to dubbing"],
+        [4, 1042, null, null, "Prefers subtitles to dubbing"],
+        [5, 1042, null, null, "Prefers subtitles to dubbing"],
+      ]);
+    });
+
+    it("should attach a note about a Rental that was rejected, dropped or never there to its Member instead", async () => {
+      await loadStagingFixture(
+        db,
+        withRentals({
+          member_rental: [
+            legacyMemberRental({ rentalid: 7, itemid: "1234-XA" }),
+            // Rejected: its label names no Title.
+            legacyMemberRental({ rentalid: 8, itemid: "999-XZ" }),
+            // Dropped: Member 7 was deleted.
+            legacyMemberRental({ rentalid: 9, itemid: "1234-XA", memberid: 7 }),
+          ],
+          // A pre-2001 Rental, which is numbered 10, after every legacy rental ID.
+          member_rent: [legacyMemberRent({ rental: 1 })],
+          movie: [legacyMovie("1234", "THE THIRD MAN")],
+          note: [
+            legacyNote({ noteid: 1, rentalid: 8 }),
+            legacyNote({ noteid: 2, rentalid: 9, memberid: 1043 }),
+            // Legacy has no Rental 10.
+            legacyNote({ noteid: 3, rentalid: 10 }),
+          ],
+        })
+      );
+
+      const { exitCode } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      const { rows: rental10 } = await db.query(
+        "select provenance from shop.rental where id = 10"
+      );
+      expect(rental10).toEqual([{ provenance: "legacy_pre_2001" }]);
+      expect((await notes()).map((n) => [n.id, n.member_id, n.rental_id])).toEqual([
+        [1, 1042, null],
+        [2, 1043, null],
+        [3, 1042, null],
+      ]);
+    });
+
+    it("should attach a note with Member -1 and a Copy label to the Copy of that label, trimmed and uppercased", async () => {
+      await loadStagingFixture(
+        db,
+        withRentals({
+          note: [
+            legacyNote({
+              noteid: 1,
+              memberid: -1,
+              itemid: " 1234-xa",
+              notes: "Scratched, skips at 1:02:10",
+            }),
+          ],
+        })
+      );
+
+      const { exitCode } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect((await notes()).map((n) => [n.id, n.member_id, n.rental_id, n.copy, n.text])).toEqual(
+        [[1, null, null, "1234-XA", "Scratched, skips at 1:02:10"]]
+      );
+    });
+
+    it("should drop a note with Member -1 about a Copy that isn't in the catalogue", async () => {
+      await loadStagingFixture(
+        db,
+        withRentals({
+          // Hard-deleted by the old system.
+          note: [legacyNote({ noteid: 1, memberid: -1, itemid: "1234-XZ" })],
+        })
+      );
+
+      const { exitCode, report } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(await notes()).toEqual([]);
+      expect(await leftOut("legacy.note", "dropped_row")).toEqual([["1", "Copy not in catalogue"]]);
+      expect(report.tables).toContainEqual(
+        expect.objectContaining({
+          source: "legacy.note",
+          dropped: { "Copy not in catalogue": 1 },
+          balanced: true,
+        })
+      );
+    });
+
+    it("should drop a notice-board note, which has Member 0", async () => {
+      await loadStagingFixture(
+        db,
+        withRentals({
+          note: [legacyNote({ noteid: 1, memberid: 0, notes: "Back at 2, Dave" })],
+        })
+      );
+
+      const { exitCode } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(await notes()).toEqual([]);
+      expect(await leftOut("legacy.note", "dropped_row")).toEqual([["1", "notice-board note"]]);
+    });
+
+    it("should drop a note of a deleted Member, even about a Rental that was written", async () => {
+      await loadStagingFixture(
+        db,
+        withRentals({
+          // Member 7 was deleted.
+          note: [
+            legacyNote({ noteid: 1, memberid: 7 }),
+            legacyNote({ noteid: 2, memberid: 7, rentalid: 7 }),
+          ],
+        })
+      );
+
+      const { exitCode } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(await notes()).toEqual([]);
+      expect(await leftOut("legacy.note", "dropped_row")).toEqual([
+        ["1", "Member deleted"],
+        ["2", "Member deleted"],
+      ]);
+    });
+
+    it.each([
+      ["with no text", null],
+      ["with empty text", ""],
+      ["with only spaces and line breaks", " \r\n\t "],
+    ])("should drop a blank note: one %s", async (_, text) => {
+      await loadStagingFixture(db, withRentals({ note: [legacyNote({ noteid: 1, notes: text })] }));
+
+      const { exitCode } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(await notes()).toEqual([]);
+      expect(await leftOut("legacy.note", "dropped_row")).toEqual([["1", "blank note"]]);
+    });
+
+    it("should drop a note with no Member, or Member -1 and no Copy label, unless its Rental was written", async () => {
+      await loadStagingFixture(
+        db,
+        withRentals({
+          note: [
+            legacyNote({ noteid: 1, memberid: null }),
+            legacyNote({ noteid: 2, memberid: -1 }),
+            legacyNote({ noteid: 3, memberid: -1, itemid: " " }),
+            legacyNote({ noteid: 4, memberid: null, rentalid: 7 }),
+          ],
+        })
+      );
+
+      const { exitCode } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect((await notes()).map((n) => [n.id, n.member_id, n.rental_id])).toEqual([
+        [4, null, 7],
+      ]);
+      expect(await leftOut("legacy.note", "dropped_row")).toEqual([
+        ["1", "no Member"],
+        ["2", "no Member"],
+        ["3", "no Member"],
+      ]);
+    });
+
+    it("should reject a note of a rejected Member with a reason", async () => {
+      const fixture = withRentals({ note: [legacyNote({ noteid: 1, memberid: 1044 })] });
+      await loadStagingFixture(db, {
+        ...fixture,
+        // Member 1044's Member number is Holly Martins's.
+        member: [...fixture.member, legacyMember({ memberid: 1044, cardid: 1042 })],
+      });
+
+      const { report } = await runTransform();
+
+      expect(await notes()).toEqual([]);
+      expect(await leftOut("legacy.note", "rejected_row")).toEqual([["1", "Member was rejected"]]);
+      expect(report.tables).toContainEqual(
+        expect.objectContaining({ source: "legacy.note", balanced: true })
+      );
+    });
+
+    it("should report how many notes are on Members, Rentals and Copies, and how many are on their Member because their Rental wasn't written", async () => {
+      await loadStagingFixture(
+        db,
+        withRentals({
+          member_rental: [
+            legacyMemberRental({ rentalid: 7, itemid: "1234-XA" }),
+            // Rejected: its label names no Title.
+            legacyMemberRental({ rentalid: 8, itemid: "999-XZ" }),
+          ],
+          note: [
+            legacyNote({ noteid: 1 }),
+            legacyNote({ noteid: 2, rentalid: -1 }),
+            legacyNote({ noteid: 3, rentalid: 7 }),
+            legacyNote({ noteid: 4, rentalid: 8 }),
+            legacyNote({ noteid: 5, memberid: -1, itemid: "1234-XA" }),
+            // Dropped, so not counted.
+            legacyNote({ noteid: 6, memberid: 0 }),
+          ],
+        })
+      );
+
+      const { report, summary } = await runTransform();
+
+      expect(report.notes).toEqual({
+        count: 5,
+        onMembers: 3,
+        onMembersForRentalsNotWritten: 1,
+        onRentals: 1,
+        onCopies: 1,
+      });
+      expect(summary).toContain(
+        [
+          "Notes",
+          "  5 notes",
+          "  3 on Members",
+          "    1 about a Rental that wasn't written",
+          "  1 on Rentals",
+          "  1 on Copies",
+        ].join("\n")
+      );
     });
   });
 
@@ -8156,6 +8515,7 @@ describe("transform", () => {
         ["legacy.member_rental", 0],
         ["legacy.member_rent", 0],
         ["legacy.movie", 0],
+        ["legacy.note", 0],
         ["website.titles", 0],
         ["website.news", 0],
         ["website.featured", 0],

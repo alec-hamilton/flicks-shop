@@ -81,6 +81,26 @@ describe("staging", () => {
     ]);
   });
 
+  it("should hold the legacy notes without their creator", async () => {
+    await loadStagingFixture(db, {});
+
+    const { rows } = await db.query(
+      `select array_agg(column_name::text order by ordinal_position) as columns
+         from information_schema.columns
+        where table_schema = 'legacy' and table_name = 'note'`
+    );
+
+    expect(rows[0].columns).toEqual([
+      "noteid",
+      "createdate",
+      "expiredate",
+      "memberid",
+      "rentalid",
+      "itemid",
+      "notes",
+    ]);
+  });
+
   it("should hold the legacy Members without their password, marketing flags or access level", async () => {
     await loadStagingFixture(db, {});
 

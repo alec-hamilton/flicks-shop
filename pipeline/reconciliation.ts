@@ -175,6 +175,19 @@ export interface Rentals {
   pre2001: Pre2001Rentals;
 }
 
+/** The notes in the member schema, by what each is about. */
+export interface Notes {
+  count: number;
+  onMembers: number;
+  /**
+   * Notes on a Member that legacy links to a Rental that wasn't written, so isn't there to take
+   * them: rejected, dropped, or never in legacy.
+   */
+  onMembersForRentalsNotWritten: number;
+  onRentals: number;
+  onCopies: number;
+}
+
 export interface Reconciliation {
   command: "transform";
   startedAt: string;
@@ -195,6 +208,7 @@ export interface Reconciliation {
   tmdbMatches: TmdbMatches;
   members: Members;
   rentals: Rentals;
+  notes: Notes;
   reviewLists: WrittenReviewList[];
 }
 
@@ -713,6 +727,21 @@ async function rentals(client: ClientBase): Promise<Rentals> {
   return rows[0];
 }
 
+async function notes(client: ClientBase): Promise<Notes> {
+  const { rows } = await client.query(
+    `select count(*)::int as count,
+            count(n.member_id)::int as "onMembers",
+            -- A written Rental of that ID would have taken it.
+            count(*) filter (where n.member_id is not null and s.rentalid > 0)::int
+              as "onMembersForRentalsNotWritten",
+            count(n.rental_id)::int as "onRentals",
+            count(n.copy_id)::int as "onCopies"
+       from shop.note n
+       left join legacy.note s on s.noteid = n.id`
+  );
+  return rows[0];
+}
+
 async function writtenReviewLists(
   client: ClientBase
 ): Promise<WrittenReviewList[]> {
@@ -844,6 +873,7 @@ export async function reconcile(
     tmdbMatches: await tmdbMatches(client),
     members: await members(client),
     rentals: await rentals(client),
+    notes: await notes(client),
     reviewLists: await writtenReviewLists(client),
   };
 }
