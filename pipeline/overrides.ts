@@ -7,6 +7,7 @@ import {
   duplicateCredits,
   junkLookingTitles,
   languageDisagreements,
+  largeBalances,
   placeholderLookups,
   possibleDuplicatePeople,
   possibleDuplicateTitles,
@@ -25,7 +26,9 @@ import {
 /**
  * Override files: decisions people make about the catalogue, which every `transform` applies so
  * re-running never loses review work (ADR-0001). They are CSV files in the tracked overrides
- * folder. A filled-in review list is saved there under the file name the run gave it.
+ * folder. A filled-in review list is saved there under the file name the run gave it. Member
+ * override files are the same for decisions about named Members, in the untracked
+ * member-overrides folder instead, so they never go in git.
  *
  * Reading them checks their shape: the columns, each row's values and rows that contradict
  * each other. The transform's steps check what the rows refer to. Any problem fails the run,
@@ -451,6 +454,65 @@ const tmdbMatches: OverrideFile = {
 };
 
 /**
+ * The Balance in pence a decision on the "Large Balances" list sets: null for As-is, 0 for Zero,
+ * or an amount in pounds, negative when the Member owes, such as -599.04 or -£1,000. Or what is
+ * wrong with it.
+ */
+function readBalanceDecision(
+  written: string
+): { pence: number | null } | { problem: string } {
+  const word = written.toLowerCase().replace(/[\s-]/g, "");
+  if (word === "asis") {
+    return { pence: null };
+  }
+  if (word === "zero") {
+    return { pence: 0 };
+  }
+  const amount = /^([+-]?)£?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?$/.exec(written);
+  if (amount) {
+    const [, sign, pounds, pennies = ""] = amount;
+    const pence =
+      Number(pounds.replace(/,/g, "")) * 100 + Number(pennies.padEnd(2, "0"));
+    if (pence <= largestInteger) {
+      return { pence: sign === "-" ? -pence : pence };
+    }
+  }
+  return {
+    problem: `Decision "${written}" is not As-is, Zero or an amount in pounds`,
+  };
+}
+
+/**
+ * Each decision keeps a Member's legacy Balance as it is, the default, or sets it to zero or to
+ * an amount in pounds.
+ */
+const largeBalanceDecisions: OverrideFile = {
+  file: reviewListFile(largeBalances),
+  columns: ["Member number", "Decision"],
+  table: "override_large_balance_decision",
+  // The Balance the decision sets, in pence, or null for As-is.
+  tableColumns: { member_number: "integer", balance_pence: "integer null" },
+  read: (fields) => {
+    const written = fields.Decision.trim();
+    if (written === "") {
+      return null;
+    }
+    const memberNumber = readWholeNumber("Member number", fields["Member number"]);
+    if (typeof memberNumber !== "number") {
+      return memberNumber;
+    }
+    const balance = readBalanceDecision(written);
+    if ("problem" in balance) {
+      return balance;
+    }
+    return {
+      key: String(memberNumber),
+      values: { member_number: memberNumber, balance_pence: balance.pence },
+    };
+  },
+};
+
+/**
  * Every override file, in the order overrides apply: Title merges, junk and keep decisions,
  * credit and person decisions, Language decisions, TMDB decisions, then website-edit
  * decisions. The transform's steps apply each where it belongs, in that order, so a decision
@@ -469,9 +531,15 @@ const overrideFiles = [
   placeholderDecisions,
 ];
 
+/** Every member override file, in the order they apply, in a slot after every override file. */
+const memberOverrideFiles = [largeBalanceDecisions];
+
 /** Something wrong with an override file. The run fails, and the file or row decides nothing. */
 export interface InvalidOverride {
-  /** Its name in the overrides folder, or the path of a filled-in list as given. */
+  /**
+   * Its name in the overrides or member-overrides folder, or the path of a filled-in list as
+   * given.
+   */
   file: string;
   /** As a spreadsheet numbers it: the header is row 1. Null for a problem with the whole file. */
   row: number | null;
@@ -491,12 +559,17 @@ export interface Overrides {
   problems: InvalidOverride[];
 }
 
+/** "a", "a and b", "a, b and c". */
+function formatList(items: (string | number)[]): string {
+  if (items.length === 1) {
+    return String(items[0]);
+  }
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
 /** "row 4", "rows 2 and 5", "rows 2, 5 and 9". */
 function formatRows(rows: number[]): string {
-  if (rows.length === 1) {
-    return `row ${rows[0]}`;
-  }
-  return `rows ${rows.slice(0, -1).join(", ")} and ${rows[rows.length - 1]}`;
+  return `${rows.length === 1 ? "row" : "rows"} ${formatList(rows)}`;
 }
 
 /** A valid row of a decision file: its fields, by column, and its values. */
@@ -589,23 +662,32 @@ function isForPeople(file: string): boolean {
   return file === "README.md" || file.startsWith(".");
 }
 
-/** Reads the override files in a folder. A file that isn't there decides nothing. */
-export async function readOverrides(dir: string): Promise<Overrides> {
-  const present = await readdir(dir);
-  const known = overrideFiles.map((kind) => kind.file);
-  const knownList = `${known.slice(0, -1).join(", ")} and ${known[known.length - 1]}`;
-  const overrides: Overrides = {
-    rows: new Map(),
-    problems: present
-      .filter((file) => !known.includes(file) && !isForPeople(file))
-      .sort()
-      .map((file) => ({
-        file,
-        row: null,
-        problem: `Not an override file: they are ${knownList}`,
-      })),
-  };
-  for (const kind of overrideFiles) {
+/**
+ * The files in a folder that aren't `known`, nor there for people, each with `problem` saying
+ * what is wrong with it. None decides anything.
+ */
+function unknownFiles(
+  present: string[],
+  known: string[],
+  problem: (file: string) => string
+): InvalidOverride[] {
+  return present
+    .filter((file) => !known.includes(file) && !isForPeople(file))
+    .sort()
+    .map((file) => ({ file, row: null, problem: problem(file) }));
+}
+
+/**
+ * Reads the files of `kinds` present in a folder into `overrides`. One that isn't there decides
+ * nothing.
+ */
+async function readFiles(
+  overrides: Overrides,
+  dir: string,
+  present: string[],
+  kinds: OverrideFile[]
+): Promise<void> {
+  for (const kind of kinds) {
     const { rows, problems } = present.includes(kind.file)
       ? await readDecisionFile(path.join(dir, kind.file), kind)
       : { rows: [], problems: [] };
@@ -619,6 +701,39 @@ export async function readOverrides(dir: string): Promise<Overrides> {
     );
     overrides.problems.push(...problems);
   }
+}
+
+/**
+ * Reads the override files in the tracked overrides folder and the member override files in the
+ * member-overrides folder. A file that isn't there decides nothing, and neither does a missing
+ * member-overrides folder: it is untracked, so a fresh clone has none. A member override file in
+ * the tracked folder is invalid, and isn't read.
+ */
+export async function readOverrides(
+  dir: string,
+  memberDir: string
+): Promise<Overrides> {
+  const present = await readdir(dir);
+  const memberPresent = existsSync(memberDir) ? await readdir(memberDir) : [];
+  const known = overrideFiles.map((kind) => kind.file);
+  const knownMember = memberOverrideFiles.map((kind) => kind.file);
+  const overrides: Overrides = {
+    rows: new Map(),
+    problems: [
+      ...unknownFiles(present, known, (file) =>
+        knownMember.includes(file)
+          ? "A member override file: it names Members, so it belongs in the untracked member-overrides folder, never in git"
+          : `Not an override file: they are ${formatList(known)}`
+      ),
+      ...unknownFiles(
+        memberPresent,
+        knownMember,
+        () => `Not a member override file: they are ${formatList(knownMember)}`
+      ),
+    ],
+  };
+  await readFiles(overrides, dir, present, overrideFiles);
+  await readFiles(overrides, memberDir, memberPresent, memberOverrideFiles);
   return overrides;
 }
 
@@ -646,15 +761,15 @@ export async function readTmdbMatches(
 }
 
 /**
- * Loads the override files' valid rows into temporary tables for the transform's steps to
- * read. Every table is created, empty if its file isn't there. Must run inside the transform's
- * transaction: the tables go when it ends.
+ * Loads the override files' and member override files' valid rows into temporary tables for the
+ * transform's steps to read. Every table is created, empty if its file isn't there. Must run
+ * inside the transform's transaction: the tables go when it ends.
  */
 export async function loadOverrides(
   client: ClientBase,
   overrides: Overrides
 ): Promise<void> {
-  for (const kind of overrideFiles) {
+  for (const kind of [...overrideFiles, ...memberOverrideFiles]) {
     const columns = Object.entries(kind.tableColumns)
       .map(
         ([name, type]) =>

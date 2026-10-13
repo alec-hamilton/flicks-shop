@@ -4,6 +4,7 @@ import {
   catalogueDatabaseUrl,
   databaseLocation,
   legacyDatabaseConfig,
+  memberOverridesDir,
   overridesDir,
   runsDir,
   supabaseDatabaseUrl,
@@ -106,13 +107,14 @@ async function extractWebsiteCommand({
 }
 
 /**
- * Staging and override files -> clean schemas, then reconciliation. Fails if any row is
- * unaccounted for.
+ * Staging, override files and member override files -> clean schemas, then reconciliation. Fails
+ * if any row is unaccounted for.
  */
 async function transformCommand(options: MainOptions): Promise<number> {
   const databaseUrl = catalogueDatabaseUrl(options.env);
+  const memberDir = memberOverridesDir(options.env);
   await applyMigrations(databaseUrl);
-  const overrides = await readOverrides(overridesDir(options.env));
+  const overrides = await readOverrides(overridesDir(options.env), memberDir);
 
   const client = new Client({ connectionString: databaseUrl });
   await client.connect();

@@ -131,6 +131,18 @@ export const uncertainTmdbMatches: ReviewList = {
   facts: ["Title number", "Name", "Second title", "Year made", "Candidates"],
 };
 
+/**
+ * Members whose legacy Balance is over £100 either way, some of them typing errors. The default
+ * keeps the legacy Balance as it is. A decision sets it to zero or to an amount in pounds. It
+ * names Members, so its filled-in file is a member override file, never in git.
+ */
+export const largeBalances: ReviewList = {
+  name: "large-balances",
+  title: "Large Balances",
+  audience: "staff",
+  facts: ["Member number", "Name", "Legacy Balance", "Last Rental date"],
+};
+
 /** The lists `transform` writes. */
 export const reviewLists: ReviewList[] = [
   junkLookingTitles,
@@ -140,6 +152,7 @@ export const reviewLists: ReviewList[] = [
   languageDisagreements,
   placeholderLookups,
   caseAndSpacingCollisions,
+  largeBalances,
 ];
 
 /** A list's file name, in a run's folder and in the overrides folder. */

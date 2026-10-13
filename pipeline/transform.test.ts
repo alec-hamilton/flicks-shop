@@ -1,5 +1,9 @@
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import type { Client } from "pg";
 import { formatCsv, parseCsv } from "./csv";
+import { main } from "./main";
 import { reconcile } from "./reconciliation";
 import { recordAsOf, type StagingRow } from "./staging";
 import {
@@ -40,6 +44,7 @@ import {
   connectTestDatabase,
   loadStagingFixture,
   runTransform,
+  testDatabaseUrl,
   type LegacyFixture,
 } from "./testing/testDatabase";
 
@@ -5937,6 +5942,7 @@ describe("transform", () => {
         leftOffOverdueReport: 1,
         owing: 0,
         inCredit: 0,
+        balancesSetByReview: 0,
       });
       expect(summary).toContain(
         [
@@ -6156,7 +6162,8 @@ describe("transform", () => {
     });
 
     describe("hard check", () => {
-      const equalsLegacy = "Every Member's Balance equals their legacy Balance, in pence";
+      const equalsLegacy =
+        "Every Member's Balance equals their legacy Balance, in pence, or the reviewed amount in its place";
 
       it("should pass when every Member's Balance carries over", async () => {
         await loadStagingFixture(db, {
@@ -6208,6 +6215,313 @@ describe("transform", () => {
           failures: 3,
           examples: ["2", "3", "4"],
         });
+      });
+    });
+  });
+
+  describe("Large Balances", () => {
+    const largeBalancesList = "review-lists/staff/large-balances.csv";
+
+    it("should list every Balance over £100 either way for Dave or staff, keeping it as-is by default", async () => {
+      await loadStagingFixture(db, {
+        member: [
+          legacyMember({ memberid: 1042, balance: -59904.64 }),
+          legacyMember({ memberid: 2, balance: 100 }),
+          legacyMember({ memberid: 3, forenames: "Anna", surname: "Schmidt", balance: -100.01 }),
+          legacyMember({ memberid: 4, cardid: 7004, forenames: " ", surname: "Kurtz", balance: 20210.5 }),
+          // £100.00 once rounded to pence.
+          legacyMember({ memberid: 5, balance: -100.004 }),
+          legacyMember({ memberid: 6, balance: null }),
+        ],
+        rental: [
+          legacyRental("1234-XA", "2019-05-03 10:00:00", 1042),
+          legacyRental("1234-XB", "2024-11-08 14:12:00", 1042),
+          legacyRental("1234-XC", "2012-03-02 00:00:00", 4),
+          legacyRental("1234-XD", "2025-06-01 00:00:00", 2),
+        ],
+      });
+
+      const { exitCode, report, summary, reviewLists } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(reviewLists[largeBalancesList]).toEqual(
+        [
+          "﻿Member number,Name,Legacy Balance,Last Rental date,Default,Decision",
+          "3,Anna Schmidt,-100.01,,As-is,",
+          "1042,Holly Martins,-59904.64,2024-11-08,As-is,",
+          "7004,Kurtz,20210.50,2012-03-02,As-is,",
+          "",
+        ].join("\n")
+      );
+      expect(report.reviewLists).toContainEqual({
+        file: largeBalancesList,
+        title: "Large Balances",
+        audience: "staff",
+        rows: 3,
+      });
+      expect(summary).toContain(`  ${largeBalancesList}: 3 rows, for Dave or staff`);
+      // As-is: every Balance is its legacy Balance.
+      const { rows } = await db.query(
+        "select member_id, balance_pence from shop.balance order by member_id"
+      );
+      expect(rows).toEqual([
+        { member_id: 2, balance_pence: 10000 },
+        { member_id: 3, balance_pence: -10001 },
+        { member_id: 4, balance_pence: 2021050 },
+        { member_id: 5, balance_pence: -10000 },
+        { member_id: 6, balance_pence: 0 },
+        { member_id: 1042, balance_pence: -5990464 },
+      ]);
+    });
+
+    describe("decisions", () => {
+      const decisions = "large-balances.csv";
+
+      /** Holly Martins (1042), Anna Schmidt (3) and Kurtz (Member number 7004), all on the list. */
+      const largeBalanceMembers: LegacyFixture = {
+        member: [
+          legacyMember({ memberid: 1042, balance: -59904.64 }),
+          legacyMember({ memberid: 3, forenames: "Anna", surname: "Schmidt", balance: -100.01 }),
+          legacyMember({ memberid: 4, cardid: 7004, forenames: null, surname: "Kurtz", balance: 20210.5 }),
+          legacyMember({ memberid: 5, balance: -12.5 }),
+        ],
+      };
+
+      async function balances() {
+        const { rows } = await db.query(
+          `select b.member_id, b.balance_pence, e.amount_pence as opening_pence
+             from shop.balance b
+             left join shop.balance_entry e on e.member_id = b.member_id and e.kind = 'opening'
+            order by b.member_id`
+        );
+        return rows;
+      }
+
+      it("should set a Balance to zero or to an amount in pounds on a saved decision, on every later run", async () => {
+        await loadStagingFixture(db, largeBalanceMembers);
+        const listed = await runTransform();
+        // Dave corrects one typing error, zeroes another and leaves Anna Schmidt's blank.
+        const filledIn = listed.reviewLists[largeBalancesList]
+          .replace("1042,Holly Martins,-59904.64,,As-is,", "1042,Holly Martins,-59904.64,,As-is,-599.04")
+          .replace("7004,Kurtz,20210.50,,As-is,", "7004,Kurtz,20210.50,,As-is,Zero");
+
+        for (const later of [1, 2]) {
+          const run = await runTransform({}, { [decisions]: filledIn });
+
+          expect([later, run.exitCode]).toEqual([later, 0]);
+          expect(run.report.invalidOverrides).toEqual([]);
+          expect(run.report.checks.every((c) => c.passed)).toBe(true);
+          // A Balance set to zero needs no opening entry.
+          expect(await balances()).toEqual([
+            { member_id: 3, balance_pence: -10001, opening_pence: -10001 },
+            { member_id: 4, balance_pence: 0, opening_pence: null },
+            { member_id: 5, balance_pence: -1250, opening_pence: -1250 },
+            { member_id: 1042, balance_pence: -59904, opening_pence: -59904 },
+          ]);
+          expect(run.report.members).toMatchObject({ balancesSetByReview: 2 });
+          expect(run.summary).toContain("  2 Balances set by review");
+          // The list still shows the legacy Balances, for the decisions to stay beside.
+          expect(run.reviewLists[largeBalancesList]).toEqual(listed.reviewLists[largeBalancesList]);
+        }
+      });
+
+      it("should fail the Balance hard check when a reviewed Member's Balance is neither the reviewed amount nor their legacy Balance", async () => {
+        await loadStagingFixture(db, largeBalanceMembers);
+        const run = await runTransform(
+          {},
+          { [decisions]: "Member number,Decision\n1042,-599.04\n7004,Zero\n3,-50\n" }
+        );
+        expect(run.exitCode).toBe(0);
+
+        // 1042's matches neither, 7004's is their legacy Balance instead of the reviewed zero,
+        // and 3's is still the reviewed amount.
+        await db.query("update shop.balance_entry set amount_pence = -59900 where member_id = 1042");
+        await db.query(
+          `insert into shop.balance_entry (member_id, kind, amount_pence, occurred_at)
+           values (4, 'opening', 2021050, now())`
+        );
+        const broken = await reconcile(db, new Date());
+
+        expect(broken.passed).toBe(false);
+        expect(broken.checks).toContainEqual({
+          name: "Every Member's Balance equals their legacy Balance, in pence, or the reviewed amount in its place",
+          passed: false,
+          failures: 2,
+          examples: ["4", "1042"],
+        });
+      });
+
+      it.each([
+        ["-599.04", -59904],
+        ["-£1,599.04", -159904],
+        ["£12.5", 1250],
+        ["+0.99", 99],
+        ["-7", -700],
+        [" zero ", null],
+        ["ZERO", null],
+        ["0.00", null],
+        ["As is", -5990464],
+        ["as-is", -5990464],
+      ])(
+        "should read the decision %p as a Balance of %p pence, null for none",
+        async (decision, pence) => {
+          await loadStagingFixture(db, largeBalanceMembers);
+
+          const { exitCode, report } = await runTransform(
+            {},
+            { [decisions]: formatCsv([["Member number", "Decision"], ["1042", decision]]) }
+          );
+
+          expect(exitCode).toBe(0);
+          expect(report.invalidOverrides).toEqual([]);
+          expect(await balances()).toContainEqual({
+            member_id: 1042,
+            balance_pence: pence ?? 0,
+            opening_pence: pence,
+          });
+        }
+      );
+
+      it.each([
+        [
+          "with no Decision column",
+          { [decisions]: "Member number,Default\n1042,Zero\n" },
+          [{ file: decisions, row: 1, problem: "No Decision column" }],
+        ],
+        [
+          "with no Member number column",
+          { [decisions]: "Name,Decision\nHolly Martins,Zero\n" },
+          [{ file: decisions, row: 1, problem: "No Member number column" }],
+        ],
+        [
+          "with a Member number that isn't a whole number",
+          { [decisions]: "Member number,Decision\n10 42,Zero\n" },
+          [{ file: decisions, row: 2, problem: 'Member number "10 42" is not a whole number' }],
+        ],
+        [
+          "with a decision that isn't As-is, Zero or an amount in pounds",
+          { [decisions]: "Member number,Decision\n1042,Write off\n7004,20.505\n3,£1.000\n" },
+          [
+            { file: decisions, row: 2, problem: 'Decision "Write off" is not As-is, Zero or an amount in pounds' },
+            { file: decisions, row: 3, problem: 'Decision "20.505" is not As-is, Zero or an amount in pounds' },
+            { file: decisions, row: 4, problem: 'Decision "£1.000" is not As-is, Zero or an amount in pounds' },
+          ],
+        ],
+        [
+          "with an amount too large for a Balance",
+          { [decisions]: "Member number,Decision\n1042,-21474836.48\n" },
+          [
+            {
+              file: decisions,
+              row: 2,
+              problem: 'Decision "-21474836.48" is not As-is, Zero or an amount in pounds',
+            },
+          ],
+        ],
+        [
+          "naming no Member",
+          // Member 4's Member number is 7004.
+          { [decisions]: "Member number,Decision\n99,Zero\n4,As-is\n" },
+          [
+            { file: decisions, row: 2, problem: "No Member has Member number 99" },
+            { file: decisions, row: 3, problem: "No Member has Member number 4" },
+          ],
+        ],
+        [
+          "changing a Balance that isn't on the list",
+          { [decisions]: "Member number,Decision\n5,-1.00\n" },
+          [{ file: decisions, row: 2, problem: "Member number 5 is not on the Large Balances list" }],
+        ],
+        [
+          "with contradictory rows",
+          // Zero and 0 agree.
+          { [decisions]: "Member number,Decision\n1042,Zero\n7004,As-is\n1042,-599.04\n1042,0\n" },
+          [
+            { file: decisions, row: 2, problem: "Contradicts row 4" },
+            { file: decisions, row: 4, problem: "Contradicts rows 2 and 5" },
+            { file: decisions, row: 5, problem: "Contradicts row 4" },
+          ],
+        ],
+        [
+          "under an unknown name",
+          { "large-balance.csv": "Member number,Decision\n1042,Zero\n" },
+          [
+            {
+              file: "large-balance.csv",
+              row: null,
+              problem: "Not a member override file: they are large-balances.csv",
+            },
+          ],
+        ],
+      ])(
+        "should fail the run on a member override file %s, naming the file and row, and apply nothing in it",
+        async (_, files, invalidOverrides) => {
+          await loadStagingFixture(db, largeBalanceMembers);
+
+          const { exitCode, report, summary } = await runTransform({}, files);
+
+          expect(exitCode).toBe(1);
+          expect(report.invalidOverrides).toEqual(invalidOverrides);
+          expect(report.checks).toContainEqual(
+            expect.objectContaining({
+              name: "All override files are valid",
+              passed: false,
+              failures: invalidOverrides.length,
+            })
+          );
+          const [first] = invalidOverrides;
+          const where = first.row === null ? first.file : `${first.file} row ${first.row}`;
+          expect(summary).toContain(`  ${where}: ${first.problem}`);
+          // Nothing in an invalid row is applied, so every Balance is its legacy Balance.
+          expect(await balances()).toEqual(
+            expect.arrayContaining([
+              { member_id: 3, balance_pence: -10001, opening_pence: -10001 },
+              { member_id: 4, balance_pence: 2021050, opening_pence: 2021050 },
+              { member_id: 1042, balance_pence: -5990464, opening_pence: -5990464 },
+            ])
+          );
+        }
+      );
+
+      it("should fail the run on a member override file in the tracked overrides folder, never reading it", async () => {
+        await loadStagingFixture(db, largeBalanceMembers);
+
+        const { exitCode, report } = await runTransform({
+          [decisions]: "Member number,Decision\n1042,Zero\n",
+        });
+
+        expect(exitCode).toBe(1);
+        expect(report.invalidOverrides).toEqual([
+          {
+            file: decisions,
+            row: null,
+            problem:
+              "A member override file: it names Members, so it belongs in the untracked member-overrides folder, never in git",
+          },
+        ]);
+        expect(await balances()).toContainEqual({
+          member_id: 1042,
+          balance_pence: -5990464,
+          opening_pence: -5990464,
+        });
+      });
+
+      it("should refuse a member-overrides folder inside the tracked overrides folder", async () => {
+        const overridesDir = await mkdtemp(path.join(tmpdir(), "flicks-shop-overrides-"));
+
+        await expect(
+          main(["transform"], {
+            env: {
+              CATALOGUE_DATABASE_URL: testDatabaseUrl(),
+              RUNS_DIR: await mkdtemp(path.join(tmpdir(), "flicks-shop-runs-")),
+              OVERRIDES_DIR: overridesDir,
+              MEMBER_OVERRIDES_DIR: path.join(overridesDir, "members"),
+            },
+            log: () => undefined,
+          })
+        ).rejects.toThrow(
+          `The member-overrides folder ${path.join(overridesDir, "members")} is inside the tracked overrides folder`
+        );
       });
     });
   });

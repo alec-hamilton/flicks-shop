@@ -244,12 +244,13 @@ export function legacyTitlePerson(
   return { id, titleid, personid, roleid, rank, rolename };
 }
 
-/** A legacy Rental, reduced to the Copy label it was of and when it went out. */
+/** A legacy Rental, reduced to the Copy label it was of, when it went out and its Member's ID. */
 export function legacyRental(
   itemid: string | null,
-  outdate: string | null = "2012-03-02 00:00:00"
+  outdate: string | null = "2012-03-02 00:00:00",
+  memberid: number | null = null
 ): StagingRow {
-  return { itemid, outdate };
+  return { itemid, outdate, memberid };
 }
 
 /** A Copy label in the legacy Copy audit log (`ItemAudit`). */

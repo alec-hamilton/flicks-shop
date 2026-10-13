@@ -88,28 +88,36 @@ export interface TransformRun {
   reviewLists: Record<string, string>;
 }
 
-/** Override files to run with: each file's content, keyed by its name in the overrides folder. */
+/** Override or member override files to run with: each file's content, keyed by its name. */
 export type OverrideFiles = Record<string, string>;
+
+/** A new temporary folder holding exactly the given files. */
+async function folderOf(prefix: string, files: OverrideFiles): Promise<string> {
+  const folder = await mkdtemp(path.join(tmpdir(), prefix));
+  for (const [name, content] of Object.entries(files)) {
+    await writeFile(path.join(folder, name), content);
+  }
+  return folder;
+}
 
 /**
  * Runs the `transform` command against the test database, as the CLI would, with exactly the
- * given override files.
+ * given override files and member override files, never the real folders.
  */
 export async function runTransform(
-  overrides: OverrideFiles = {}
+  overrides: OverrideFiles = {},
+  memberOverrides: OverrideFiles = {}
 ): Promise<TransformRun> {
-  const overridesDir = await mkdtemp(
-    path.join(tmpdir(), "flicks-shop-overrides-")
-  );
-  for (const [name, content] of Object.entries(overrides)) {
-    await writeFile(path.join(overridesDir, name), content);
-  }
   const runs = await mkdtemp(path.join(tmpdir(), "flicks-shop-runs-"));
   const exitCode = await main(["transform"], {
     env: {
       CATALOGUE_DATABASE_URL: testDatabaseUrl(),
       RUNS_DIR: runs,
-      OVERRIDES_DIR: overridesDir,
+      OVERRIDES_DIR: await folderOf("flicks-shop-overrides-", overrides),
+      MEMBER_OVERRIDES_DIR: await folderOf(
+        "flicks-shop-member-overrides-",
+        memberOverrides
+      ),
     },
     log: () => undefined,
   });

@@ -289,16 +289,21 @@ export const legacyTables: StagingTable[] = inSchema("legacy", [
       column("Rolename", "text"),
     ],
   },
-  // Rental history, for popularity only, reduced to what was rented and when. The catalogue
-  // handles no personal data, so these never extract Member, note, transaction, review, log or
-  // password columns.
+  // Rental history: what was rented and when, for popularity, and from 2001 onwards by which
+  // Member, for the member half. These never extract note, transaction, review, log or password
+  // columns.
   {
     name: "rental",
     source: "CFusion.Rental",
     target: allTimeRentalCount,
-    // ItemID is the Copy label. Dropped: MemberID, NoteID and ReservationID, the due and return
-    // dates, the costs, and RentalID.
-    columns: [column("ItemID", "text"), column("OutDate", "timestamp")],
+    // ItemID is the Copy label. MemberID gives each Member their last Rental date on the "Large
+    // Balances" review list. Dropped: NoteID and ReservationID, the due and return dates, the
+    // costs, and RentalID.
+    columns: [
+      column("ItemID", "text"),
+      column("OutDate", "timestamp"),
+      column("MemberID", "integer"),
+    ],
   },
   {
     // The 1997–2001 system's Rentals.

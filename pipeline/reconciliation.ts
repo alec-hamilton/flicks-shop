@@ -127,6 +127,8 @@ export interface Members {
   owing: number;
   /** Members whose Balance is positive. */
   inCredit: number;
+  /** Members whose Balance a decision on the "Large Balances" list set in place of the legacy one. */
+  balancesSetByReview: number;
 }
 
 export interface Reconciliation {
@@ -353,14 +355,17 @@ const hardChecks = [
        order by s.memberid`,
   },
   {
-    name: "Every Member's Balance equals their legacy Balance, in pence",
+    name: "Every Member's Balance equals their legacy Balance, in pence, or the reviewed amount in its place",
     // The legacy Balance is a float in pounds; the old system counts a missing one as 0.
-    // Rounded through numeric, as the transform rounds it (transform/01_helpers.sql).
+    // Rounded through numeric, as the transform rounds it (transform/01_helpers.sql). A decision
+    // on the "Large Balances" list replaces it.
     failingKeys: `
       select s.memberid::text as key
         from legacy.member s
         join shop.balance b on b.member_id = s.memberid
-       where b.balance_pence <> round(coalesce(s.balance, 0)::numeric * 100)
+        left join pipeline.reviewed_balance r on r.member_id = s.memberid
+       where b.balance_pence
+             <> coalesce(r.balance_pence, round(coalesce(s.balance, 0)::numeric * 100))
        order by s.memberid`,
   },
   {
@@ -556,7 +561,8 @@ async function members(client: ClientBase): Promise<Members> {
             count(m.special_terms_pence)::int as "withSpecialTerms",
             count(*) filter (where m.left_off_overdue_report)::int as "leftOffOverdueReport",
             count(*) filter (where b.balance_pence < 0)::int as owing,
-            count(*) filter (where b.balance_pence > 0)::int as "inCredit"
+            count(*) filter (where b.balance_pence > 0)::int as "inCredit",
+            (select count(*)::int from pipeline.reviewed_balance) as "balancesSetByReview"
        from shop.member m
        join shop.balance b on b.member_id = m.id`
   );

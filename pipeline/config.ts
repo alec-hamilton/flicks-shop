@@ -78,6 +78,28 @@ export function overridesDir(env: Environment): string {
   return env.OVERRIDES_DIR ?? path.join(repoRoot, "overrides");
 }
 
+/**
+ * The member override files every transform applies: decisions about named Members. Untracked,
+ * always, so it must not be inside the tracked overrides folder.
+ */
+export function memberOverridesDir(env: Environment): string {
+  const dir = path.resolve(
+    env.MEMBER_OVERRIDES_DIR ?? path.join(repoRoot, "member-overrides")
+  );
+  const fromTracked = path.relative(path.resolve(overridesDir(env)), dir);
+  if (
+    fromTracked !== ".." &&
+    !fromTracked.startsWith(`..${path.sep}`) &&
+    !path.isAbsolute(fromTracked)
+  ) {
+    throw new Error(
+      `The member-overrides folder ${dir} is inside the tracked overrides folder. ` +
+        "Decisions about Members never go in git."
+    );
+  }
+  return dir;
+}
+
 /** Where each run's reconciliation report goes. Untracked. */
 export function runsDir(env: Environment): string {
   return env.RUNS_DIR ?? path.join(repoRoot, "runs");

@@ -52,13 +52,77 @@ from member_candidate
 where reject_reason is null
 order by id;
 
--- Opening Balance: each Member's legacy Balance, rounded to pence, becomes one opening Balance
--- entry dated at the as-of time, without the till transactions behind it. Where the stored
--- Balance disagrees with the till history, it wins: it is what the shop confirmed. The old system
--- counts a missing Balance as 0, and a Balance of 0 needs no entry.
+-- Each written Member's legacy Balance, rounded to pence. Where the stored Balance disagrees with
+-- the till history, it wins: it is what the shop confirmed. The old system counts a missing
+-- Balance as 0. One over £100 either way is large.
+create temp table legacy_balance on commit drop as
+select b.*, abs(b.balance_pence) > 10000 as large
+  from (
+    select m.id as member_id, m.member_number, coalesce(pg_temp.pence(s.balance), 0) as balance_pence
+      from legacy.member s
+      join shop.member m on m.id = s.memberid
+  ) b;
+
+-- Large Balances: every large Balance, among them typing errors such as £59,904.64, goes on the
+-- "Large Balances" review list for Dave or staff, kept as it is by default. Each Member's last
+-- Rental date is when their latest Rental from 2001 onwards went out.
+insert into pipeline.review_list_row (list, facts, default_decision)
+select
+  'large-balances',
+  jsonb_build_object(
+    'Member number', m.member_number,
+    'Name', concat_ws(' ', m.forenames, m.surname),
+    -- In pounds, negative when the Member owes, as a decision's amount is written.
+    'Legacy Balance', (b.balance_pence / 100.0)::numeric(12, 2)::text,
+    'Last Rental date', r.last_out_date
+  ),
+  'As-is'
+from legacy_balance b
+join shop.member m on m.id = b.member_id
+left join (
+  select memberid, max(outdate)::date as last_out_date from legacy.rental group by memberid
+) r on r.memberid = b.member_id
+where b.large
+order by m.member_number;
+
+-- Large Balances decisions (large-balances.csv in the member-overrides folder), in the member
+-- slot after every catalogue decision: Zero or an amount in pounds replaces a Member's legacy
+-- Balance, and As-is, the default, keeps it. An invalid decision is recorded and fails the run;
+-- it decides nothing.
+create temp table large_balance_decision on commit drop as
+select
+  d.*,
+  b.member_id,
+  case
+    when b.member_id is null then format('No Member has Member number %s', d.member_number)
+    -- As-is does no harm for a Member no longer on the list, but any other decision would
+    -- replace a Balance no one was asked to review.
+    when d.balance_pence is not null and not b.large
+      then format('Member number %s is not on the Large Balances list', d.member_number)
+  end as problem
+from override_large_balance_decision d
+left join legacy_balance b on b.member_number = d.member_number;
+
+insert into pipeline.invalid_override (file, row_in_file, problem)
+select file, row_in_file, problem
+  from large_balance_decision
+ where problem is not null
+ order by file, row_in_file;
+
+-- Valid rows deciding the same Member agree, so each Member takes one decision.
+insert into pipeline.reviewed_balance (member_id, balance_pence)
+select distinct member_id, balance_pence
+  from large_balance_decision
+ where problem is null and balance_pence is not null
+ order by member_id;
+
+-- Opening Balance: each Member's legacy Balance, or the reviewed amount in its place, becomes one
+-- opening Balance entry dated at the as-of time, without the till transactions behind it. A
+-- Balance of 0 needs no entry.
 insert into shop.balance_entry (member_id, kind, amount_pence, occurred_at)
-select m.id, 'opening', pg_temp.pence(s.balance), pg_temp.moment(pg_temp.as_of())
-  from legacy.member s
-  join shop.member m on m.id = s.memberid
- where pg_temp.pence(s.balance) <> 0
- order by m.id;
+select b.member_id, 'opening', coalesce(r.balance_pence, b.balance_pence),
+       pg_temp.moment(pg_temp.as_of())
+  from legacy_balance b
+  left join pipeline.reviewed_balance r using (member_id)
+ where coalesce(r.balance_pence, b.balance_pence) <> 0
+ order by b.member_id;

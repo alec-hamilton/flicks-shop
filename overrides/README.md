@@ -5,7 +5,8 @@ loses review work (ADR-0001). Each is a CSV file named below. Any other file her
 this README, fails the run.
 
 Override files are tracked, so they hold catalogue data only: Title numbers, names, lookup
-codes and decisions about them. Anything about Members stays out of this folder.
+codes and decisions about them. Decisions about Members are member override files, which live in
+the untracked member-overrides folder instead (see [Member override files](#member-override-files)).
 
 ## From review list to override file
 
@@ -14,8 +15,9 @@ Each `transform` run writes its review lists into its run folder under `runs/`, 
 row has the facts a reviewer needs, a Default and an empty Decision column.
 
 To decide, fill in Decision on the rows you disagree with and save the list here under the
-same file name. Rows left blank keep their default. Only the key and Decision columns are read,
-so the facts can go stale harmlessly. Every run's list comes with an empty Decision column, so
+same file name, or a list about Members in the member-overrides folder. Rows left blank keep
+their default. Only the key and Decision columns are read, so the facts can go stale
+harmlessly. Every run's list comes with an empty Decision column, so
 when a later run lists new rows, copy their decisions into the saved file rather than saving the
 new list over it.
 
@@ -114,11 +116,32 @@ legacy lookup rows whose codes collide once trimmed and uppercased, which became
 the first row's values (the row whose code was already normalised, otherwise the first by code).
 None occur in the October 2026 backup, so a way to choose another row waits until one does.
 
+## Member override files
+
+Decisions about named Members never go in git. They are member override files, in the untracked
+`member-overrides/` folder at the repo root, or the folder `MEMBER_OVERRIDES_DIR` names, which
+must not be inside this one. A member override file in this folder fails the run and decides
+nothing. They are checked like the files above: their columns and values, the Members they name
+and rows that contradict each other. Any other file in that folder, apart from a README, fails
+the run. A missing folder decides nothing. The folder is destroyed along with the legacy backups
+within six months of go-live.
+
+- **`large-balances.csv`** (Member number, Decision). The review list of Members whose legacy
+  Balance, rounded to pence, is over £100 either way, for Dave or staff, with their name and last
+  Rental date: when their latest Rental from 2001 onwards went out. The legacy Balance is in
+  pounds, negative when the Member owes, and so is an amount decided. As-is, the default, keeps
+  it. Zero sets it to nothing, so the Member gets no opening Balance entry. An amount in pounds,
+  such as `-599.04` or `-£1,000`, replaces it: the opening Balance entry carries it, and
+  reconciliation accepts it in place of the legacy Balance. A decision other than As-is must be
+  for a Member on the list. The list keeps showing the legacy Balance, and a decision replaces
+  whatever legacy Balance a later backup has, so after restoring a fresh backup check the decided
+  rows' legacy Balances against the new list.
+
 ## Order
 
 Overrides apply in a fixed order: Title merges, junk and keep decisions, credit and person
-decisions, Language decisions, TMDB decisions, website-edit decisions. A later decision meets
-the catalogue the earlier ones made, and within their slot person decisions apply before credit
-decisions. So a later decision naming a Title merged into another is invalid, and the report
-names the surviving Title to decide about instead. Placeholder decisions only name lookups,
-which no other decision depends on, so they have no slot of their own.
+decisions, Language decisions, TMDB decisions, website-edit decisions, then member decisions. A
+later decision meets the catalogue the earlier ones made, and within their slot person decisions
+apply before credit decisions. So a later decision naming a Title merged into another is
+invalid, and the report names the surviving Title to decide about instead. Placeholder decisions
+only name lookups, which no other decision depends on, so they have no slot of their own.
