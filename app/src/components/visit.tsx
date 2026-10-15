@@ -1,6 +1,4 @@
-import { useNavigate, useRouter } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
+import { useForm } from "@tanstack/react-form";
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
@@ -10,254 +8,47 @@ import {
 	formatShortDay,
 	memberName,
 } from "#/lib/format";
-import { parsePounds, penceAsPounds } from "#/lib/pounds";
+import { parsePounds } from "#/lib/pounds";
 import { cn } from "#/lib/utils";
-import { confirmVisit, findCopies } from "#/server/staff/counter";
-import type {
-	LabelFound,
-	Refusal,
-	RentalLine,
-} from "#/server/staff/counter.server";
-import type { Balance } from "#/server/staff/money.server";
-import { isStaffRefusal } from "#/server/staff/refusal";
-
-/** A line of the visit as Staff have it: the Copy found, and the price and Due date agreed. */
-type Line = {
-	copy: RentalLine;
-	/** The price as typed, in pounds. */
-	price: string;
-	/** As YYYY-MM-DD. */
-	dueDate: string;
-	/** Why it can't go out, from finding it or from confirming the visit. */
-	refusal: Refusal | null;
-};
-
-/** A label typed that no Copy has. */
-type LabelNotFound = Extract<LabelFound, { found: "none" }>;
+import type { Refusal } from "#/server/staff/counter.server";
+import {
+	type LabelNotFound,
+	type Line,
+	type LineChange,
+	useVisit,
+} from "./useVisit";
 
 /**
  * A Member's visit to the counter: Staff type Copy labels, check each line's price and Due date
- * with the Member, and confirm once. The visit is held here, in the browser, until then, and
- * confirming records all of it or, if any line is refused, none of it.
+ * with the Member, and confirm once (`useVisit`).
  */
 export function Visit({ memberNumber }: { memberNumber: number }) {
-	const router = useRouter();
-	const navigate = useNavigate();
-	const find = useServerFn(findCopies);
-	const confirm = useServerFn(confirmVisit);
-	const [typed, setTyped] = useState("");
-	const [lines, setLines] = useState<Line[]>([]);
-	const [notFound, setNotFound] = useState<LabelNotFound[]>([]);
-	const [problem, setProblem] = useState<string | null>(null);
-	const [confirming, setConfirming] = useState(false);
-	const [confirmed, setConfirmed] = useState<{
-		rentals: number;
-		balance: Balance;
-	} | null>(null);
-
-	/**
-	 * What a Staff function returns, or undefined if it failed: then Staff are sent to sign in
-	 * again if it was refused for who they are, and otherwise told what failed.
-	 */
-	async function asStaff<T>(
-		call: () => Promise<T>,
-		failed: string,
-	): Promise<T | undefined> {
-		setProblem(null);
-		try {
-			return await call();
-		} catch (error) {
-			if (isStaffRefusal(error)) {
-				await navigate({ to: "/admin/signed-out" });
-			} else {
-				console.error(error);
-				setProblem(failed);
-			}
-			return undefined;
-		}
-	}
-
-	/** Adds the Copies with the labels typed as lines, each once, and lists the labels no Copy has. */
-	async function addCopies(labels: string) {
-		const labelsFound = await asStaff(
-			() => find({ data: { labels } }),
-			`Couldn't look up ${labels.trim()}. Type it again.`,
-		);
-		if (!labelsFound) {
-			return;
-		}
-		setConfirmed(null);
-		setLines((current) => {
-			const added = new Set(current.map((line) => line.copy.copyLabel));
-			return [
-				...current,
-				...labelsFound.flatMap((label) =>
-					label.found === "copy" && !added.has(label.line.copyLabel)
-						? [
-								{
-									copy: label.line,
-									price: penceAsPounds(label.line.rentalPricePence),
-									dueDate: label.line.dueDate,
-									refusal: label.line.refusal,
-								},
-							]
-						: [],
-				),
-			];
-		});
-		const typedAgain = new Set(
-			labelsFound.map((label) =>
-				label.found === "copy" ? label.line.copyLabel : label.copyLabel,
-			),
-		);
-		setNotFound((current) => [
-			...current.filter((label) => !typedAgain.has(label.copyLabel)),
-			...labelsFound.filter((label) => label.found === "none"),
-		]);
-	}
-
-	function dismiss(label: LabelNotFound) {
-		setNotFound((current) => current.filter((other) => other !== label));
-	}
-
-	function changeLine(
-		copyLabel: string,
-		change: Partial<Pick<Line, "price" | "dueDate">>,
-	) {
-		setLines((current) =>
-			current.map((line) =>
-				line.copy.copyLabel === copyLabel
-					? {
-							...line,
-							...change,
-							// Confirming checks a new Due date again.
-							refusal:
-								change.dueDate !== undefined &&
-								line.refusal?.refused === "dueBeforeToday"
-									? null
-									: line.refusal,
-						}
-					: line,
-			),
-		);
-	}
-
-	async function confirmLines() {
-		const rentals = lines.flatMap((line) => {
-			const rentalPricePence = parsePounds(line.price);
-			return rentalPricePence === null
-				? []
-				: [
-						{
-							copyLabel: line.copy.copyLabel,
-							rentalPricePence,
-							dueDate: line.dueDate,
-						},
-					];
-		});
-		setConfirming(true);
-		try {
-			const visit = await asStaff(
-				() => confirm({ data: { memberNumber, rentals } }),
-				"Couldn't confirm the visit, so nothing was recorded. Try again.",
-			);
-			if (visit === undefined) {
-				return;
-			}
-			if (visit === null) {
-				setProblem(
-					`No Member has number ${memberNumber} any more, so nothing was recorded.`,
-				);
-				return;
-			}
-			if (!visit.confirmed) {
-				setLines((current) =>
-					current.map((line) => ({
-						...line,
-						refusal:
-							visit.refusals.find(
-								(refused) => refused.copyLabel === line.copy.copyLabel,
-							)?.refusal ?? null,
-					})),
-				);
-				return;
-			}
-			setLines([]);
-			setNotFound([]);
-			setConfirmed({ rentals: rentals.length, balance: visit.balance });
-			// So the page shows the Copies Out and the Balance as they are now.
-			await router.invalidate();
-		} finally {
-			setConfirming(false);
-		}
-	}
-
-	const prices = lines.map((line) => parsePounds(line.price));
-	const ready =
-		lines.length > 0 &&
-		lines.every(
-			(line, index) =>
-				line.refusal === null && prices[index] !== null && line.dueDate !== "",
-		);
-	// What the lines that can go out come to.
-	const totalPence = lines.reduce(
-		(total, line, index) =>
-			total + (line.refusal === null ? (prices[index] ?? 0) : 0),
-		0,
-	);
+	const visit = useVisit(memberNumber);
 
 	return (
 		<section className="space-y-4">
 			<h2 className="text-xl font-semibold">Rent out</h2>
-			<form
-				onSubmit={(event) => {
-					event.preventDefault();
-					if (typed.trim() !== "") {
-						void addCopies(typed);
-						setTyped("");
-					}
-				}}
-				className="max-w-md space-y-2"
-			>
-				<Label htmlFor="copy-labels">Copy labels</Label>
-				<div className="flex gap-2">
-					<Input
-						id="copy-labels"
-						autoComplete="off"
-						autoFocus
-						aria-describedby="copy-labels-hint"
-						value={typed}
-						onChange={(event) => setTyped(event.target.value)}
-						className="font-mono"
-					/>
-					<Button type="submit" variant="outline">
-						Add
-					</Button>
-				</div>
-				<p id="copy-labels-hint" className="text-sm text-muted-foreground">
-					One label or several, separated by spaces.
-				</p>
-			</form>
+			<LabelBox onAdd={(labels) => void visit.addCopies(labels)} />
 
-			{problem ? (
+			{visit.status.is === "failed" ? (
 				<p role="alert" className="text-sm text-destructive">
-					{problem}
+					{visit.status.problem}
 				</p>
 			) : null}
 
-			{notFound.map((label) => (
+			{visit.notFound.map((label) => (
 				<UnknownLabel
 					key={label.copyLabel}
 					label={label}
 					onPick={(copyLabel) => {
-						dismiss(label);
-						void addCopies(copyLabel);
+						visit.dismiss(label.copyLabel);
+						void visit.addCopies(copyLabel);
 					}}
-					onDismiss={() => dismiss(label)}
+					onDismiss={() => visit.dismiss(label.copyLabel)}
 				/>
 			))}
 
-			{lines.length > 0 ? (
+			{visit.lines.length > 0 ? (
 				// Not a form, so Enter in a price or Due date box doesn't confirm the visit.
 				<div className="space-y-3">
 					<table className="w-full text-left">
@@ -273,34 +64,33 @@ export function Visit({ memberNumber }: { memberNumber: number }) {
 							</tr>
 						</thead>
 						<tbody>
-							{lines.map((line, index) => (
+							{visit.lines.map((line) => (
 								<VisitLine
 									key={line.copy.copyLabel}
 									line={line}
-									priceValid={prices[index] !== null}
 									memberNumber={memberNumber}
-									onChange={(change) => changeLine(line.copy.copyLabel, change)}
-									onRemove={() =>
-										setLines((current) =>
-											current.filter((other) => other !== line),
-										)
+									onChange={(change) =>
+										visit.changeLine(line.copy.copyLabel, change)
 									}
+									onRemove={() => visit.removeLine(line.copy.copyLabel)}
 								/>
 							))}
 						</tbody>
 					</table>
 					<div className="flex items-center justify-between gap-4">
-						<p className="font-semibold">Total {formatPence(totalPence)}</p>
+						<p className="font-semibold">
+							Total {formatPence(visit.totalPence)}
+						</p>
 						<div className="flex items-center gap-3">
-							{lines.some((line) => line.refusal !== null) ? (
+							{visit.anyRefused ? (
 								<p className="text-sm text-muted-foreground">
 									Remove the refused lines to confirm.
 								</p>
 							) : null}
 							<Button
 								type="button"
-								disabled={!ready || confirming}
-								onClick={() => void confirmLines()}
+								disabled={!visit.ready || visit.status.is === "confirming"}
+								onClick={() => void visit.confirm()}
 							>
 								Confirm visit
 							</Button>
@@ -309,32 +99,86 @@ export function Visit({ memberNumber }: { memberNumber: number }) {
 				</div>
 			) : null}
 
-			{confirmed ? (
+			{visit.status.is === "confirmed" ? (
 				<output className="block font-semibold">
-					{confirmed.rentals} {confirmed.rentals === 1 ? "Rental" : "Rentals"}{" "}
-					recorded. {formatBalance(confirmed.balance)}.
+					{visit.status.rentals}{" "}
+					{visit.status.rentals === 1 ? "Rental" : "Rentals"} recorded.{" "}
+					{formatBalance(visit.status.balance)}.
 				</output>
 			) : null}
 		</section>
 	);
 }
 
+/** The label box: one Copy label or several, for the visit to look up. */
+function LabelBox({ onAdd }: { onAdd: (labels: string) => void }) {
+	const form = useForm({
+		defaultValues: { copyLabels: "" },
+		onSubmit: ({ value, formApi }) => {
+			if (value.copyLabels.trim() !== "") {
+				onAdd(value.copyLabels);
+				// Straight away, so the next labels can be typed or scanned while these are looked up.
+				formApi.reset();
+			}
+		},
+	});
+
+	return (
+		<form
+			onSubmit={(event) => {
+				event.preventDefault();
+				void form.handleSubmit();
+			}}
+			className="max-w-md space-y-2"
+		>
+			<form.Field name="copyLabels">
+				{(field) => (
+					<>
+						<Label htmlFor={field.name}>Copy labels</Label>
+						<div className="flex gap-2">
+							<Input
+								id={field.name}
+								name={field.name}
+								autoComplete="off"
+								autoFocus
+								aria-describedby={`${field.name}-hint`}
+								value={field.state.value}
+								onBlur={field.handleBlur}
+								onChange={(event) => field.handleChange(event.target.value)}
+								className="font-mono"
+							/>
+							<Button type="submit" variant="outline">
+								Add
+							</Button>
+						</div>
+						<p
+							id={`${field.name}-hint`}
+							className="text-sm text-muted-foreground"
+						>
+							One label or several, separated by spaces.
+						</p>
+					</>
+				)}
+			</form.Field>
+		</form>
+	);
+}
+
 /** One line of the visit: its Copy, with its price and Due date for Staff to change. */
 function VisitLine({
 	line,
-	priceValid,
 	memberNumber,
 	onChange,
 	onRemove,
 }: {
 	line: Line;
-	priceValid: boolean;
 	/** The Member visiting. */
 	memberNumber: number;
-	onChange: (change: Partial<Pick<Line, "price" | "dueDate">>) => void;
+	onChange: (change: LineChange) => void;
 	onRemove: () => void;
 }) {
 	const { copy, refusal } = line;
+	const priceValid = parsePounds(line.price) !== null;
 	const id = `line-${copy.copyLabel}`;
 	return (
 		<>
