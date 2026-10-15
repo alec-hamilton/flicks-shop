@@ -27,10 +27,10 @@ export const templateDatabase = "shop_template";
 const shopStaffPassword = "shop_staff";
 
 /** A throwaway Supabase Postgres in Docker, reached on 127.0.0.1 at `port`. */
-export interface ThrowawayPostgres {
+export type ThrowawayPostgres = {
 	containerId: string;
 	port: number;
-}
+};
 
 /** The URL of a database on the throwaway server, as `postgres` or as the app's `shop_staff` role. */
 export function databaseUrl(

@@ -2,12 +2,12 @@ import { createServerEntry } from "@tanstack/react-start/server";
 import { runWithStartContext } from "@tanstack/start-storage-context";
 import type { ServerContext } from "#/server/context";
 
-export interface TestRequest {
+export type TestRequest = {
 	/** The Cf-Access-Jwt-Assertion header Cloudflare Access adds. None if not given. */
 	accessToken?: string;
 	/** What the Worker gives the request. */
 	context: ServerContext;
-}
+};
 
 /**
  * Runs `call`, a server function called as server code calls one, inside a request: so the

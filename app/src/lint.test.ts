@@ -74,3 +74,24 @@ describe("the shop_staff connection", () => {
 		});
 	});
 });
+
+describe("type definitions", () => {
+	test("are written with type, not interface", async () => {
+		const { passed, problems } = await lint(
+			"src/server/staff/members.ts",
+			"export interface Shape {\n\tname: string;\n}\n",
+		);
+
+		expect(passed).toBe(false);
+		expect(problems).toContain("lint/style/useConsistentTypeDefinitions");
+	});
+
+	test("pass the lint as types", async () => {
+		expect(
+			await lint(
+				"src/server/staff/members.ts",
+				"export type Shape = {\n\tname: string;\n};\n",
+			),
+		).toEqual({ passed: true, problems: "" });
+	});
+});

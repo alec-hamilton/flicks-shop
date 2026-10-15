@@ -3,7 +3,7 @@ import { parseMemberNumber } from "#/lib/memberNumber";
 import type { ShopStaffDatabase } from "./connection.server";
 
 /** What Staff see about a Member before serving them. */
-export interface MemberPage {
+export type MemberPage = {
 	memberNumber: number;
 	forenames: string | null;
 	surname: string | null;
@@ -18,23 +18,23 @@ export interface MemberPage {
 	balance: Balance;
 	/** Each Copy they have Out, soonest due first. */
 	copiesOut: CopyOut[];
-}
+};
 
 /** A Member's Balance as Staff read it: what they owe, what they hold in credit, or neither. */
-export interface Balance {
+export type Balance = {
 	state: "owing" | "inCredit" | "clear";
 	/** How much they owe or hold in credit, in pence: never negative. */
 	pence: number;
-}
+};
 
 /** A Copy a Member has Out. */
-export interface CopyOut {
+export type CopyOut = {
 	titleNumber: number;
 	titleName: string;
 	copyLabel: string;
 	/** The day it's due back in Bristol, as YYYY-MM-DD. Imported Rentals may have none. */
 	dueDate: string | null;
-}
+};
 
 /** What a search for Members found. */
 export type MemberSearch =

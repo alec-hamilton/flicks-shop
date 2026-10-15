@@ -6,12 +6,12 @@ import { exportJWK, generateKeyPair, SignJWT } from "jose";
  * A fake Cloudflare Access: a team domain on 127.0.0.1 that publishes its signing key where
  * Access does, so the admin verifies test tokens exactly as it verifies real ones.
  */
-export interface FakeAccess {
+export type FakeAccess = {
 	/** What CF_ACCESS_TEAM_DOMAIN would be, and every token's issuer. */
 	teamDomain: string;
 	/** What CF_ACCESS_AUD would be. */
 	audience: string;
-}
+};
 
 const audience = "test-access-application-audience";
 
@@ -55,7 +55,7 @@ async function startFakeAccess(): Promise<FakeAccess> {
 	return { teamDomain: `http://127.0.0.1:${port}`, audience };
 }
 
-export interface AccessTokenOptions {
+export type AccessTokenOptions = {
 	/** The email Access signed in. */
 	email: string;
 	/** When it was issued. It expires a day later. */
@@ -64,7 +64,7 @@ export interface AccessTokenOptions {
 	audience?: string;
 	/** A forged token is signed with a key Access never published. */
 	forged?: boolean;
-}
+};
 
 /** A Cloudflare Access token, as Access sends it in the Cf-Access-Jwt-Assertion header. */
 export async function accessToken({

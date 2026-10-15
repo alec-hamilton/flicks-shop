@@ -1,6 +1,7 @@
+import { useForm } from "@tanstack/react-form";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
@@ -13,51 +14,77 @@ export const Route = createFileRoute("/admin/_staff/")({ component: Home });
 function Home() {
 	const navigate = useNavigate();
 	const find = useServerFn(findMember);
-	const [query, setQuery] = useState("");
 	const [notFound, setNotFound] = useState<string | null>(null);
-	const [finding, setFinding] = useState(false);
-
-	async function submit(event: FormEvent) {
-		event.preventDefault();
-		setFinding(true);
-		setNotFound(null);
-		try {
-			const search = await find({ data: { query } });
-			if (search.found === "one") {
-				await navigate({
-					to: "/admin/members/$memberNumber",
-					params: { memberNumber: String(search.memberNumber) },
-				});
-			} else {
-				setNotFound(query.trim());
+	const form = useForm({
+		defaultValues: { query: "" },
+		onSubmit: async ({ value }) => {
+			setNotFound(null);
+			try {
+				const search = await find({ data: { query: value.query } });
+				if (search.found === "one") {
+					await navigate({
+						to: "/admin/members/$memberNumber",
+						params: { memberNumber: String(search.memberNumber) },
+					});
+				} else {
+					setNotFound(value.query.trim());
+				}
+			} catch (error) {
+				if (isStaffRefusal(error)) {
+					await navigate({ to: "/admin/signed-out" });
+				} else {
+					throw error;
+				}
 			}
-		} catch (error) {
-			if (isStaffRefusal(error)) {
-				await navigate({ to: "/admin/signed-out" });
-			} else {
-				throw error;
-			}
-		} finally {
-			setFinding(false);
-		}
-	}
+		},
+	});
 
 	return (
-		<form onSubmit={submit} className="max-w-sm space-y-3">
-			<Label htmlFor="member-number">Member number</Label>
-			<div className="flex gap-2">
-				<Input
-					id="member-number"
-					inputMode="numeric"
-					autoComplete="off"
-					autoFocus
-					value={query}
-					onChange={(event) => setQuery(event.target.value)}
-				/>
-				<Button type="submit" disabled={finding || query.trim() === ""}>
-					Find
-				</Button>
-			</div>
+		<form
+			onSubmit={(event) => {
+				event.preventDefault();
+				void form.handleSubmit();
+			}}
+			className="max-w-sm space-y-3"
+		>
+			<form.Field
+				name="query"
+				validators={{
+					onSubmit: ({ value }) =>
+						value.trim() === "" ? "Type a Member number." : undefined,
+				}}
+			>
+				{(field) => (
+					<>
+						<Label htmlFor={field.name}>Member number</Label>
+						<div className="flex gap-2">
+							<Input
+								id={field.name}
+								name={field.name}
+								inputMode="numeric"
+								autoComplete="off"
+								autoFocus
+								value={field.state.value}
+								onBlur={field.handleBlur}
+								onChange={(event) => field.handleChange(event.target.value)}
+								aria-invalid={field.state.meta.errors.length > 0}
+							/>
+							<form.Subscribe selector={(state) => state.isSubmitting}>
+								{(isSubmitting) => (
+									<Button type="submit" disabled={isSubmitting}>
+										Find
+									</Button>
+								)}
+							</form.Subscribe>
+						</div>
+						{field.state.meta.errors.map((error) => (
+							<p key={error} className="text-sm text-destructive">
+								{error}
+							</p>
+						))}
+					</>
+				)}
+			</form.Field>
 			{notFound !== null ? (
 				<output className="block text-sm">
 					No Member has number {notFound}.

@@ -14,7 +14,7 @@ export const testNow = new Date("2026-10-15T14:30:00+01:00");
 /** The shop's shared Staff sign-in, which every test shop has. */
 export const staffEmail = "counter@example.com";
 
-export interface RequestOptions {
+export type RequestOptions = {
 	/**
 	 * The Access token the request carries: by default one for the shop's Staff sign-in, issued
 	 * at `testNow`. Null for none.
@@ -22,24 +22,24 @@ export interface RequestOptions {
 	accessToken?: string | null;
 	/** Settings to change from the test shop's. */
 	env?: Partial<Env>;
-}
+};
 
-export interface TestMember {
+export type TestMember = {
 	id: number;
 	memberNumber: number;
-}
+};
 
-export interface TestTitle {
+export type TestTitle = {
 	titleNumber: number;
-}
+};
 
-export interface TestCopy {
+export type TestCopy = {
 	id: number;
 	label: string;
 	titleNumber: number;
-}
+};
 
-export interface TestShop {
+export type TestShop = {
 	/** Adds a Member, with made-up details for every field not given. */
 	member(fields?: Partial<Insertable<DB["shop.member"]>>): Promise<TestMember>;
 	/** Adds a Title, with a made-up name unless given one. */
@@ -76,7 +76,7 @@ export interface TestShop {
 	 * through Access as the shop's Staff sign-in, at `testNow`.
 	 */
 	call<T>(call: () => Promise<T>, options?: RequestOptions): Promise<T>;
-}
+};
 
 let databases = 0;
 
