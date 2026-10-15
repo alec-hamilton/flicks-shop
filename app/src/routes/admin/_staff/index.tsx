@@ -1,17 +1,16 @@
 import { useForm } from "@tanstack/react-form";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
+import { useStaffFn } from "#/components/useStaffFn";
 import { memberName } from "#/lib/format";
 import type {
 	MemberMatch,
 	MemberSearch,
 } from "#/server/staff/memberDirectory.server";
 import { findMember } from "#/server/staff/members";
-import { isStaffRefusal } from "#/server/staff/refusal";
 
 /**
  * The home screen: find a Member by Member number, or by words of their name, address, email or
@@ -27,28 +26,23 @@ type Results = {
 
 function Home() {
 	const navigate = useNavigate();
-	const find = useServerFn(findMember);
+	const find = useStaffFn(findMember);
 	const [results, setResults] = useState<Results | null>(null);
 	const form = useForm({
 		defaultValues: { query: "" },
 		onSubmit: async ({ value }) => {
 			setResults(null);
-			try {
-				const search = await find({ data: { query: value.query } });
-				if (search.found === "one") {
-					await navigate({
-						to: "/admin/members/$memberNumber",
-						params: { memberNumber: String(search.memberNumber) },
-					});
-				} else {
-					setResults({ query: value.query.trim(), search });
-				}
-			} catch (error) {
-				if (isStaffRefusal(error)) {
-					await navigate({ to: "/admin/signed-out" });
-				} else {
-					throw error;
-				}
+			const search = await find({ data: { query: value.query } });
+			if (search === undefined) {
+				return;
+			}
+			if (search.found === "one") {
+				await navigate({
+					to: "/admin/members/$memberNumber",
+					params: { memberNumber: String(search.memberNumber) },
+				});
+			} else {
+				setResults({ query: value.query.trim(), search });
 			}
 		},
 	});

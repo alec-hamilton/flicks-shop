@@ -1,5 +1,4 @@
-import { useNavigate, useRouter } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
+import { useRouter } from "@tanstack/react-router";
 import { useReducer } from "react";
 import { parsePounds, penceAsPounds } from "#/lib/pounds";
 import { confirmVisit, findCopies } from "#/server/staff/counter";
@@ -10,7 +9,7 @@ import type {
 	RentalLine,
 } from "#/server/staff/counter.server";
 import type { Balance } from "#/server/staff/money.server";
-import { isStaffRefusal } from "#/server/staff/refusal";
+import { useStaffFn } from "./useStaffFn";
 
 /** A line of the visit as Staff have it: the Copy found, and the price and Due date agreed. */
 export type Line = {
@@ -176,28 +175,23 @@ function lineFound(copy: RentalLine): Line {
  */
 export function useVisit(memberNumber: number) {
 	const router = useRouter();
-	const navigate = useNavigate();
-	const find = useServerFn(findCopies);
-	const record = useServerFn(confirmVisit);
+	const find = useStaffFn(findCopies);
+	const record = useStaffFn(confirmVisit);
 	const [visit, dispatch] = useReducer(visitAfter, newVisit);
 
 	/**
-	 * What a Staff function returns, or undefined if it failed: then Staff are sent to sign in
-	 * again if it was refused for who they are, and otherwise told what failed.
+	 * What a Staff function call gives, or undefined if it failed, when Staff are told what
+	 * failed, or if it sent them to sign in again.
 	 */
-	async function asStaff<T>(
-		call: () => Promise<T>,
+	async function telling<T>(
 		failed: string,
+		call: () => Promise<T | undefined>,
 	): Promise<T | undefined> {
 		try {
 			return await call();
 		} catch (error) {
-			if (isStaffRefusal(error)) {
-				await navigate({ to: "/admin/signed-out" });
-			} else {
-				console.error(error);
-				dispatch({ type: "failed", problem: failed });
-			}
+			console.error(error);
+			dispatch({ type: "failed", problem: failed });
 			return undefined;
 		}
 	}
@@ -225,9 +219,9 @@ export function useVisit(memberNumber: number) {
 
 		/** Adds the Copies with the labels typed as lines, each once, and lists the labels no Copy has. */
 		async addCopies(labels: string) {
-			const found = await asStaff(
-				() => find({ data: { labels } }),
+			const found = await telling(
 				`Couldn't look up ${labels.trim()}. Type it again.`,
+				() => find({ data: { labels } }),
 			);
 			if (found) {
 				dispatch({ type: "found", labels: found });
@@ -262,9 +256,9 @@ export function useVisit(memberNumber: number) {
 			});
 			const sent = rentals.map((rental) => rental.copyLabel);
 			dispatch({ type: "confirming" });
-			const recorded = await asStaff(
-				() => record({ data: { memberNumber, rentals } }),
+			const recorded = await telling(
 				"Couldn't confirm the visit, so nothing was recorded. Try again.",
+				() => record({ data: { memberNumber, rentals } }),
 			);
 			if (recorded === undefined) {
 				return;
