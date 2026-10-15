@@ -31,8 +31,20 @@ What someone credited on a Title did on it: directed it, starred in it, wrote it
 _Avoid_: Job, part, credit type
 
 **Release**:
-A Title on one Format, with its own rental price and loan period. A Title has at most one Release per Format.
+A Title on one Format, with its own rental price, loan period and overdue rate. A Title has at most one Release per Format.
 _Avoid_: Edition, version
+
+**Loan period**:
+How many days a Rental of a Release lasts before its Copy is due back.
+_Avoid_: Rental period, hire period
+
+**Overdue rate**:
+What a Release charges for each day a Rental of it is Overdue.
+_Avoid_: Late rate, overdue cost
+
+**Back-catalogue terms**:
+The rental price, loan period and overdue rate most Releases rent on: £3 for 7 days, then £1 a day overdue. A Release that starts on dearer terms moves to them 6 months after the shop's first Copy of it.
+_Avoid_: Price band, catalogue price
 
 **Format**:
 What a Release comes on: DVD, Blu-ray, VHS and so on.
@@ -115,3 +127,15 @@ _Avoid_: Lost, written off
 **Out**:
 A Copy is Out when it has a Rental that hasn't ended: not yet returned, and not Never returned.
 _Avoid_: On hire
+
+**Due date**:
+The day a Rental's Copy should be back. It starts as the day the Copy went out plus the Release's loan period, and Staff can move it.
+_Avoid_: Return date
+
+**Overdue**:
+A Rental is Overdue when its Copy is Out after its due date.
+_Avoid_: Late
+
+**Overdue fee**:
+What a Member is charged when an Overdue Rental's Copy comes back: nothing for the first day, then the overdue rate the Rental went out with for each further day, up to £50 for the Rental. Staff can change or waive it.
+_Avoid_: Late fee, fine, overdue charge
