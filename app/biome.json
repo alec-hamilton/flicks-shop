@@ -63,9 +63,7 @@
 	},
 	"overrides": [
 		{
-			"includes": [
-				"**/src/server/staff/**"
-			],
+			"includes": ["**/src/server/staff/**"],
 			"linter": {
 				"rules": {
 					"style": {
