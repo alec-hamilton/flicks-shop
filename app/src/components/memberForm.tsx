@@ -10,6 +10,7 @@ import {
 	needsName,
 	newMemberAddress,
 	newMemberEmail,
+	newMemberForenames,
 	newMemberSurname,
 } from "#/lib/memberDetails";
 import { parseMemberNumber } from "#/lib/memberNumber";
@@ -23,7 +24,8 @@ type MemberFormProps = {
 	member: MemberFormMember;
 	/**
 	 * Whether the form adds a Member. Then Staff can change the Member number, which never changes
-	 * after, and the Member needs a surname, an address and an email (`#/lib/memberDetails`).
+	 * after, and the Member needs forenames, a surname, an address and an email
+	 * (`#/lib/memberDetails`).
 	 */
 	adding: boolean;
 	/** What the button that saves says. */
@@ -90,8 +92,19 @@ export function MemberForm({
 					)}
 				</form.Field>
 			) : null}
-			<form.Field name="forenames">
-				{(field) => <TextField field={field} label="Forenames" />}
+			<form.Field
+				name="forenames"
+				validators={
+					adding
+						? {
+								onSubmit: ({ value }) => problemWith(newMemberForenames, value),
+							}
+						: undefined
+				}
+			>
+				{(field) => (
+					<TextField field={field} label="Forenames" required={adding} />
+				)}
 			</form.Field>
 			<form.Field
 				name="surname"

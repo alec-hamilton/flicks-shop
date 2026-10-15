@@ -4,6 +4,7 @@ import {
 	needsName,
 	newMemberAddress,
 	newMemberEmail,
+	newMemberForenames,
 	newMemberSurname,
 } from "#/lib/memberDetails";
 import * as memberDirectory from "./memberDirectory.server";
@@ -43,13 +44,14 @@ const memberDetails = {
 /**
  * Adds a Member, joined today, with the Member number Staff gave them, unless another Member has
  * it. Imported Members' numbers include 0 and below, but a new Member's starts at 1. A new Member
- * needs a surname, an address and an email too.
+ * needs forenames, a surname, an address and an email too.
  */
 export const addMember = staffFn({ method: "POST" })
 	.validator(
 		z.object({
 			memberNumber: z.int32().min(1),
 			...memberDetails,
+			forenames: newMemberForenames,
 			surname: newMemberSurname,
 			address: newMemberAddress,
 			email: newMemberEmail,

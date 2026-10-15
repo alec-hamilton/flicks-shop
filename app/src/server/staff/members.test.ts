@@ -542,14 +542,14 @@ describe("adding a Member", () => {
 		).toEqual({ found: "none" });
 	});
 
-	test("saves forenames and a mobile left blank as none, and trims what's typed", async () => {
+	test("saves a mobile left blank as none, and trims what's typed", async () => {
 		const shop = await testShop();
 
 		await shop.call(() =>
 			addMember({
 				data: {
 					memberNumber: 64184,
-					forenames: " ",
+					forenames: " Robin ",
 					surname: "Testerton\t",
 					address: "\n1 Made-Up Road\nBristol \n",
 					mobilePhone: " ",
@@ -561,7 +561,7 @@ describe("adding a Member", () => {
 		expect(
 			await shop.call(() => memberPage({ data: { memberNumber: 64184 } })),
 		).toMatchObject({
-			forenames: null,
+			forenames: "Robin",
 			surname: "Testerton",
 			address: "1 Made-Up Road\nBristol",
 			mobilePhone: null,
@@ -570,6 +570,7 @@ describe("adding a Member", () => {
 	});
 
 	test.each([
+		["with no forenames", { forenames: " " }],
 		["with no surname", { surname: " " }],
 		["with no address", { address: " \n " }],
 		["with no email", { email: " " }],

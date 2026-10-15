@@ -2,10 +2,10 @@ import { z } from "zod";
 
 /**
  * The checks the Member form makes as Staff type, and the server makes again when it saves. A
- * new Member needs a surname, an address and an email that looks like one, so a mistake is
- * caught while they're at the counter; their forenames and mobile are optional. Editing a Member
- * checks only that they have forenames or a surname, since some imported Members have no
- * surname, and thousands no address or email, or an email these checks refuse.
+ * new Member needs forenames, a surname, an address and an email that looks like one, so a
+ * mistake is caught while they're at the counter; their mobile is optional. Editing a Member
+ * checks only that they have forenames or a surname, since some imported Members have only one,
+ * and thousands no address or email, or an email these checks refuse.
  */
 
 /** Whether details name the Member: by forenames, surname or both. Enough when editing. */
@@ -18,6 +18,12 @@ export function named(details: {
 
 /** Why details that don't name the Member are refused. */
 export const needsName = "Type the Member's forenames or surname.";
+
+/** A new Member's forenames. */
+export const newMemberForenames = z
+	.string()
+	.trim()
+	.min(1, "Type the Member's forenames.");
 
 /** A new Member's surname. */
 export const newMemberSurname = z
