@@ -13,6 +13,7 @@ export function getRouter() {
 }
 
 declare module '@tanstack/react-router' {
+  // biome-ignore lint/style/useConsistentTypeDefinitions: only an interface merges with the one it augments
   interface Register {
     router: ReturnType<typeof getRouter>
   }

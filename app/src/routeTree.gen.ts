@@ -10,33 +10,82 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AdminStaffRouteImport } from './routes/admin/_staff'
+import { Route as AdminSignedOutRouteImport } from './routes/admin/signed-out'
+import { Route as AdminStaffIndexRouteImport } from './routes/admin/_staff/index'
+import { Route as AdminStaffMembersMemberNumberRouteImport } from './routes/admin/_staff/members.$memberNumber'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminStaffRoute = AdminStaffRouteImport.update({
+  id: '/admin/_staff',
+  path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminSignedOutRoute = AdminSignedOutRouteImport.update({
+  id: '/admin/signed-out',
+  path: '/admin/signed-out',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminStaffIndexRoute = AdminStaffIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdminStaffRoute,
+} as any)
+const AdminStaffMembersMemberNumberRoute =
+  AdminStaffMembersMemberNumberRouteImport.update({
+    id: '/members/$memberNumber',
+    path: '/members/$memberNumber',
+    getParentRoute: () => AdminStaffRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/admin': typeof AdminStaffRouteWithChildren
+  '/admin/signed-out': typeof AdminSignedOutRoute
+  '/admin/': typeof AdminStaffIndexRoute
+  '/admin/members/$memberNumber': typeof AdminStaffMembersMemberNumberRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/admin/signed-out': typeof AdminSignedOutRoute
+  '/admin': typeof AdminStaffIndexRoute
+  '/admin/members/$memberNumber': typeof AdminStaffMembersMemberNumberRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/admin/_staff': typeof AdminStaffRouteWithChildren
+  '/admin/signed-out': typeof AdminSignedOutRoute
+  '/admin/_staff/': typeof AdminStaffIndexRoute
+  '/admin/_staff/members/$memberNumber': typeof AdminStaffMembersMemberNumberRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/admin'
+    | '/admin/signed-out'
+    | '/admin/'
+    | '/admin/members/$memberNumber'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to: '/' | '/admin/signed-out' | '/admin' | '/admin/members/$memberNumber'
+  id:
+    | '__root__'
+    | '/'
+    | '/admin/_staff'
+    | '/admin/signed-out'
+    | '/admin/_staff/'
+    | '/admin/_staff/members/$memberNumber'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AdminStaffRoute: typeof AdminStaffRouteWithChildren
+  AdminSignedOutRoute: typeof AdminSignedOutRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,12 +97,65 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/_staff': {
+      id: '/admin/_staff'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminStaffRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/signed-out': {
+      id: '/admin/signed-out'
+      path: '/admin/signed-out'
+      fullPath: '/admin/signed-out'
+      preLoaderRoute: typeof AdminSignedOutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/_staff/': {
+      id: '/admin/_staff/'
+      path: '/'
+      fullPath: '/admin/'
+      preLoaderRoute: typeof AdminStaffIndexRouteImport
+      parentRoute: typeof AdminStaffRoute
+    }
+    '/admin/_staff/members/$memberNumber': {
+      id: '/admin/_staff/members/$memberNumber'
+      path: '/members/$memberNumber'
+      fullPath: '/admin/members/$memberNumber'
+      preLoaderRoute: typeof AdminStaffMembersMemberNumberRouteImport
+      parentRoute: typeof AdminStaffRoute
+    }
   }
 }
 
+interface AdminStaffRouteChildren {
+  AdminStaffIndexRoute: typeof AdminStaffIndexRoute
+  AdminStaffMembersMemberNumberRoute: typeof AdminStaffMembersMemberNumberRoute
+}
+
+const AdminStaffRouteChildren: AdminStaffRouteChildren = {
+  AdminStaffIndexRoute: AdminStaffIndexRoute,
+  AdminStaffMembersMemberNumberRoute: AdminStaffMembersMemberNumberRoute,
+}
+
+const AdminStaffRouteWithChildren = AdminStaffRoute._addFileChildren(
+  AdminStaffRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AdminStaffRoute: AdminStaffRouteWithChildren,
+  AdminSignedOutRoute: AdminSignedOutRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { createStart } from '@tanstack/react-start'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+  }
+}
