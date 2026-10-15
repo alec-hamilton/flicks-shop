@@ -119,6 +119,12 @@ const shopStaff = "shop_staff";
 /** The schemas whose every table shop_staff reads and writes: the catalogue and member data. */
 const shopStaffSchemas = ["public", memberSchema];
 
+/**
+ * The tables among them shop_staff never deletes from: Members, since once a member, always a
+ * member (ADR-0003). An erasure request is handled by hand.
+ */
+const undeletableByShopStaff = ["shop.member"];
+
 /** The Supabase configs, each setting which schemas its Data API serves. */
 const supabaseConfigs = [
   "supabase/config.toml",
@@ -144,6 +150,7 @@ const unreadable = tables.filter((t) => expectedAccess[t] === "none");
 const baseTables = tables.filter((t) => !views.includes(t));
 const inShopStaffSchema = (t: string) => shopStaffSchemas.includes(t.split(".")[0]);
 const shopStaffTables = baseTables.filter(inShopStaffSchema);
+const deletableByShopStaff = shopStaffTables.filter((t) => !undeletableByShopStaff.includes(t));
 const shopStaffViews = views.filter(inShopStaffSchema);
 const outsideShopStaffSchemas = tables.filter((t) => !inShopStaffSchema(t));
 
@@ -406,19 +413,28 @@ describe("database access", () => {
 
   describe(`the ${shopStaff} role`, () => {
     it.each(shopStaffTables)("should be able to read and write %s", async (table) => {
-      const [insert, update, remove] = await writesTo(table);
+      const [insert, update] = await writesTo(table);
       const outcomes = [];
-      for (const sql of [`select * from ${table} limit 1`, update, remove]) {
+      for (const sql of [`select * from ${table} limit 1`, update]) {
         outcomes.push([sql, await attemptAs(shopStaff, sql)]);
       }
 
       expect(outcomes).toEqual([
         [`select * from ${table} limit 1`, null],
         [update, null],
-        [remove, null],
       ]);
       // Past the grants and row level security, an insert of default values breaks a constraint.
       expect(await attemptAs(shopStaff, insert)).toMatch(/^23/);
+    });
+
+    it.each(deletableByShopStaff)("should be able to delete from %s", async (table) => {
+      expect(await attemptAs(shopStaff, `delete from ${table} where false`)).toBeNull();
+    });
+
+    it.each(undeletableByShopStaff)("should not be able to delete from %s", async (table) => {
+      expect(await attemptAs(shopStaff, `delete from ${table} where false`)).toBe(
+        insufficientPrivilege
+      );
     });
 
     // Only `load` empties tables.

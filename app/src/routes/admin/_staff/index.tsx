@@ -111,6 +111,14 @@ function Home() {
 				</form.Field>
 			</form>
 			{results ? <Results {...results} /> : null}
+			<p>
+				<Link
+					to="/admin/members/new"
+					className="text-sm underline underline-offset-4"
+				>
+					Add a Member
+				</Link>
+			</p>
 		</div>
 	);
 }

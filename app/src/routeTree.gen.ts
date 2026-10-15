@@ -14,6 +14,8 @@ import { Route as AdminStaffRouteImport } from './routes/admin/_staff'
 import { Route as AdminSignedOutRouteImport } from './routes/admin/signed-out'
 import { Route as AdminStaffIndexRouteImport } from './routes/admin/_staff/index'
 import { Route as AdminStaffMembersMemberNumberRouteImport } from './routes/admin/_staff/members.$memberNumber'
+import { Route as AdminStaffMembersNewRouteImport } from './routes/admin/_staff/members.new'
+import { Route as AdminStaffMembersMemberNumberEditRouteImport } from './routes/admin/_staff/members.$memberNumber_.edit'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -41,6 +43,17 @@ const AdminStaffMembersMemberNumberRoute =
     path: '/members/$memberNumber',
     getParentRoute: () => AdminStaffRoute,
   } as any)
+const AdminStaffMembersNewRoute = AdminStaffMembersNewRouteImport.update({
+  id: '/members/new',
+  path: '/members/new',
+  getParentRoute: () => AdminStaffRoute,
+} as any)
+const AdminStaffMembersMemberNumberEditRoute =
+  AdminStaffMembersMemberNumberEditRouteImport.update({
+    id: '/members/$memberNumber_/edit',
+    path: '/members/$memberNumber/edit',
+    getParentRoute: () => AdminStaffRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -48,12 +61,16 @@ export interface FileRoutesByFullPath {
   '/admin/signed-out': typeof AdminSignedOutRoute
   '/admin/': typeof AdminStaffIndexRoute
   '/admin/members/$memberNumber': typeof AdminStaffMembersMemberNumberRoute
+  '/admin/members/new': typeof AdminStaffMembersNewRoute
+  '/admin/members/$memberNumber/edit': typeof AdminStaffMembersMemberNumberEditRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin/signed-out': typeof AdminSignedOutRoute
   '/admin': typeof AdminStaffIndexRoute
   '/admin/members/$memberNumber': typeof AdminStaffMembersMemberNumberRoute
+  '/admin/members/new': typeof AdminStaffMembersNewRoute
+  '/admin/members/$memberNumber/edit': typeof AdminStaffMembersMemberNumberEditRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -62,6 +79,8 @@ export interface FileRoutesById {
   '/admin/signed-out': typeof AdminSignedOutRoute
   '/admin/_staff/': typeof AdminStaffIndexRoute
   '/admin/_staff/members/$memberNumber': typeof AdminStaffMembersMemberNumberRoute
+  '/admin/_staff/members/new': typeof AdminStaffMembersNewRoute
+  '/admin/_staff/members/$memberNumber_/edit': typeof AdminStaffMembersMemberNumberEditRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -71,8 +90,16 @@ export interface FileRouteTypes {
     | '/admin/signed-out'
     | '/admin/'
     | '/admin/members/$memberNumber'
+    | '/admin/members/new'
+    | '/admin/members/$memberNumber/edit'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/admin/signed-out' | '/admin' | '/admin/members/$memberNumber'
+  to:
+    | '/'
+    | '/admin/signed-out'
+    | '/admin'
+    | '/admin/members/$memberNumber'
+    | '/admin/members/new'
+    | '/admin/members/$memberNumber/edit'
   id:
     | '__root__'
     | '/'
@@ -80,6 +107,8 @@ export interface FileRouteTypes {
     | '/admin/signed-out'
     | '/admin/_staff/'
     | '/admin/_staff/members/$memberNumber'
+    | '/admin/_staff/members/new'
+    | '/admin/_staff/members/$memberNumber_/edit'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -125,17 +154,36 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminStaffMembersMemberNumberRouteImport
       parentRoute: typeof AdminStaffRoute
     }
+    '/admin/_staff/members/new': {
+      id: '/admin/_staff/members/new'
+      path: '/members/new'
+      fullPath: '/admin/members/new'
+      preLoaderRoute: typeof AdminStaffMembersNewRouteImport
+      parentRoute: typeof AdminStaffRoute
+    }
+    '/admin/_staff/members/$memberNumber_/edit': {
+      id: '/admin/_staff/members/$memberNumber_/edit'
+      path: '/members/$memberNumber/edit'
+      fullPath: '/admin/members/$memberNumber/edit'
+      preLoaderRoute: typeof AdminStaffMembersMemberNumberEditRouteImport
+      parentRoute: typeof AdminStaffRoute
+    }
   }
 }
 
 interface AdminStaffRouteChildren {
   AdminStaffIndexRoute: typeof AdminStaffIndexRoute
   AdminStaffMembersMemberNumberRoute: typeof AdminStaffMembersMemberNumberRoute
+  AdminStaffMembersNewRoute: typeof AdminStaffMembersNewRoute
+  AdminStaffMembersMemberNumberEditRoute: typeof AdminStaffMembersMemberNumberEditRoute
 }
 
 const AdminStaffRouteChildren: AdminStaffRouteChildren = {
   AdminStaffIndexRoute: AdminStaffIndexRoute,
   AdminStaffMembersMemberNumberRoute: AdminStaffMembersMemberNumberRoute,
+  AdminStaffMembersNewRoute: AdminStaffMembersNewRoute,
+  AdminStaffMembersMemberNumberEditRoute:
+    AdminStaffMembersMemberNumberEditRoute,
 }
 
 const AdminStaffRouteWithChildren = AdminStaffRoute._addFileChildren(
