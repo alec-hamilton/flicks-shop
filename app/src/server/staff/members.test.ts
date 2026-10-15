@@ -780,6 +780,7 @@ describe("the Member page", () => {
 				amountPence: 100,
 				date: "2026-10-08",
 				note: "Goodwill credit: scratched disc. JT",
+				rental: null,
 				balanceAfter: { state: "inCredit", pence: 550 },
 			},
 			{
@@ -787,6 +788,7 @@ describe("the Member page", () => {
 				amountPence: 2000,
 				date: "2026-10-05",
 				note: null,
+				rental: null,
 				balanceAfter: { state: "inCredit", pence: 450 },
 			},
 			{
@@ -794,6 +796,7 @@ describe("the Member page", () => {
 				amountPence: -300,
 				date: "2026-10-05",
 				note: null,
+				rental: null,
 				balanceAfter: { state: "owing", pence: 1550 },
 			},
 			{
@@ -801,6 +804,7 @@ describe("the Member page", () => {
 				amountPence: -1250,
 				date: "2026-10-01",
 				note: null,
+				rental: null,
 				balanceAfter: { state: "owing", pence: 1250 },
 			},
 		]);
@@ -1089,6 +1093,7 @@ describe("updating a Member", () => {
 					amountPence: -350,
 					date: "2026-10-01",
 					note: null,
+					rental: null,
 					balanceAfter: { state: "owing", pence: 350 },
 				},
 			],

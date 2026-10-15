@@ -200,6 +200,10 @@ export interface ShopBalanceEntry {
    * When it happened. An opening entry is dated at the legacy data's as-of time.
    */
   occurred_at: Timestamp;
+  /**
+   * The Rental a charge is for: its rental price, or its Overdue fee. Null for a charge for nothing rented, and for every other kind of entry.
+   */
+  rental_id: number | null;
 }
 
 export interface ShopMember {

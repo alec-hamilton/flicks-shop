@@ -1,3 +1,5 @@
+import type { Balance } from "#/server/staff/money.server";
+
 const pounds = new Intl.NumberFormat("en-GB", {
 	style: "currency",
 	currency: "GBP",
@@ -6,6 +8,18 @@ const pounds = new Intl.NumberFormat("en-GB", {
 /** An amount of money in pence, as Staff read it: £3.50. */
 export function formatPence(pence: number): string {
 	return pounds.format(pence / 100);
+}
+
+/** A Balance as Staff read it: Owes £3.50, In credit £2.00 or Nothing owing. */
+export function formatBalance(balance: Balance): string {
+	switch (balance.state) {
+		case "owing":
+			return `Owes ${formatPence(balance.pence)}`;
+		case "inCredit":
+			return `In credit ${formatPence(balance.pence)}`;
+		case "clear":
+			return "Nothing owing";
+	}
 }
 
 const signedPounds = new Intl.NumberFormat("en-GB", {

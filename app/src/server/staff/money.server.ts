@@ -1,3 +1,4 @@
+import { sql } from "kysely";
 import type { ShopStaffDatabase } from "./connection.server";
 import { dayInBristolOf } from "./days";
 
@@ -23,6 +24,12 @@ export type BalanceEntry = {
 	 */
 	date: string;
 	note: string | null;
+	/** The Rental a charge is for, or null for an entry for no Rental. */
+	rental: {
+		titleNumber: number;
+		titleName: string;
+		copyLabel: string | null;
+	} | null;
 	/** Their Balance once it was added. */
 	balanceAfter: Balance;
 };
@@ -34,17 +41,27 @@ export async function balanceEntries(
 ): Promise<BalanceEntry[]> {
 	const entries = await db
 		.selectFrom("shop.balance_entry")
+		.leftJoin("shop.rental", "shop.rental.id", "shop.balance_entry.rental_id")
+		.leftJoin("copy", "copy.id", "shop.rental.copy_id")
+		.leftJoin("title", "title.title_number", "shop.rental.title_number")
 		.select([
-			"kind",
-			"amount_pence",
-			dayInBristolOf("occurred_at").$castTo<string>().as("date"),
-			"note",
+			"shop.balance_entry.kind",
+			"shop.balance_entry.amount_pence",
+			dayInBristolOf("shop.balance_entry.occurred_at")
+				.$castTo<string>()
+				.as("date"),
+			"shop.balance_entry.note",
+			"title.title_number",
+			"title.name as title_name",
+			sql<string | null>`coalesce(copy.label, shop.rental.copy_label)`.as(
+				"copy_label",
+			),
 		])
 		.$narrowType<{ kind: BalanceEntry["kind"] }>()
-		.where("member_id", "=", memberId)
+		.where("shop.balance_entry.member_id", "=", memberId)
 		// Oldest first, to add them up in the order they happened.
-		.orderBy("occurred_at")
-		.orderBy("id")
+		.orderBy("shop.balance_entry.occurred_at")
+		.orderBy("shop.balance_entry.id")
 		.execute();
 	let balancePence = 0;
 	return entries
@@ -55,10 +72,54 @@ export async function balanceEntries(
 				amountPence: entry.amount_pence,
 				date: entry.date,
 				note: entry.note,
+				rental:
+					entry.title_number === null || entry.title_name === null
+						? null
+						: {
+								titleNumber: entry.title_number,
+								titleName: entry.title_name,
+								copyLabel: entry.copy_label,
+							},
 				balanceAfter: balanceOf(balancePence),
 			};
 		})
 		.reverse();
+}
+
+/** A Member's Balance as it is now. */
+export async function memberBalance(
+	db: ShopStaffDatabase,
+	memberId: number,
+): Promise<Balance> {
+	const { balance_pence } = await db
+		.selectFrom("shop.balance")
+		.select("balance_pence")
+		.where("member_id", "=", memberId)
+		.executeTakeFirstOrThrow();
+	return balanceOf(balance_pence ?? 0);
+}
+
+/** Charges a Member for one of their Rentals, adding to what they owe: nothing at all for £0. */
+export async function chargeForRental(
+	db: ShopStaffDatabase,
+	rental: { memberId: number; id: number },
+	pence: number,
+	at: Date,
+): Promise<void> {
+	if (pence === 0) {
+		return;
+	}
+	await db
+		.insertInto("shop.balance_entry")
+		.values({
+			member_id: rental.memberId,
+			rental_id: rental.id,
+			kind: "charge",
+			amount_pence: -pence,
+			occurred_at: at,
+			note: null,
+		})
+		.execute();
 }
 
 /** A Balance from its signed sum, negative when the Member owes. */

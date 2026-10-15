@@ -6,7 +6,7 @@ import {
 	type Balance,
 	type BalanceEntry,
 	balanceEntries,
-	balanceOf,
+	memberBalance,
 } from "./money.server";
 import { type Overdue, overdueOn } from "./rentalTerms";
 
@@ -238,9 +238,8 @@ export async function memberPage(
 ): Promise<MemberPage | null> {
 	const member = await db
 		.selectFrom("shop.member")
-		.innerJoin("shop.balance", "shop.balance.member_id", "shop.member.id")
 		.select([
-			"shop.member.id",
+			"id",
 			"member_number",
 			"forenames",
 			"surname",
@@ -250,7 +249,6 @@ export async function memberPage(
 			"mobile_phone",
 			"email",
 			"join_date",
-			"balance_pence",
 		])
 		.where("member_number", "=", memberNumber)
 		.executeTakeFirst();
@@ -267,7 +265,7 @@ export async function memberPage(
 		mobilePhone: member.mobile_phone,
 		email: member.email,
 		joinDate: member.join_date,
-		balance: balanceOf(member.balance_pence ?? 0),
+		balance: await memberBalance(db, member.id),
 		balanceEntries: await balanceEntries(db, member.id),
 		copiesOut: await copiesOut(db, member.id, dayInBristol(now)),
 		rentalHistory: await rentalHistory(db, member.id),

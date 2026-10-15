@@ -1,3 +1,5 @@
+import { millisecondsPerDay } from "./days";
+
 /** How Overdue a Rental is on a day. */
 export type Overdue = {
 	/** The calendar days from its Due date to the day: 1 the day after it was due. */
@@ -6,10 +8,18 @@ export type Overdue = {
 	feePence: number;
 };
 
+/**
+ * Back-catalogue terms, which most Releases rent on: £3 for 7 days, then £1 a day overdue. Also
+ * the rental price and overdue rate of a Release that has none, as some imported ones haven't.
+ */
+export const backCatalogueTerms = {
+	rentalPricePence: 300,
+	loanPeriodDays: 7,
+	overdueRatePence: 100,
+} as const;
+
 /** The most a Rental's Overdue fee comes to, in pence: £50. */
 const mostOverdueFeePence = 5_000;
-
-const millisecondsPerDay = 24 * 60 * 60 * 1000;
 
 /**
  * How Overdue a Rental is on a day, or null if it isn't, both days in Bristol as YYYY-MM-DD. A

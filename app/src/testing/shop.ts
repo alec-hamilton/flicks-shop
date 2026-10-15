@@ -51,15 +51,24 @@ export type TestShop = {
 	/** Adds a Title, with a made-up name unless given one. */
 	title(fields?: Partial<Insertable<DB["title"]>>): Promise<TestTitle>;
 	/**
-	 * Adds a Copy in stock, of the Title's Release in the Format, adding either if missing. A new
-	 * Title unless given one, a DVD unless given another Format, and the Title's next DVD Copy
-	 * label unless given one.
+	 * Adds a Copy of the Title's Release in the Format, adding either if missing. A new Title
+	 * unless given one, a DVD unless given another Format, the Title's next DVD Copy label unless
+	 * given one, and in stock unless given another Copy state. A Release it adds rents for £3 for
+	 * 7 days, then £1 a day overdue, unless given other terms.
 	 */
 	copy(options?: {
 		title?: TestTitle;
 		format?: string;
 		label?: string;
+		/** The Copy state's code: in_stock, damaged, missing, stolen or retired. */
+		state?: string;
+		terms?: Partial<Insertable<DB["release"]>>;
 	}): Promise<TestCopy>;
+	/** Changes the terms of the Copy's Release, as Staff will on its Title's page. */
+	releaseTerms(
+		copy: TestCopy,
+		terms: Partial<Insertable<DB["release"]>>,
+	): Promise<void>;
 	/** Adds a Rental of the Copy to the Member, Out unless given an ending. */
 	rental(
 		member: TestMember,
@@ -195,16 +204,29 @@ export async function testShop(): Promise<TestShop> {
 			return { titleNumber: title.title_number };
 		},
 
-		async copy({ title, format = "DVD", label } = {}) {
+		async copy({
+			title,
+			format = "DVD",
+			label,
+			state = "in_stock",
+			terms = {},
+		} = {}) {
 			const { titleNumber } = title ?? (await shop.title());
 			await db
 				.insertInto("format")
 				.values({ code: format, description: format })
 				.onConflict((conflict) => conflict.doNothing())
 				.execute();
+			// Every Copy state, as the transform writes them.
 			await db
 				.insertInto("copy_state")
-				.values({ code: "in_stock", description: "In stock" })
+				.values([
+					{ code: "in_stock", description: "In stock" },
+					{ code: "damaged", description: "Damaged" },
+					{ code: "missing", description: "Missing" },
+					{ code: "stolen", description: "Stolen" },
+					{ code: "retired", description: "Retired" },
+				])
 				.onConflict((conflict) => conflict.doNothing())
 				.execute();
 			await db
@@ -216,6 +238,7 @@ export async function testShop(): Promise<TestShop> {
 					overdue_rate_pence: 100,
 					loan_period_days: 7,
 					running_time_minutes: null,
+					...terms,
 				})
 				.onConflict((conflict) =>
 					conflict.columns(["title_number", "format_code"]).doNothing(),
@@ -240,7 +263,7 @@ export async function testShop(): Promise<TestShop> {
 						label ??
 						`${titleNumber}-X${String.fromCharCode(65 + Number(copies))}`,
 					release_id: release.id,
-					copy_state_code: "in_stock",
+					copy_state_code: state,
 					bought_date: "2026-01-01",
 					bought_price_pence: null,
 					supplier_invoice_reference: null,
@@ -252,6 +275,19 @@ export async function testShop(): Promise<TestShop> {
 				.returning(["id", "label"])
 				.executeTakeFirstOrThrow();
 			return { id: copy.id, label: copy.label, titleNumber };
+		},
+
+		async releaseTerms(copy, terms) {
+			await db
+				.updateTable("release")
+				.set(terms)
+				.where("id", "=", (eb) =>
+					eb
+						.selectFrom("copy")
+						.select("copy.release_id")
+						.where("copy.id", "=", copy.id),
+				)
+				.execute();
 		},
 
 		async rental(member, copy, fields = {}) {

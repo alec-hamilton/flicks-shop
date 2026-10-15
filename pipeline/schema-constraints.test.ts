@@ -270,6 +270,46 @@ describe("clean schema constraints", () => {
     });
   });
 
+  describe("a Balance entry for a Rental", () => {
+    /** The catalogue, Holly Martins's Rental 1 of Copy 1 of The Third Man, and Anna Schmidt (2001). */
+    const rented = [
+      ...catalogue,
+      `insert into shop.member (id, member_number, left_off_overdue_report)
+       values (2001, 2001, false)`,
+      `insert into shop.rental
+         (id, member_id, title_number, copy_id, out_at, due_at, rental_price_pence,
+          overdue_rate_pence, provenance)
+       values (1, 1042, 1234, 1, '2026-10-01 14:30:00+01', '2026-10-08 14:30:00+01', 300, 100,
+               'new')`,
+    ];
+
+    /** A Balance entry of the given kind on the given Member's Balance, for the given Rental. */
+    function entry(member: number, kind: string, rental: number | null): string {
+      return `insert into shop.balance_entry (member_id, kind, amount_pence, occurred_at, rental_id)
+              values (${member}, '${kind}', -300, '2026-10-01 14:30:00+01', ${rental})`;
+    }
+
+    it.each([
+      ["a charge for the Member's Rental", entry(1042, "charge", 1)],
+      ["a charge for no Rental", entry(1042, "charge", null)],
+      ["an opening entry for no Rental", entry(1042, "opening", null)],
+      ["a payment for no Rental", entry(1042, "payment", null)],
+      ["an adjustment for no Rental", entry(1042, "adjustment", null)],
+    ])("should allow %s", async (_, statement) => {
+      expect(await attempt([...rented, statement])).toBeNull();
+    });
+
+    it.each([
+      ["a charge for another Member's Rental", entry(2001, "charge", 1), "23503"],
+      ["a charge for a Rental that doesn't exist", entry(1042, "charge", 2), "23503"],
+      ["an opening entry for a Rental", entry(1042, "opening", 1), "23514"],
+      ["a payment for a Rental", entry(1042, "payment", 1), "23514"],
+      ["an adjustment for a Rental", entry(1042, "adjustment", 1), "23514"],
+    ])("should refuse %s", async (_, statement, refused) => {
+      expect(await attempt([...rented, statement])).toBe(refused);
+    });
+  });
+
   describe("a note", () => {
     /** The catalogue, and Holly Martins's returned Rental 1 of Copy 1 of The Third Man. */
     const subjects = [

@@ -1,5 +1,7 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { Visit } from "#/components/visit";
 import {
+	formatBalance,
 	formatDay,
 	formatPence,
 	formatPenceChange,
@@ -19,8 +21,8 @@ import type { Balance, BalanceEntry } from "#/server/staff/money.server";
 import type { Overdue } from "#/server/staff/rentalTerms";
 
 /**
- * A Member's page: their Balance, the Copies they have Out, the notes about them, their details,
- * their Balance entries and their whole rental history.
+ * A Member's page: their Balance, their visit to the counter, the Copies they have Out, the notes
+ * about them, their details, their Balance entries and their whole rental history.
  */
 export const Route = createFileRoute("/admin/_staff/members/$memberNumber")({
 	loader: async ({ params }) => {
@@ -57,6 +59,9 @@ function MemberPage() {
 				<BalanceLine balance={member.balance} />
 			</section>
 
+			{/* Keyed by the Member, so one Member's visit never carries over to another's page. */}
+			<Visit key={member.memberNumber} memberNumber={member.memberNumber} />
+
 			<CopiesOut copies={member.copiesOut} />
 			<MemberNotes notes={member.notes} />
 			<Details member={member} />
@@ -75,21 +80,9 @@ function BalanceLine({ balance }: { balance: Balance }) {
 				balance.state === "owing" && "text-destructive",
 			)}
 		>
-			{balanceText(balance)}
+			{formatBalance(balance)}
 		</p>
 	);
-}
-
-/** A Balance as Staff read it: Owes £3.50, In credit £2.00 or Nothing owing. */
-function balanceText(balance: Balance): string {
-	switch (balance.state) {
-		case "owing":
-			return `Owes ${formatPence(balance.pence)}`;
-		case "inCredit":
-			return `In credit ${formatPence(balance.pence)}`;
-		case "clear":
-			return "Nothing owing";
-	}
 }
 
 function CopiesOut({ copies }: { copies: CopyOut[] }) {
@@ -255,7 +248,7 @@ function BalanceEntries({ entries }: { entries: BalanceEntry[] }) {
 												"text-destructive",
 										)}
 									>
-										{balanceText(entry.balanceAfter)}
+										{formatBalance(entry.balanceAfter)}
 									</span>
 								</td>
 							</tr>
@@ -273,7 +266,9 @@ function entryName(entry: BalanceEntry): string {
 		case "opening":
 			return "Balance carried over from the old system";
 		case "charge":
-			return "Charge";
+			return entry.rental
+				? `Charge for ${entry.rental.titleName}${entry.rental.copyLabel ? `, ${entry.rental.copyLabel}` : ""}`
+				: "Charge";
 		case "payment":
 			return entry.amountPence < 0 ? "Refund" : "Payment";
 		case "adjustment":
