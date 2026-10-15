@@ -27,7 +27,7 @@ function AddMember() {
 					mobilePhone: "",
 					email: "",
 				}}
-				memberNumberEditable
+				adding
 				saveLabel="Add Member"
 				cancel={
 					<Link to="/admin" className="text-sm underline underline-offset-4">

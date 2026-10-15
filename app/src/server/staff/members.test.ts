@@ -542,7 +542,7 @@ describe("adding a Member", () => {
 		).toEqual({ found: "none" });
 	});
 
-	test("saves details left blank as none, and trims what's typed", async () => {
+	test("saves a mobile left blank as none, and trims what's typed", async () => {
 		const shop = await testShop();
 
 		await shop.call(() =>
@@ -553,7 +553,7 @@ describe("adding a Member", () => {
 					surname: "Testerton\t",
 					address: "\n1 Made-Up Road\nBristol \n",
 					mobilePhone: " ",
-					email: "",
+					email: " robin@example.com\n",
 				},
 			}),
 		);
@@ -565,12 +565,17 @@ describe("adding a Member", () => {
 			surname: "Testerton",
 			address: "1 Made-Up Road\nBristol",
 			mobilePhone: null,
-			email: null,
+			email: "robin@example.com",
 		});
 	});
 
 	test.each([
 		["with neither forenames nor surname", { forenames: " ", surname: "" }],
+		["with no address", { address: " \n " }],
+		["with no email", { email: " " }],
+		["with an email missing its @", { email: "robin.example.com" }],
+		["with an email missing its domain's ending", { email: "robin@example" }],
+		["with two emails", { email: "robin@example.com, alex@example.com" }],
 		["with Member number 0", { memberNumber: 0 }],
 		["with a Member number below 0", { memberNumber: -64184 }],
 	])("refuses a Member %s, saving nothing", async (_, refused) => {
@@ -648,9 +653,9 @@ describe("the suggested Member number", () => {
 					memberNumber: 70000,
 					forenames: "Robin",
 					surname: "Testerton",
-					address: "",
+					address: "1 Made-Up Road\nBristol",
 					mobilePhone: "",
-					email: "",
+					email: "robin@example.com",
 				},
 			}),
 		);
@@ -798,5 +803,37 @@ describe("updating a Member", () => {
 		expect(
 			await shop.call(() => memberPage({ data: { memberNumber: 4411 } })),
 		).toMatchObject({ forenames: "Robin", surname: "Testerton" });
+	});
+
+	test("needs no address or email, and takes an email as imported, so every imported Member stays editable", async () => {
+		const shop = await testShop();
+		await shop.member({
+			member_number: 4411,
+			address: null,
+			email: "robin@example.com, alex@example.com",
+		});
+
+		const updated = await shop.call(() =>
+			updateMember({
+				data: {
+					memberNumber: 4411,
+					forenames: "Robin",
+					surname: "Testerton",
+					address: "",
+					mobilePhone: "07700 900456",
+					email: "robin@example.com, alex@example.com",
+				},
+			}),
+		);
+
+		expect(updated).toEqual({ updated: true });
+		expect(
+			await shop.call(() => memberPage({ data: { memberNumber: 4411 } })),
+		).toMatchObject({
+			forenames: "Robin",
+			address: null,
+			mobilePhone: "07700 900456",
+			email: "robin@example.com, alex@example.com",
+		});
 	});
 });

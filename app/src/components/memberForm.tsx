@@ -1,9 +1,16 @@
 import { type AnyFieldApi, useForm } from "@tanstack/react-form";
 import { type ReactNode, useState } from "react";
+import type { z } from "zod";
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
 import { Textarea } from "#/components/ui/textarea";
+import {
+	named,
+	needsName,
+	newMemberAddress,
+	newMemberEmail,
+} from "#/lib/memberDetails";
 import { parseMemberNumber } from "#/lib/memberNumber";
 import type { MemberDetails } from "#/server/staff/memberDirectory.server";
 
@@ -13,8 +20,11 @@ export type MemberFormMember = MemberDetails & { memberNumber: number };
 type MemberFormProps = {
 	/** What the form starts with. */
 	member: MemberFormMember;
-	/** Whether Staff can change the Member number: only when adding a Member, since it never changes after. */
-	memberNumberEditable: boolean;
+	/**
+	 * Whether the form adds a Member. Then Staff can change the Member number, which never changes
+	 * after, and the Member needs an address and an email (`#/lib/memberDetails`).
+	 */
+	adding: boolean;
 	/** What the button that saves says. */
 	saveLabel: string;
 	/** A way out without saving. */
@@ -26,7 +36,7 @@ type MemberFormProps = {
 /** The Member form: forenames, surname, address, mobile and email, and the Member number when adding. */
 export function MemberForm({
 	member,
-	memberNumberEditable,
+	adding,
 	saveLabel,
 	cancel,
 	onSave,
@@ -36,7 +46,7 @@ export function MemberForm({
 		defaultValues: { ...member, memberNumber: String(member.memberNumber) },
 		onSubmit: async ({ value }) => {
 			setRefusal(null);
-			const memberNumber = memberNumberEditable
+			const memberNumber = adding
 				? parseMemberNumber(value.memberNumber)
 				: member.memberNumber;
 			if (memberNumber !== null) {
@@ -53,7 +63,7 @@ export function MemberForm({
 			}}
 			className="max-w-md space-y-4"
 		>
-			{memberNumberEditable ? (
+			{adding ? (
 				<form.Field
 					name="memberNumber"
 					validators={{
@@ -83,26 +93,67 @@ export function MemberForm({
 				name="surname"
 				validators={{
 					onSubmit: ({ value, fieldApi }) =>
-						value.trim() === "" &&
-						fieldApi.form.getFieldValue("forenames").trim() === ""
-							? "Type the Member's forenames or surname."
-							: undefined,
+						named({
+							forenames: fieldApi.form.getFieldValue("forenames"),
+							surname: value,
+						})
+							? undefined
+							: needsName,
 				}}
 			>
 				{(field) => <TextField field={field} label="Surname" />}
 			</form.Field>
-			<form.Field name="address">
-				{(field) => <TextField field={field} label="Address" multiline />}
+			<form.Field
+				name="address"
+				validators={
+					adding
+						? { onSubmit: ({ value }) => problemWith(newMemberAddress, value) }
+						: undefined
+				}
+			>
+				{(field) => (
+					<TextField
+						field={field}
+						label="Address"
+						multiline
+						required={adding}
+					/>
+				)}
 			</form.Field>
 			<form.Field name="mobilePhone">
 				{(field) => (
-					<TextField field={field} label="Mobile" type="tel" className="w-60" />
+					<TextField
+						field={field}
+						label={adding ? "Mobile (optional)" : "Mobile"}
+						type="tel"
+						className="w-60"
+					/>
 				)}
 			</form.Field>
-			<form.Field name="email">
+			<form.Field
+				name="email"
+				validators={
+					adding
+						? {
+								// Once typed, so a slip shows before Staff move on.
+								onBlur: ({ value }) =>
+									value.trim() === ""
+										? undefined
+										: problemWith(newMemberEmail, value),
+								onSubmit: ({ value }) => problemWith(newMemberEmail, value),
+							}
+						: undefined
+				}
+			>
 				{(field) => (
-					// Not type="email": imported emails the browser rejects must still save.
-					<TextField field={field} label="Email" inputMode="email" />
+					// Not type="email", whose own check would refuse some imported emails when
+					// editing. Adding checks the email itself.
+					<TextField
+						field={field}
+						label="Email"
+						inputMode="email"
+						required={adding}
+					/>
 				)}
 			</form.Field>
 			{refusal ? (
@@ -124,11 +175,17 @@ export function MemberForm({
 	);
 }
 
+/** What a check finds wrong with a field's value, as Staff read it, or nothing. */
+function problemWith(check: z.ZodType, value: string): string | undefined {
+	return check.safeParse(value).error?.issues[0]?.message;
+}
+
 /** A labelled text box for one of the form's fields, with its hint and errors. */
 function TextField({
 	field,
 	label,
 	hint,
+	required = false,
 	multiline = false,
 	type = "text",
 	inputMode,
@@ -137,6 +194,8 @@ function TextField({
 	field: AnyFieldApi;
 	label: string;
 	hint?: string;
+	/** Whether the form refuses to save it blank. */
+	required?: boolean;
 	/** A box of several lines, for an address. */
 	multiline?: boolean;
 	type?: "text" | "tel";
@@ -158,6 +217,7 @@ function TextField({
 		value: field.state.value,
 		onBlur: field.handleBlur,
 		"aria-invalid": errors.length > 0,
+		"aria-required": required,
 		"aria-describedby": describedBy || undefined,
 		className,
 	};

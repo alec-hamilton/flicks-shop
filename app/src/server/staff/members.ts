@@ -1,4 +1,10 @@
 import { z } from "zod";
+import {
+	named,
+	needsName,
+	newMemberAddress,
+	newMemberEmail,
+} from "#/lib/memberDetails";
 import * as memberDirectory from "./memberDirectory.server";
 import { staffFn } from "./staffFn";
 
@@ -33,22 +39,21 @@ const memberDetails = {
 	email: z.string(),
 };
 
-/** Whether details name the Member: by forenames, surname or both. */
-function named(details: { forenames: string; surname: string }): boolean {
-	return details.forenames.trim() !== "" || details.surname.trim() !== "";
-}
-
-const needsName = { message: "Type the Member's forenames or surname." };
-
 /**
  * Adds a Member, joined today, with the Member number Staff gave them, unless another Member has
- * it. Imported Members' numbers include 0 and below, but a new Member's starts at 1.
+ * it. Imported Members' numbers include 0 and below, but a new Member's starts at 1. A new Member
+ * needs an address and an email too.
  */
 export const addMember = staffFn({ method: "POST" })
 	.validator(
 		z
-			.object({ memberNumber: z.int32().min(1), ...memberDetails })
-			.refine(named, needsName),
+			.object({
+				memberNumber: z.int32().min(1),
+				...memberDetails,
+				address: newMemberAddress,
+				email: newMemberEmail,
+			})
+			.refine(named, { message: needsName }),
 	)
 	.handler(({ data, context }) =>
 		memberDirectory.addMember(context.db, data, context.now()),
@@ -62,7 +67,7 @@ export const updateMember = staffFn({ method: "POST" })
 	.validator(
 		z
 			.object({ memberNumber: z.int32(), ...memberDetails })
-			.refine(named, needsName),
+			.refine(named, { message: needsName }),
 	)
 	.handler(({ data, context }) =>
 		memberDirectory.updateMember(context.db, data),

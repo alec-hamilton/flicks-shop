@@ -59,7 +59,7 @@ function EditMember() {
 					mobilePhone: member.mobilePhone ?? "",
 					email: member.email ?? "",
 				}}
-				memberNumberEditable={false}
+				adding={false}
 				saveLabel="Save details"
 				cancel={
 					<Link
