@@ -7,6 +7,7 @@ import {
   memberOverridesDir,
   overridesDir,
   runsDir,
+  staffFile,
   supabaseDatabaseUrl,
   tmdbToken,
   websiteDatabaseUrl,
@@ -25,6 +26,7 @@ import {
   seedingPassed,
   seedTmdb,
 } from "./seedTmdb";
+import { readStaffFile } from "./staff";
 import {
   systemClock,
   TmdbHttpClient,
@@ -107,20 +109,21 @@ async function extractWebsiteCommand({
 }
 
 /**
- * Staging, override files and member override files -> clean schemas, then reconciliation. Fails
- * if any row is unaccounted for.
+ * Staging, override files, member override files and the Staff file -> clean schemas, then
+ * reconciliation. Fails if any row is unaccounted for.
  */
 async function transformCommand(options: MainOptions): Promise<number> {
   const databaseUrl = catalogueDatabaseUrl(options.env);
   const memberDir = memberOverridesDir(options.env);
   await applyMigrations(databaseUrl);
   const overrides = await readOverrides(overridesDir(options.env), memberDir);
+  const staff = await readStaffFile(staffFile(options.env));
 
   const client = new Client({ connectionString: databaseUrl });
   await client.connect();
   try {
     const startedAt = new Date();
-    await transform(client, overrides);
+    await transform(client, overrides, staff);
     return await finishRun(await reconcile(client, startedAt), options, (folder) =>
       writeReviewLists(client, folder)
     );

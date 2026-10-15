@@ -236,7 +236,7 @@ function formatTransformSummary(reconciliation: Reconciliation): string {
     "Hard checks",
     ...reconciliation.checks.map(formatCheck),
     "",
-    "Invalid override files",
+    "Invalid override files and Staff file",
     ...(reconciliation.invalidOverrides.length > 0
       ? reconciliation.invalidOverrides.map(formatInvalidOverride)
       : ["  none"]),

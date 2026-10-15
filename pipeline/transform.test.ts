@@ -1177,7 +1177,7 @@ describe("transform", () => {
         expect(exitCode).toBe(1);
         expect((await titles()).map((t) => t.title_number)).toContain(5163);
         expect(report.checks).toContainEqual({
-          name: "All override files are valid",
+          name: "All override files and the Staff file are valid",
           passed: false,
           failures: 1,
           examples: ["junk-looking-titles-with-copies.csv row 2"],
@@ -1192,7 +1192,7 @@ describe("transform", () => {
         ]);
         expect(summary).toContain(
           [
-            "Invalid override files",
+            "Invalid override files and Staff file",
             "  junk-looking-titles-with-copies.csv row 2: Title 5163 has Copies that aren't Retired (5163-XB, 5163-XC), so it can't be dropped",
           ].join("\n")
         );
@@ -1332,7 +1332,7 @@ describe("transform", () => {
           expect(report.invalidOverrides).toEqual(invalidOverrides);
           expect(report.checks).toContainEqual(
             expect.objectContaining({
-              name: "All override files are valid",
+              name: "All override files and the Staff file are valid",
               passed: false,
               failures: invalidOverrides.length,
             })
@@ -6578,7 +6578,7 @@ describe("transform", () => {
           expect(report.invalidOverrides).toEqual(invalidOverrides);
           expect(report.checks).toContainEqual(
             expect.objectContaining({
-              name: "All override files are valid",
+              name: "All override files and the Staff file are valid",
               passed: false,
               failures: invalidOverrides.length,
             })
@@ -7307,7 +7307,7 @@ describe("transform", () => {
             expect(report.invalidOverrides).toEqual(invalidOverrides);
             expect(report.checks).toContainEqual(
               expect.objectContaining({
-                name: "All override files are valid",
+                name: "All override files and the Staff file are valid",
                 passed: false,
                 failures: invalidOverrides.length,
               })
@@ -8521,6 +8521,7 @@ describe("transform", () => {
         ["website.featured", 0],
         ["website.languages", 0],
         ["website.nationalities", 0],
+        ["Staff file", 1],
       ]);
       expect(summary).toContain(
         [
@@ -8529,8 +8530,8 @@ describe("transform", () => {
           "    rejected 1: Rating is outside 1 to 5",
         ].join("\n")
       );
-      expect(summary).toContain("ok    All override files are valid");
-      expect(summary).toContain(["Invalid override files", "  none"].join("\n"));
+      expect(summary).toContain("ok    All override files and the Staff file are valid");
+      expect(summary).toContain(["Invalid override files and Staff file", "  none"].join("\n"));
     });
   });
 });

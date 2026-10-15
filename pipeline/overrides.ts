@@ -578,11 +578,14 @@ const overrideFiles = [
  */
 const memberOverrideFiles = [largeBalanceDecisions, shelfCheckDecisions];
 
-/** Something wrong with an override file. The run fails, and the file or row decides nothing. */
+/**
+ * Something wrong with an override file, or the Staff file, which is checked as they are. The run
+ * fails, and the file or row decides nothing.
+ */
 export interface InvalidOverride {
   /**
-   * Its name in the overrides or member-overrides folder, or the path of a filled-in list as
-   * given.
+   * Its name in the overrides or member-overrides folder, the path of a filled-in list as given,
+   * or the Staff file's file name.
    */
   file: string;
   /** As a spreadsheet numbers it: the header is row 1. Null for a problem with the whole file. */
@@ -612,8 +615,56 @@ function formatList(items: (string | number)[]): string {
 }
 
 /** "row 4", "rows 2 and 5", "rows 2, 5 and 9". */
-function formatRows(rows: number[]): string {
+export function formatRows(rows: number[]): string {
   return `${rows.length === 1 ? "row" : "rows"} ${formatList(rows)}`;
+}
+
+/** A row of a CSV file people fill in, such as an override file, after its header. */
+export interface CsvRow {
+  /** As a spreadsheet numbers it: the header is row 1. */
+  row: number;
+  /** Its fields, by the header's columns. */
+  fields: Record<string, string>;
+  /** What is wrong with its fields, if anything is. */
+  problem?: string;
+}
+
+/**
+ * Reads a CSV file at a path that must have `columns`: its rows after the header, or what is
+ * wrong with the whole file. `file` is what problems call it. A row with more fields than the
+ * header has a problem.
+ */
+export async function readCsvRows(
+  filePath: string,
+  file: string,
+  columns: string[]
+): Promise<{ rows: CsvRow[] } | { problem: InvalidOverride }> {
+  let records: string[][];
+  try {
+    records = parseCsv(await readFile(filePath, "utf8"));
+  } catch (error) {
+    if (error instanceof CsvError) {
+      return { problem: { file, row: error.row, problem: error.message } };
+    }
+    throw error;
+  }
+  const [header = [], ...body] = records;
+  const present = header.map((column) => column.trim());
+  const missing = columns.find((column) => !present.includes(column));
+  if (missing) {
+    return { problem: { file, row: 1, problem: `No ${missing} column` } };
+  }
+  return {
+    rows: body.map((record, i) => ({
+      row: i + 2,
+      fields: Object.fromEntries(
+        present.map((column, j) => [column, record[j] ?? ""])
+      ),
+      ...(record.slice(present.length).some((field) => field.trim() !== "")
+        ? { problem: "More fields than the header has" }
+        : {}),
+    })),
+  };
 }
 
 /** A valid row of a decision file: its fields, by column, and its values. */
@@ -628,49 +679,21 @@ async function readDecisionFile(
   file: string,
   kind: DecisionFile
 ): Promise<{ rows: ReadRow[]; problems: InvalidOverride[] }> {
-  const problem = (row: number | null, text: string) => ({
-    rows: [],
-    problems: [{ file: kind.file, row, problem: text }],
-  });
-
-  let records: string[][];
-  try {
-    records = parseCsv(await readFile(file, "utf8"));
-  } catch (error) {
-    if (error instanceof CsvError) {
-      return problem(error.row, error.message);
-    }
-    throw error;
-  }
-  const [header = [], ...body] = records;
-  const columns = header.map((column) => column.trim());
-  const missing = kind.columns.find((column) => !columns.includes(column));
-  if (missing) {
-    return problem(1, `No ${missing} column`);
+  const read = await readCsvRows(file, kind.file, kind.columns);
+  if ("problem" in read) {
+    return { rows: [], problems: [read.problem] };
   }
 
   const problems: InvalidOverride[] = [];
   const readRows: (ReadRow & { key?: string })[] = [];
-  body.forEach((record, i) => {
-    const row = i + 2;
-    if (record.slice(columns.length).some((field) => field.trim() !== "")) {
-      problems.push({
-        file: kind.file,
-        row,
-        problem: "More fields than the header has",
-      });
-      return;
-    }
-    const fields = Object.fromEntries(
-      columns.map((column, j) => [column, record[j] ?? ""])
-    );
-    const reading = kind.read(fields);
+  for (const { row, fields, problem } of read.rows) {
+    const reading = problem ? { problem } : kind.read(fields);
     if (reading && "problem" in reading) {
       problems.push({ file: kind.file, row, problem: reading.problem });
     } else if (reading) {
       readRows.push({ row, fields, ...reading });
     }
-  });
+  }
 
   // Rows that decide the same thing differently contradict each other, so none of them holds.
   const contradicted = new Set<number>();
@@ -833,16 +856,19 @@ export async function loadOverrides(
   }
 }
 
-/** Records the problems found reading the override files with those the steps found. */
+/**
+ * Records the problems found reading the override files and the Staff file with those the steps
+ * found.
+ */
 export async function recordInvalidOverrides(
   client: ClientBase,
-  overrides: Overrides
+  problems: InvalidOverride[]
 ): Promise<void> {
   await client.query(
     `insert into pipeline.invalid_override (file, row_in_file, problem)
      select file, row, problem
        from json_to_recordset($1::json) as p(file text, row integer, problem text)`,
-    [JSON.stringify(overrides.problems)]
+    [JSON.stringify(problems)]
   );
 }
 

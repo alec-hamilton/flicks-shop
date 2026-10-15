@@ -91,6 +91,9 @@ export interface TransformRun {
 /** Override or member override files to run with: each file's content, keyed by its name. */
 export type OverrideFiles = Record<string, string>;
 
+/** The Staff file every test's transform reads unless it passes another: one made-up Staff member. */
+export const fixtureStaffFile = "Email,Name\nstaff@example.com,Shop counter\n";
+
 /** A new temporary folder holding exactly the given files. */
 async function folderOf(prefix: string, files: OverrideFiles): Promise<string> {
   const folder = await mkdtemp(path.join(tmpdir(), prefix));
@@ -102,11 +105,13 @@ async function folderOf(prefix: string, files: OverrideFiles): Promise<string> {
 
 /**
  * Runs the `transform` command against the test database, as the CLI would, with exactly the
- * given override files and member override files, never the real folders.
+ * given override files, member override files and Staff file, never the real ones. A null Staff
+ * file isn't there.
  */
 export async function runTransform(
   overrides: OverrideFiles = {},
-  memberOverrides: OverrideFiles = {}
+  memberOverrides: OverrideFiles = {},
+  staff: string | null = fixtureStaffFile
 ): Promise<TransformRun> {
   const runs = await mkdtemp(path.join(tmpdir(), "flicks-shop-runs-"));
   const exitCode = await main(["transform"], {
@@ -117,6 +122,13 @@ export async function runTransform(
       MEMBER_OVERRIDES_DIR: await folderOf(
         "flicks-shop-member-overrides-",
         memberOverrides
+      ),
+      STAFF_FILE: path.join(
+        await folderOf(
+          "flicks-shop-staff-",
+          staff === null ? {} : { "staff.csv": staff }
+        ),
+        "staff.csv"
       ),
     },
     log: () => undefined,

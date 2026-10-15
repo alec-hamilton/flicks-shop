@@ -7,23 +7,26 @@ import {
   recordInvalidOverrides,
   type Overrides,
 } from "./overrides";
+import { loadStaffFile, type StaffFile } from "./staff";
 
 const transformDir = path.join(__dirname, "transform");
 
 /**
- * Rebuilds the clean schemas and the bookkeeping tables from the staging schemas and the
- * override files, in one transaction. The steps are the SQL files in `transform/`, run in
- * file-name order.
+ * Rebuilds the clean schemas and the bookkeeping tables from the staging schemas, the override
+ * files and the Staff file, in one transaction. The steps are the SQL files in `transform/`, run
+ * in file-name order.
  */
 export async function transform(
   client: ClientBase,
-  overrides: Overrides
+  overrides: Overrides,
+  staff: StaffFile
 ): Promise<void> {
   const files = (await readdir(transformDir))
     .filter((f) => f.endsWith(".sql"))
     .sort();
   await inTransaction(client, async () => {
     await loadOverrides(client, overrides);
+    await loadStaffFile(client, staff);
     for (const file of files) {
       const sql = await readFile(path.join(transformDir, file), "utf8");
       try {
@@ -34,6 +37,9 @@ export async function transform(
       }
     }
     // Only now: the first step clears the bookkeeping.
-    await recordInvalidOverrides(client, overrides);
+    await recordInvalidOverrides(client, [
+      ...overrides.problems,
+      ...staff.problems,
+    ]);
   });
 }

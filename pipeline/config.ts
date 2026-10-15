@@ -100,6 +100,14 @@ export function memberOverridesDir(env: Environment): string {
   return dir;
 }
 
+/**
+ * The Staff file every transform reads: who may use the admin. Untracked, always, since it names
+ * Staff.
+ */
+export function staffFile(env: Environment): string {
+  return env.STAFF_FILE ?? path.join(repoRoot, "staff.csv");
+}
+
 /** Where each run's reconciliation report goes. Untracked. */
 export function runsDir(env: Environment): string {
   return env.RUNS_DIR ?? path.join(repoRoot, "runs");

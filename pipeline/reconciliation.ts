@@ -7,12 +7,19 @@ import {
   reviewLists,
   type Audience,
 } from "./reviewLists";
+import { staffFileSource } from "./staff";
 import { allTimeRentalCount, stagingTables, type StagingTable } from "./staging";
 
-/** How one staging table's rows were accounted for: read = written + dropped + rejected. */
+/**
+ * How one staging table's rows, or the Staff file's, were accounted for: read = written + dropped
+ * + rejected.
+ */
 export interface TableAccounting {
   source: string;
-  /** As the staging table names it. Null for a source table with no clean table. */
+  /**
+   * The clean table its rows go to, as the staging table names it. Null for a source table with
+   * no clean table.
+   */
   target: string | null;
   read: number;
   written: number;
@@ -495,7 +502,14 @@ const hardChecks = [
        order by n.nspname, c.relname, a.attnum`,
   },
   {
-    name: "All override files are valid",
+    // Otherwise the load leaves a database nobody can sign in to the admin of.
+    name: "At least one Staff member is active",
+    failingKeys: `
+      select 'shop.staff has none' as key
+       where not exists (select 1 from shop.staff where active)`,
+  },
+  {
+    name: "All override files and the Staff file are valid",
     failingKeys: `
       select case
                when row_in_file is null then file
@@ -808,41 +822,62 @@ async function countWritten(
   return rows[0].n;
 }
 
-/** Accounts for every staging row after a transform. */
+/** Accounts for the rows read from a source, given how many of them were written. */
+async function accountFor(
+  client: ClientBase,
+  source: string,
+  target: string | null,
+  read: number,
+  written: number
+): Promise<TableAccounting> {
+  const dropped = await countsBy(client, "pipeline.dropped_row", "rule", source);
+  const rejected = await countsBy(
+    client,
+    "pipeline.rejected_row",
+    "reason",
+    source
+  );
+  const difference = read - (written + total(dropped) + total(rejected));
+  return {
+    source,
+    target,
+    read,
+    written,
+    dropped,
+    rejected,
+    difference,
+    balanced: difference === 0,
+  };
+}
+
+/** Accounts for every staging row, and every row of the Staff file, after a transform. */
 export async function reconcile(
   client: ClientBase,
   startedAt: Date
 ): Promise<Reconciliation> {
   const tables: TableAccounting[] = [];
   for (const table of stagingTables) {
-    const { schema, name, target } = table;
-    const source = `${schema}.${name}`;
-    const read = await count(client, source);
-    const written = await countWritten(client, source, table);
-    const dropped = await countsBy(
-      client,
-      "pipeline.dropped_row",
-      "rule",
-      source
+    const source = `${table.schema}.${table.name}`;
+    tables.push(
+      await accountFor(
+        client,
+        source,
+        table.target,
+        await count(client, source),
+        await countWritten(client, source, table)
+      )
     );
-    const rejected = await countsBy(
-      client,
-      "pipeline.rejected_row",
-      "reason",
-      source
-    );
-    const difference = read - (written + total(dropped) + total(rejected));
-    tables.push({
-      source,
-      target,
-      read,
-      written,
-      dropped,
-      rejected,
-      difference,
-      balanced: difference === 0,
-    });
   }
+  // Every Staff member comes from the Staff file.
+  tables.push(
+    await accountFor(
+      client,
+      staffFileSource,
+      "shop.staff",
+      await count(client, "pipeline.staff_file_row"),
+      await count(client, "shop.staff")
+    )
+  );
 
   const checks: HardCheck[] = [];
   for (const { name, failingKeys } of hardChecks) {

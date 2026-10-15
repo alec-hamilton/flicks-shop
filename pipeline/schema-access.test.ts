@@ -42,6 +42,7 @@ const expectedAccess: Record<string, "read" | "none"> = {
   "pipeline.review_list_row": "none",
   "pipeline.reviewed_balance": "none",
   "pipeline.shelf_check": "none",
+  "pipeline.staff_file_row": "none",
   "pipeline.unmatched_original_language": "none",
   "public.category": "read",
   "public.certification": "read",
@@ -72,6 +73,8 @@ const expectedAccess: Record<string, "read" | "none"> = {
   "shop.member": "none",
   "shop.note": "none",
   "shop.rental": "none",
+  // Who may use the admin, which reaches it from server code (ADR-0005).
+  "shop.staff": "none",
   "website.featured": "none",
   "website.languages": "none",
   "website.nationalities": "none",
