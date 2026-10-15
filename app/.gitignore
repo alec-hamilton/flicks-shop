@@ -11,3 +11,6 @@ dist-ssr
 .vinxi
 __unconfig*
 todos.json
+
+# The lint test's probe files, removed after each check.
+.lint-probe-*

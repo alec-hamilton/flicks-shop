@@ -1,7 +1,24 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "tanstack-start-app",
-  "compatibility_date": "2025-09-02",
-  "compatibility_flags": ["nodejs_compat"],
-  "main": "@tanstack/react-start/server-entry"
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "flicks-shop",
+	"compatibility_date": "2025-09-02",
+	"compatibility_flags": ["nodejs_compat"],
+	"main": "src/server.ts",
+	// Only the admin's own hostname, which Cloudflare Access protects whole (ADR-0005).
+	"workers_dev": false,
+	"preview_urls": false,
+	"hyperdrive": [
+		{
+			// The shop_staff connection. Its config has caching off, so Staff never see stale
+			// Rentals: create it once the London project exists (ADR-0006) with
+			//   npx wrangler hyperdrive create flicks-shop-staff --caching-disabled \
+			//     --connection-string="postgresql://shop_staff:<password>@<London pooler>/postgres"
+			// and put its id here. In development, CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_SHOP_STAFF_DB
+			// in app/.env connects straight to the dev target instead.
+			"binding": "SHOP_STAFF_DB",
+			"id": "00000000000000000000000000000000"
+		}
+	]
+	// Set at the first deploy, from the admin's Access application:
+	// "vars": { "CF_ACCESS_TEAM_DOMAIN": "https://<team>.cloudflareaccess.com", "CF_ACCESS_AUD": "<AUD tag>" }
 }
