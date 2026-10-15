@@ -542,14 +542,14 @@ describe("adding a Member", () => {
 		).toEqual({ found: "none" });
 	});
 
-	test("saves a mobile left blank as none, and trims what's typed", async () => {
+	test("saves forenames and a mobile left blank as none, and trims what's typed", async () => {
 		const shop = await testShop();
 
 		await shop.call(() =>
 			addMember({
 				data: {
 					memberNumber: 64184,
-					forenames: " Robin ",
+					forenames: " ",
 					surname: "Testerton\t",
 					address: "\n1 Made-Up Road\nBristol \n",
 					mobilePhone: " ",
@@ -561,7 +561,7 @@ describe("adding a Member", () => {
 		expect(
 			await shop.call(() => memberPage({ data: { memberNumber: 64184 } })),
 		).toMatchObject({
-			forenames: "Robin",
+			forenames: null,
 			surname: "Testerton",
 			address: "1 Made-Up Road\nBristol",
 			mobilePhone: null,
@@ -570,7 +570,7 @@ describe("adding a Member", () => {
 	});
 
 	test.each([
-		["with neither forenames nor surname", { forenames: " ", surname: "" }],
+		["with no surname", { surname: " " }],
 		["with no address", { address: " \n " }],
 		["with no email", { email: " " }],
 		["with an email missing its @", { email: "robin.example.com" }],
@@ -835,5 +835,28 @@ describe("updating a Member", () => {
 			mobilePhone: "07700 900456",
 			email: "robin@example.com, alex@example.com",
 		});
+	});
+
+	test("takes forenames without a surname, as some imported Members have", async () => {
+		const shop = await testShop();
+		await shop.member({ member_number: 4411, surname: null });
+
+		const updated = await shop.call(() =>
+			updateMember({
+				data: {
+					memberNumber: 4411,
+					forenames: "Robin",
+					surname: "",
+					address: "1 Made-Up Road\nBristol",
+					mobilePhone: "",
+					email: "robin@example.com",
+				},
+			}),
+		);
+
+		expect(updated).toEqual({ updated: true });
+		expect(
+			await shop.call(() => memberPage({ data: { memberNumber: 4411 } })),
+		).toMatchObject({ forenames: "Robin", surname: null });
 	});
 });

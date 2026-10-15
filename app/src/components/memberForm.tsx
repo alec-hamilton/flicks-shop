@@ -10,6 +10,7 @@ import {
 	needsName,
 	newMemberAddress,
 	newMemberEmail,
+	newMemberSurname,
 } from "#/lib/memberDetails";
 import { parseMemberNumber } from "#/lib/memberNumber";
 import type { MemberDetails } from "#/server/staff/memberDirectory.server";
@@ -22,7 +23,7 @@ type MemberFormProps = {
 	member: MemberFormMember;
 	/**
 	 * Whether the form adds a Member. Then Staff can change the Member number, which never changes
-	 * after, and the Member needs an address and an email (`#/lib/memberDetails`).
+	 * after, and the Member needs a surname, an address and an email (`#/lib/memberDetails`).
 	 */
 	adding: boolean;
 	/** What the button that saves says. */
@@ -33,7 +34,10 @@ type MemberFormProps = {
 	onSave: (member: MemberFormMember) => Promise<string | undefined>;
 };
 
-/** The Member form: forenames, surname, address, mobile and email, and the Member number when adding. */
+/**
+ * The Member form: the Member number when adding, then forenames, surname, address and email, and
+ * last the optional mobile, so what Staff must fill in comes first.
+ */
 export function MemberForm({
 	member,
 	adding,
@@ -92,16 +96,18 @@ export function MemberForm({
 			<form.Field
 				name="surname"
 				validators={{
-					onSubmit: ({ value, fieldApi }) =>
-						named({
-							forenames: fieldApi.form.getFieldValue("forenames"),
-							surname: value,
-						})
-							? undefined
-							: needsName,
+					onSubmit: ({ value, fieldApi }) => {
+						if (adding) {
+							return problemWith(newMemberSurname, value);
+						}
+						const forenames = fieldApi.form.getFieldValue("forenames");
+						return named({ forenames, surname: value }) ? undefined : needsName;
+					},
 				}}
 			>
-				{(field) => <TextField field={field} label="Surname" />}
+				{(field) => (
+					<TextField field={field} label="Surname" required={adding} />
+				)}
 			</form.Field>
 			<form.Field
 				name="address"
@@ -117,16 +123,6 @@ export function MemberForm({
 						label="Address"
 						multiline
 						required={adding}
-					/>
-				)}
-			</form.Field>
-			<form.Field name="mobilePhone">
-				{(field) => (
-					<TextField
-						field={field}
-						label={adding ? "Mobile (optional)" : "Mobile"}
-						type="tel"
-						className="w-60"
 					/>
 				)}
 			</form.Field>
@@ -153,6 +149,16 @@ export function MemberForm({
 						label="Email"
 						inputMode="email"
 						required={adding}
+					/>
+				)}
+			</form.Field>
+			<form.Field name="mobilePhone">
+				{(field) => (
+					<TextField
+						field={field}
+						label={adding ? "Mobile (optional)" : "Mobile"}
+						type="tel"
+						className="w-60"
 					/>
 				)}
 			</form.Field>
