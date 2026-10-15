@@ -1,6 +1,14 @@
 import { type RawBuilder, sql } from "kysely";
 import { parseMemberNumber } from "#/lib/memberNumber";
 import type { ShopStaffDatabase } from "./connection.server";
+import { dayInBristol, dayInBristolOf } from "./days";
+import {
+	type Balance,
+	type BalanceEntry,
+	balanceEntries,
+	balanceOf,
+} from "./money.server";
+import { type Overdue, overdueOn } from "./rentalTerms";
 
 /** What Staff see about a Member before serving them. */
 export type MemberPage = {
@@ -16,15 +24,17 @@ export type MemberPage = {
 	/** The day they joined, as YYYY-MM-DD. */
 	joinDate: string | null;
 	balance: Balance;
+	/** Each change to their Balance, newest first. */
+	balanceEntries: BalanceEntry[];
 	/** Each Copy they have Out, soonest due first. */
 	copiesOut: CopyOut[];
-};
-
-/** A Member's Balance as Staff read it: what they owe, what they hold in credit, or neither. */
-export type Balance = {
-	state: "owing" | "inCredit" | "clear";
-	/** How much they owe or hold in credit, in pence: never negative. */
-	pence: number;
+	/** Every Rental they've had, newest first. */
+	rentalHistory: Rental[];
+	/**
+	 * What Staff wrote about them, newest first, then imported notes whose date isn't known. Every
+	 * note, whatever expiry date it was imported with.
+	 */
+	notes: Note[];
 };
 
 /** A Copy a Member has Out. */
@@ -34,6 +44,36 @@ export type CopyOut = {
 	copyLabel: string;
 	/** The day it's due back in Bristol, as YYYY-MM-DD. Imported Rentals may have none. */
 	dueDate: string | null;
+	/** How Overdue it is today, or null if it isn't. */
+	overdue: Overdue | null;
+};
+
+/** One of a Member's Rentals, as their rental history lists it. */
+export type Rental = {
+	titleNumber: number;
+	titleName: string;
+	/**
+	 * Its Copy's label, or the label as legacy wrote it for an imported Rental whose Copy is no
+	 * longer in the catalogue.
+	 */
+	copyLabel: string | null;
+	/** The day it went out in Bristol, as YYYY-MM-DD. */
+	outDate: string;
+	/** The day it was due back in Bristol, as YYYY-MM-DD. Imported Rentals may have none. */
+	dueDate: string | null;
+	/** The day it came back in Bristol, as YYYY-MM-DD, if it was returned. */
+	returnedDate: string | null;
+	/** How it ended, or null while it's Out. */
+	ending: "returned" | "neverReturned" | null;
+	/** What Staff wrote about it, in the order they wrote it. */
+	notes: Note[];
+};
+
+/** Something Staff wrote about a Member or a Rental. */
+export type Note = {
+	text: string;
+	/** The day it was written in Bristol, as YYYY-MM-DD, if known. */
+	writtenDate: string | null;
 };
 
 /** What a search for Members found. */
@@ -190,10 +230,11 @@ function contains(text: RawBuilder<string>, word: string): RawBuilder<boolean> {
 	return sql<boolean>`${text} like ('%' || shop.searchable(${literal}) || '%')`;
 }
 
-/** The page of the Member with this Member number, or null if nobody has it. */
+/** The page of the Member with this Member number, as it is at `now`, or null if nobody has it. */
 export async function memberPage(
 	db: ShopStaffDatabase,
 	memberNumber: number,
+	now: Date,
 ): Promise<MemberPage | null> {
 	const member = await db
 		.selectFrom("shop.member")
@@ -216,24 +257,6 @@ export async function memberPage(
 	if (!member) {
 		return null;
 	}
-	const copiesOut = await db
-		.selectFrom("shop.rental")
-		.innerJoin("copy", "copy.id", "shop.rental.copy_id")
-		.innerJoin("title", "title.title_number", "shop.rental.title_number")
-		.select([
-			"title.title_number",
-			"title.name",
-			"copy.label",
-			// Due dates are days in Bristol, whatever time of day the Rental is due.
-			sql<
-				string | null
-			>`(shop.rental.due_at at time zone 'Europe/London')::date`.as("due_date"),
-		])
-		.where("shop.rental.member_id", "=", member.id)
-		.where("shop.rental.ending", "is", null)
-		.orderBy("due_date", sql`asc nulls last`)
-		.orderBy("copy.label")
-		.execute();
 	return {
 		memberNumber: member.member_number,
 		forenames: member.forenames,
@@ -245,21 +268,128 @@ export async function memberPage(
 		email: member.email,
 		joinDate: member.join_date,
 		balance: balanceOf(member.balance_pence ?? 0),
-		copiesOut: copiesOut.map((copy) => ({
-			titleNumber: copy.title_number,
-			titleName: copy.name,
-			copyLabel: copy.label,
-			dueDate: copy.due_date,
-		})),
+		balanceEntries: await balanceEntries(db, member.id),
+		copiesOut: await copiesOut(db, member.id, dayInBristol(now)),
+		rentalHistory: await rentalHistory(db, member.id),
+		notes: await memberNotes(db, member.id),
 	};
 }
 
-/** A Balance from its signed sum, negative when the Member owes. */
-function balanceOf(pence: number): Balance {
-	if (pence < 0) {
-		return { state: "owing", pence: -pence };
+/** Each Copy a Member has Out, soonest due first, and how Overdue it is on a day in Bristol. */
+async function copiesOut(
+	db: ShopStaffDatabase,
+	memberId: number,
+	today: string,
+): Promise<CopyOut[]> {
+	const copies = await db
+		.selectFrom("shop.rental")
+		.innerJoin("copy", "copy.id", "shop.rental.copy_id")
+		.innerJoin("title", "title.title_number", "shop.rental.title_number")
+		.select([
+			"title.title_number",
+			"title.name",
+			"copy.label",
+			// Due dates are days in Bristol, whatever time of day the Rental is due.
+			dayInBristolOf("shop.rental.due_at").as("due_date"),
+			"shop.rental.overdue_rate_pence",
+		])
+		.where("shop.rental.member_id", "=", memberId)
+		.where("shop.rental.ending", "is", null)
+		.orderBy("due_date", sql`asc nulls last`)
+		.orderBy("copy.label")
+		.execute();
+	return copies.map((copy) => ({
+		titleNumber: copy.title_number,
+		titleName: copy.name,
+		copyLabel: copy.label,
+		dueDate: copy.due_date,
+		overdue: overdueOn(today, {
+			dueDate: copy.due_date,
+			// Only pre-2001 Rentals have none, and they have no Copy, so are never Out.
+			overdueRatePence: copy.overdue_rate_pence ?? 0,
+		}),
+	}));
+}
+
+/** Every Rental a Member has had, newest first, each with its notes. */
+async function rentalHistory(
+	db: ShopStaffDatabase,
+	memberId: number,
+): Promise<Rental[]> {
+	const rentals = await db
+		.selectFrom("shop.rental")
+		.leftJoin("copy", "copy.id", "shop.rental.copy_id")
+		.innerJoin("title", "title.title_number", "shop.rental.title_number")
+		.select([
+			"shop.rental.id",
+			"title.title_number",
+			"title.name",
+			sql<string | null>`coalesce(copy.label, shop.rental.copy_label)`.as(
+				"copy_label",
+			),
+			dayInBristolOf("shop.rental.out_at").$castTo<string>().as("out_date"),
+			dayInBristolOf("shop.rental.due_at").as("due_date"),
+			dayInBristolOf("shop.rental.returned_at").as("returned_date"),
+			"shop.rental.ending",
+		])
+		// As the schema allows.
+		.$narrowType<{ ending: "returned" | "never_returned" | null }>()
+		.where("shop.rental.member_id", "=", memberId)
+		.orderBy("shop.rental.out_at", "desc")
+		.orderBy("shop.rental.id", "desc")
+		.execute();
+	// Each of their Rentals' notes, in the order they were written.
+	const notes = new Map<number, Note[]>();
+	for (const note of await db
+		.selectFrom("shop.note")
+		.innerJoin("shop.rental", "shop.rental.id", "shop.note.rental_id")
+		.select([
+			"shop.rental.id as rental_id",
+			"shop.note.text",
+			dayInBristolOf("shop.note.created_at").as("written_date"),
+		])
+		.where("shop.rental.member_id", "=", memberId)
+		.orderBy("shop.note.created_at", sql`asc nulls first`)
+		.orderBy("shop.note.id")
+		.execute()) {
+		const rentalNotes = notes.get(note.rental_id) ?? [];
+		rentalNotes.push(noteFrom(note));
+		notes.set(note.rental_id, rentalNotes);
 	}
-	return { state: pence > 0 ? "inCredit" : "clear", pence };
+	return rentals.map((rental) => ({
+		titleNumber: rental.title_number,
+		titleName: rental.name,
+		copyLabel: rental.copy_label,
+		outDate: rental.out_date,
+		dueDate: rental.due_date,
+		returnedDate: rental.returned_date,
+		ending:
+			rental.ending === "never_returned" ? "neverReturned" : rental.ending,
+		notes: notes.get(rental.id) ?? [],
+	}));
+}
+
+/**
+ * The notes about a Member, newest first, then imported notes whose date isn't known, which are
+ * the oldest. Every note, whatever expiry date it was imported with.
+ */
+async function memberNotes(
+	db: ShopStaffDatabase,
+	memberId: number,
+): Promise<Note[]> {
+	const notes = await db
+		.selectFrom("shop.note")
+		.select(["text", dayInBristolOf("created_at").as("written_date")])
+		.where("member_id", "=", memberId)
+		.orderBy("created_at", sql`desc nulls last`)
+		.orderBy("id", "desc")
+		.execute();
+	return notes.map(noteFrom);
+}
+
+/** A note as the page has it, from its text and the day it was written. */
+function noteFrom(note: { text: string; written_date: string | null }): Note {
+	return { text: note.text, writtenDate: note.written_date };
 }
 
 /**

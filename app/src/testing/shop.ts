@@ -41,6 +41,10 @@ export type TestCopy = {
 	titleNumber: number;
 };
 
+export type TestRental = {
+	id: number;
+};
+
 export type TestShop = {
 	/** Adds a Member, with made-up details for every field not given. */
 	member(fields?: Partial<Insertable<DB["shop.member"]>>): Promise<TestMember>;
@@ -61,6 +65,21 @@ export type TestShop = {
 		member: TestMember,
 		copy: TestCopy,
 		fields?: Partial<Insertable<DB["shop.rental"]>>,
+	): Promise<TestRental>;
+	/**
+	 * Adds an imported Rental to the Member whose Copy, of the Title, is no longer in the catalogue,
+	 * so it has only the Copy label legacy wrote. Returned, with the Title's first DVD Copy label,
+	 * unless given others.
+	 */
+	importedRental(
+		member: TestMember,
+		title: TestTitle,
+		fields?: Partial<Insertable<DB["shop.rental"]>>,
+	): Promise<TestRental>;
+	/** Adds a note about the Member or the Rental, with made-up text unless given some. */
+	note(
+		about: { member: TestMember } | { rental: TestRental },
+		fields?: Partial<Insertable<DB["shop.note"]>>,
 	): Promise<void>;
 	/** Adds a Balance entry to the Member: their opening entry unless given another kind. */
 	balanceEntry(
@@ -236,7 +255,7 @@ export async function testShop(): Promise<TestShop> {
 		},
 
 		async rental(member, copy, fields = {}) {
-			await db
+			return await db
 				.insertInto("shop.rental")
 				.values({
 					member_id: member.id,
@@ -250,6 +269,43 @@ export async function testShop(): Promise<TestShop> {
 					rental_price_pence: 300,
 					overdue_rate_pence: 100,
 					provenance: "new",
+					...fields,
+				})
+				.returning("id")
+				.executeTakeFirstOrThrow();
+		},
+
+		async importedRental(member, title, fields = {}) {
+			return await db
+				.insertInto("shop.rental")
+				.values({
+					member_id: member.id,
+					title_number: title.titleNumber,
+					copy_id: null,
+					copy_label: `${title.titleNumber}-XA`,
+					out_at: new Date("2019-03-02T15:00:00Z"),
+					due_at: new Date("2019-03-09T15:00:00Z"),
+					returned_at: new Date("2019-03-08T11:00:00Z"),
+					ending: "returned",
+					rental_price_pence: 300,
+					overdue_rate_pence: 100,
+					provenance: "legacy_2001_onwards",
+					...fields,
+				})
+				.returning("id")
+				.executeTakeFirstOrThrow();
+		},
+
+		async note(about, fields = {}) {
+			await db
+				.insertInto("shop.note")
+				.values({
+					member_id: "member" in about ? about.member.id : null,
+					rental_id: "rental" in about ? about.rental.id : null,
+					copy_id: null,
+					text: `Made-up note ${next()}`,
+					created_at: new Date("2026-10-01T18:00:00+01:00"),
+					expires_at: null,
 					...fields,
 				})
 				.execute();

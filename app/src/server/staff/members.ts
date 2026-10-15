@@ -20,11 +20,11 @@ export const findMember = staffFn({ method: "POST" })
 		memberDirectory.findMember(context.db, data.query),
 	);
 
-/** The page of the Member with this Member number, or null if nobody has it. */
+/** The page of the Member with this Member number, as it is now, or null if nobody has it. */
 export const memberPage = staffFn({ method: "GET" })
 	.validator(z.object({ memberNumber: z.int32() }))
 	.handler(({ data, context }) =>
-		memberDirectory.memberPage(context.db, data.memberNumber),
+		memberDirectory.memberPage(context.db, data.memberNumber, context.now()),
 	);
 
 /** The Member number to suggest for a new Member, so Staff can write it on their card. */
