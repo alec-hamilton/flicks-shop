@@ -2,8 +2,11 @@ import { z } from "zod";
 import * as memberDirectory from "./memberDirectory.server";
 import { staffFn } from "./staffFn";
 
-/** Finds the Member typed on the home screen. */
-export const findMember = staffFn({ method: "GET" })
+/**
+ * Finds the Members typed on the home screen. A POST, so the names, phone numbers and emails
+ * typed stay out of request URLs and the logs that record them.
+ */
+export const findMember = staffFn({ method: "POST" })
 	.validator(z.object({ query: z.string() }))
 	.handler(({ data, context }) =>
 		memberDirectory.findMember(context.db, data.query),
