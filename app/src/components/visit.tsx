@@ -10,13 +10,9 @@ import {
 } from "#/lib/format";
 import { parsePounds } from "#/lib/pounds";
 import { cn } from "#/lib/utils";
+import type { LabelNotFound, Line, LineChange } from "#/lib/visit";
 import type { Refusal } from "#/server/staff/counter.server";
-import {
-	type LabelNotFound,
-	type Line,
-	type LineChange,
-	useVisit,
-} from "./useVisit";
+import { useVisit } from "./useVisit";
 
 /**
  * A Member's visit to the counter: Staff type Copy labels, check each line's price and Due date
