@@ -2,6 +2,7 @@ import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Client, types } from "pg";
+import type { Environment } from "../config";
 import { main } from "../main";
 import type { Reconciliation } from "../reconciliation";
 import {
@@ -212,6 +213,17 @@ export async function runSeedTmdb(
     overrides: await readFiles(overridesDir),
     files: runFolder ? await readFiles(path.join(runs, runFolder)) : {},
   };
+}
+
+/**
+ * Runs the `set-role-passwords` command, as `target:start` does, with the given settings: against
+ * the test database, never the dev target.
+ */
+export function runSetRolePasswords(env: Environment): Promise<number> {
+  return main(["set-role-passwords"], {
+    env: { ...env, DEV_TARGET_DATABASE_URL: testDatabaseUrl() },
+    log: () => undefined,
+  });
 }
 
 /** Every file under a folder, keyed by its path there. */

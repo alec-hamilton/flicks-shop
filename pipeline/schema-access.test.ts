@@ -5,7 +5,8 @@ import { repoRoot } from "./config";
 import { connectTestDatabase, loadStagingFixture } from "./testing/testDatabase";
 
 /**
- * Every table and view in the catalogue database and what the public API roles may do with it.
+ * Every table and view in the catalogue database and what the public API roles, and
+ * catalogue_reader with them, may do with it.
  * Closed by default: a new one fails the first test until it is listed here.
  */
 const expectedAccess: Record<string, "read" | "none"> = {
@@ -106,8 +107,17 @@ const supabaseSchemas = [
 
 const publicRoles = ["anon", "authenticated"];
 
+/** The app's role for public pages, granted anon, so it sees what the Data API shows (ADR-0005). */
+const catalogueReader = "catalogue_reader";
+
 /** The member schema, which the Data API never serves (ADR-0004). */
 const memberSchema = "shop";
+
+/** The app's role for Staff server code (ADR-0005). */
+const shopStaff = "shop_staff";
+
+/** The schemas whose every table shop_staff reads and writes: the catalogue and member data. */
+const shopStaffSchemas = ["public", memberSchema];
 
 /** The Supabase configs, each setting which schemas its Data API serves. */
 const supabaseConfigs = [
@@ -132,14 +142,25 @@ const tables = Object.keys(expectedAccess);
 const readable = tables.filter((t) => expectedAccess[t] === "read");
 const unreadable = tables.filter((t) => expectedAccess[t] === "none");
 const baseTables = tables.filter((t) => !views.includes(t));
+const inShopStaffSchema = (t: string) => shopStaffSchemas.includes(t.split(".")[0]);
+const shopStaffTables = baseTables.filter(inShopStaffSchema);
+const shopStaffViews = views.filter(inShopStaffSchema);
+const outsideShopStaffSchemas = tables.filter((t) => !inShopStaffSchema(t));
 
-describe("public access", () => {
+/** The policy that lets shop_staff read and write every row, as `rowLevelSecurity` describes it. */
+const shopStaffPolicy = `PERMISSIVE ALL to {${shopStaff}} using (true) with check (true)`;
+
+describe("database access", () => {
   let db: Client;
+  /** The user the migrations ran as, and the tests connect as. */
+  let migrator: string;
 
   beforeAll(async () => {
     db = await connectTestDatabase();
     // The staging schemas sit in the same local database as the clean catalogue.
     await loadStagingFixture(db, {});
+    const { rows } = await db.query("select current_user as name");
+    migrator = rows[0].name;
   });
 
   afterAll(async () => {
@@ -150,6 +171,9 @@ describe("public access", () => {
   async function attemptAs(role: string, sql: string): Promise<string | null> {
     await db.query("begin");
     try {
+      // The migrations' user administers the roles they create but can only become one it has
+      // joined. Named, since Supabase's Postgres crashes on joining as current_user.
+      await db.query(`grant ${role} to ${migrator}`);
       await db.query(`set local role ${role}`);
       await db.query(sql);
       return null;
@@ -172,6 +196,109 @@ describe("public access", () => {
     return rows[0].column_name;
   }
 
+  /** A statement of each kind that writes to a table, changing nothing. */
+  async function writesTo(table: string): Promise<string[]> {
+    const column = await updatableColumn(table);
+    return [
+      `insert into ${table} default values`,
+      `update ${table} set ${column} = ${column} where false`,
+      `delete from ${table} where false`,
+      `truncate ${table}`,
+    ];
+  }
+
+  /** The privileges a role holds that write to a view. Column grants count: they allow writes. */
+  async function writePrivilegesOn(
+    role: string,
+    view: string
+  ): Promise<string[]> {
+    const { rows } = await db.query(
+      `select privilege
+         from unnest(array['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) privilege
+        where case
+                when privilege in ('INSERT', 'UPDATE')
+                  then has_any_column_privilege($1, $2, privilege)
+                else has_table_privilege($1, $2, privilege)
+              end`,
+      [role, view]
+    );
+    return rows.map((r) => r.privilege);
+  }
+
+  /**
+   * Each table in a schema, whether it has row level security on, and its policies, described.
+   * Given a role, only the policies for it.
+   */
+  async function rowLevelSecurity(
+    schema: string,
+    role: string | null = null
+  ): Promise<{ table: string; rowLevelSecurity: boolean; policies: string[] }[]> {
+    const { rows } = await db.query(
+      `select format('%I.%I', n.nspname, c.relname) as table,
+              c.relrowsecurity as "rowLevelSecurity",
+              array(select format('%s %s to %s using (%s) with check (%s)',
+                                  p.permissive, p.cmd, p.roles, p.qual, p.with_check)
+                      from pg_policies p
+                     where p.schemaname = n.nspname and p.tablename = c.relname
+                       and ($2::name is null or $2 = any (p.roles))
+                     order by 1) as policies
+         from pg_class c
+         join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = $1 and c.relkind in ('r', 'p')
+        order by 1`,
+      [schema, role]
+    );
+    return rows;
+  }
+
+  /**
+   * Every privilege a role holds, directly or through the roles it has the privileges of, on
+   * every relation, sequence, schema, function and database, Supabase's own included.
+   */
+  async function privilegesOf(role: string): Promise<string[]> {
+    const { rows } = await db.query(
+      `select format('table %s %s', c.oid::regclass, privilege) as privilege
+         from pg_class c
+        cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE',
+                                'REFERENCES', 'TRIGGER']) privilege
+        where c.relkind in ('r', 'p', 'v', 'm', 'f')
+          and (has_table_privilege($1, c.oid, privilege)
+               or privilege in ('SELECT', 'INSERT', 'UPDATE', 'REFERENCES')
+                  and has_any_column_privilege($1, c.oid, privilege))
+       union all
+       select format('sequence %s %s', c.oid::regclass, privilege)
+         from pg_class c
+        cross join unnest(array['USAGE', 'SELECT', 'UPDATE']) privilege
+        where c.relkind = 'S' and has_sequence_privilege($1, c.oid, privilege)
+       union all
+       select format('schema %I %s', n.nspname, privilege)
+         from pg_namespace n
+        cross join unnest(array['USAGE', 'CREATE']) privilege
+        where has_schema_privilege($1, n.oid, privilege)
+       union all
+       select format('function %s EXECUTE', p.oid::regprocedure)
+         from pg_proc p
+        where has_function_privilege($1, p.oid, 'EXECUTE')
+       union all
+       select format('database %I %s', d.datname, privilege)
+         from pg_database d
+        cross join unnest(array['CONNECT', 'CREATE', 'TEMPORARY']) privilege
+        where has_database_privilege($1, d.oid, privilege)
+        order by 1`,
+      [role]
+    );
+    return rows.map((r) => r.privilege);
+  }
+
+  /** The roles whose privileges a role has: itself, and those it is granted and inherits. */
+  async function rolesActingAs(role: string): Promise<string[]> {
+    const { rows } = await db.query(
+      `select rolname from pg_roles where pg_has_role($1, oid, 'USAGE') order by 1`,
+      [role]
+    );
+    return rows.map((r) => r.rolname);
+  }
+
   it("should have an access decision for every table and view", async () => {
     const { rows } = await db.query(
       `select n.nspname || '.' || c.relname as name, c.relkind = 'v' as "isView"
@@ -191,7 +318,7 @@ describe("public access", () => {
     );
   });
 
-  describe.each(publicRoles)("the %s role", (role) => {
+  describe.each([...publicRoles, catalogueReader])("the %s role", (role) => {
     it.each(readable)("should be able to read %s", async (table) => {
       expect(
         await attemptAs(role, `select * from ${table} limit 1`)
@@ -205,15 +332,7 @@ describe("public access", () => {
     });
 
     it.each(baseTables)("should not be able to write to %s", async (table) => {
-      const column = await updatableColumn(table);
-      const writes = [
-        `insert into ${table} default values`,
-        `update ${table} set ${column} = ${column} where false`,
-        `delete from ${table} where false`,
-        `truncate ${table}`,
-      ];
-
-      for (const sql of writes) {
+      for (const sql of await writesTo(table)) {
         expect([sql, await attemptAs(role, sql)]).toEqual([
           sql,
           insufficientPrivilege,
@@ -254,39 +373,122 @@ describe("public access", () => {
     });
 
     it.each(views)("should hold no write privilege on %s", async (view) => {
-      // Column grants count: they allow inserts and updates too.
-      const { rows } = await db.query(
-        `select privilege
-           from unnest(array['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) privilege
-          where case
-                  when privilege in ('INSERT', 'UPDATE')
-                    then has_any_column_privilege($1, $2, privilege)
-                  else has_table_privilege($1, $2, privilege)
-                end`,
-        [role, view]
-      );
-
-      expect(rows.map((r) => r.privilege)).toEqual([]);
+      expect(await writePrivilegesOn(role, view)).toEqual([]);
     });
   });
 
-  it(`should have row level security on every table in the ${memberSchema} schema, with no policies`, async () => {
-    const { rows } = await db.query(
-      `select format('%I.%I', n.nspname, c.relname) as table,
-              c.relrowsecurity as "rowLevelSecurity",
-              (select count(*)::int from pg_policy p where p.polrelid = c.oid) as policies
-         from pg_class c
-         join pg_namespace n on n.oid = c.relnamespace
-        where n.nspname = $1 and c.relkind in ('r', 'p')
-        order by 1`,
-      [memberSchema]
-    );
+  describe(`the ${catalogueReader} role`, () => {
+    it("should have the privileges of anon and of no other role", async () => {
+      expect(await rolesActingAs(catalogueReader)).toEqual([
+        "anon",
+        catalogueReader,
+      ]);
+    });
 
-    expect(rows).toEqual(
-      baseTables
+    it("should hold no privilege of its own", async () => {
+      expect(await privilegesOf(catalogueReader)).toEqual(
+        await privilegesOf("anon")
+      );
+    });
+
+    it("should see no row anon can't", async () => {
+      const { rows } = await db.query(
+        `select rolbypassrls as "bypassesRowLevelSecurity",
+                (select count(*)::int from pg_policies where $1 = any (roles)) as policies
+           from pg_roles
+          where rolname = $1`,
+        [catalogueReader]
+      );
+
+      expect(rows).toEqual([{ bypassesRowLevelSecurity: false, policies: 0 }]);
+    });
+  });
+
+  describe(`the ${shopStaff} role`, () => {
+    it.each(shopStaffTables)("should be able to read and write %s", async (table) => {
+      const [insert, update, remove] = await writesTo(table);
+      const outcomes = [];
+      for (const sql of [`select * from ${table} limit 1`, update, remove]) {
+        outcomes.push([sql, await attemptAs(shopStaff, sql)]);
+      }
+
+      expect(outcomes).toEqual([
+        [`select * from ${table} limit 1`, null],
+        [update, null],
+        [remove, null],
+      ]);
+      // Past the grants and row level security, an insert of default values breaks a constraint.
+      expect(await attemptAs(shopStaff, insert)).toMatch(/^23/);
+    });
+
+    // Only `load` empties tables.
+    it.each(shopStaffTables)("should not be able to truncate %s", async (table) => {
+      expect(await attemptAs(shopStaff, `truncate ${table}`)).toBe(
+        insufficientPrivilege
+      );
+    });
+
+    it.each(shopStaffViews)("should be able to read %s", async (view) => {
+      expect(
+        await attemptAs(shopStaff, `select * from ${view} limit 1`)
+      ).toBeNull();
+    });
+
+    it.each(shopStaffViews)("should hold no write privilege on %s", async (view) => {
+      expect(await writePrivilegesOn(shopStaff, view)).toEqual([]);
+    });
+
+    it.each(outsideShopStaffSchemas)("should not be able to read or write %s", async (table) => {
+      for (const sql of [
+        `select * from ${table} limit 1`,
+        ...(await writesTo(table)),
+      ]) {
+        expect([sql, await attemptAs(shopStaff, sql)]).toEqual([
+          sql,
+          insufficientPrivilege,
+        ]);
+      }
+    });
+
+    it("should have the privileges of no other role", async () => {
+      expect(await rolesActingAs(shopStaff)).toEqual([shopStaff]);
+    });
+
+    // Its policies, not bypassrls, let it see rows.
+    it("should not bypass row level security", async () => {
+      const { rows } = await db.query(
+        `select rolbypassrls as "bypassesRowLevelSecurity" from pg_roles where rolname = $1`,
+        [shopStaff]
+      );
+
+      expect(rows).toEqual([{ bypassesRowLevelSecurity: false }]);
+    });
+  });
+
+  // So a grant to another role made by mistake exposes no rows.
+  it(`should have row level security on every table in the ${memberSchema} schema, with no policy but ${shopStaff}'s`, async () => {
+    expect(await rowLevelSecurity(memberSchema)).toEqual(
+      shopStaffTables
         .filter((t) => t.startsWith(`${memberSchema}.`))
         .sort()
-        .map((table) => ({ table, rowLevelSecurity: true, policies: 0 }))
+        .map((table) => ({
+          table,
+          rowLevelSecurity: true,
+          policies: [shopStaffPolicy],
+        }))
+    );
+  });
+
+  it(`should have row level security on every table in the public schema, with a policy for ${shopStaff}`, async () => {
+    expect(await rowLevelSecurity("public", shopStaff)).toEqual(
+      shopStaffTables
+        .filter((t) => t.startsWith("public."))
+        .sort()
+        .map((table) => ({
+          table,
+          rowLevelSecurity: true,
+          policies: [shopStaffPolicy],
+        }))
     );
   });
 

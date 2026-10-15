@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { loadEnvFile } from "node:process";
 import type { config as SqlServerConfig } from "mssql";
+import type { AppRole } from "./rolePasswords";
 
 export const repoRoot = path.resolve(__dirname, "..");
 
@@ -39,6 +40,33 @@ export function supabaseDatabaseUrl(env: Environment): string {
     );
   }
   return url;
+}
+
+/**
+ * The local dev target that `npm run target:start` runs (`supabase/target`), standing in for the
+ * hosted project. `set-role-passwords` sets the app's role passwords here and nowhere else: the
+ * London project's are set by hand.
+ */
+export function devTargetDatabaseUrl(env: Environment): string {
+  return (
+    env.DEV_TARGET_DATABASE_URL ??
+    "postgresql://postgres:postgres@127.0.0.1:54522/postgres"
+  );
+}
+
+/** The passwords the app's database roles sign in to the local dev target with (ADR-0005). */
+export function rolePasswords(env: Environment): Record<AppRole, string> {
+  const password = (name: string) => {
+    const value = env[name];
+    if (!value) {
+      throw new Error(`${name} is not set. It belongs in the untracked .env.`);
+    }
+    return value;
+  };
+  return {
+    catalogue_reader: password("CATALOGUE_READER_PASSWORD"),
+    shop_staff: password("SHOP_STAFF_PASSWORD"),
+  };
 }
 
 /**

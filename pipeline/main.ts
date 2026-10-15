@@ -3,9 +3,11 @@ import { Client } from "pg";
 import {
   catalogueDatabaseUrl,
   databaseLocation,
+  devTargetDatabaseUrl,
   legacyDatabaseConfig,
   memberOverridesDir,
   overridesDir,
+  rolePasswords,
   runsDir,
   staffFile,
   supabaseDatabaseUrl,
@@ -20,6 +22,7 @@ import { readOverrides } from "./overrides";
 import { reconcile, reconcileLoad } from "./reconciliation";
 import { formatSummary, writeReport, type Report } from "./report";
 import { writeReviewLists } from "./reviewLists";
+import { setRolePasswords } from "./rolePasswords";
 import {
   catalogueTitles,
   formatSeedingSummary,
@@ -46,7 +49,7 @@ export interface MainOptions {
 }
 
 const usage =
-  "Usage: tsx pipeline/cli.ts <extract [website] | transform | seed-tmdb [filled-in uncertain list] | load | run>";
+  "Usage: tsx pipeline/cli.ts <extract [website] | transform | seed-tmdb [filled-in uncertain list] | load | run | set-role-passwords>";
 
 /**
  * Writes a run's report, and whatever else the run writes alongside it, logs its summary and
@@ -194,6 +197,30 @@ async function loadCommand(options: MainOptions): Promise<number> {
   }
 }
 
+/**
+ * `.env` -> the passwords of the app's database roles on the local dev target, which
+ * `target:start` sets once the migrations are applied. `load` leaves roles alone, so they last.
+ */
+async function setRolePasswordsCommand({
+  env,
+  log,
+}: MainOptions): Promise<number> {
+  const passwords = rolePasswords(env);
+  const targetUrl = devTargetDatabaseUrl(env);
+  const client = new Client({ connectionString: targetUrl });
+  await client.connect();
+  try {
+    await setRolePasswords(client, passwords);
+    log(
+      `Passwords set from .env for ${Object.keys(passwords).join(" and ")} on ` +
+        databaseLocation(targetUrl)
+    );
+    return 0;
+  } finally {
+    await client.end();
+  }
+}
+
 /** Both extracts, transform and load, stopping at the first that fails. */
 async function runCommand(options: MainOptions): Promise<number> {
   // Missing settings fail now rather than after a long extract.
@@ -238,6 +265,8 @@ export function main(args: string[], options: MainOptions): Promise<number> {
       return loadCommand(options);
     case "run":
       return runCommand(options);
+    case "set-role-passwords":
+      return setRolePasswordsCommand(options);
     default:
       options.log(usage);
       return Promise.resolve(2);
