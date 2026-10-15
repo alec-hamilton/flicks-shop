@@ -19,9 +19,15 @@
 !/tsconfig.json
 !/jest.config.ts
 
+# The app (ADR-0007), its own npm package.
+!/app/
+
 # Belt and braces, in case anything slips into an allowlisted path.
 .env
 .env.*
+.dev.vars
+.dev.vars.*
+.wrangler/
 *.bak
 node_modules/
 runs/
