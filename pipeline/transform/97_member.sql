@@ -52,6 +52,12 @@ from member_candidate
 where reject_reason is null
 order by id;
 
+-- Members added after cutover are numbered after every legacy one, so none takes a legacy member
+-- ID. Marked as used up to the highest, so load copies it to the target too.
+select setval(pg_get_serial_sequence('shop.member', 'id'), max(memberid))
+  from legacy.member
+having max(memberid) is not null;
+
 -- Each written Member's legacy Balance, rounded to pence. Where the stored Balance disagrees with
 -- the till history, it wins: it is what the shop confirmed. The old system counts a missing
 -- Balance as 0. One over £100 either way is large.

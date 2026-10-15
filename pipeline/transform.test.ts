@@ -1851,6 +1851,34 @@ describe("transform", () => {
         })
       );
     });
+
+    it("should number a new Release after every legacy one, written or not", async () => {
+      await loadStagingFixture(db, {
+        certification: legacyCertifications,
+        title: [legacyTitle({ titleid: 1 }), legacyTitle({ titleid: 2 })],
+        format: legacyFormats,
+        release: [
+          // Rejected: its Title number is not a Title.
+          legacyRelease({ releaseid: 4021, titleid: 999 }),
+          legacyRelease({ releaseid: 12, titleid: 1, formatid: "DVD" }),
+        ],
+      });
+      expect((await runTransform()).exitCode).toBe(0);
+
+      // What load copies to the target, so new Releases there are numbered after them too.
+      const { rows: sequences } = await db.query(
+        `select last_value from pg_sequences
+          where schemaname = 'public' and sequencename = 'release_id_seq'`
+      );
+      expect(sequences).toEqual([{ last_value: "4021" }]);
+      const { rows } = await db.query(
+        `insert into public.release (title_number, format_code, loan_period_days)
+         values (2, 'DVD', 7)
+         returning id`
+      );
+
+      expect(rows).toEqual([{ id: 4022 }]);
+    });
   });
 
   describe("Formats", () => {
@@ -4187,6 +4215,33 @@ describe("transform", () => {
       );
     });
 
+    it("should number a new person after every legacy one, written or not", async () => {
+      await loadStagingFixture(
+        db,
+        withCredits([legacyTitlePerson(1, 1234, 101, 2, 1)], {
+          person: [
+            // Dropped: never credited.
+            legacyPerson(30876, "TREVOR ", "HOWARD"),
+            legacyPerson(101, "ORSON ", "WELLES "),
+          ],
+        })
+      );
+      expect((await runTransform()).exitCode).toBe(0);
+
+      // What load copies to the target, so new people there are numbered after them too.
+      const { rows: sequences } = await db.query(
+        `select last_value from pg_sequences
+          where schemaname = 'public' and sequencename = 'person_id_seq'`
+      );
+      expect(sequences).toEqual([{ last_value: "30876" }]);
+      const { rows } = await db.query(
+        `insert into public.person (forenames, surname) values ('Celia', 'Johnson')
+         returning id`
+      );
+
+      expect(rows).toEqual([{ id: 30877 }]);
+    });
+
     describe("with the same name as another person", () => {
       const peopleList = "review-lists/staff/possible-duplicate-people.csv";
 
@@ -6067,6 +6122,27 @@ describe("transform", () => {
           "  1 left off the overdue report",
         ].join("\n")
       );
+    });
+
+    it("should number a new Member after every legacy one, whatever their Member number", async () => {
+      await loadStagingFixture(db, {
+        member: [legacyMember({ memberid: 1042 }), legacyMember({ memberid: 7, cardid: 64183 })],
+      });
+      expect((await runTransform()).exitCode).toBe(0);
+
+      // What load copies to the target, so new Members there are numbered after them too.
+      const { rows: sequences } = await db.query(
+        `select last_value from pg_sequences
+          where schemaname = 'shop' and sequencename = 'member_id_seq'`
+      );
+      expect(sequences).toEqual([{ last_value: "1042" }]);
+      const { rows } = await db.query(
+        `insert into shop.member (member_number, forenames, surname, left_off_overdue_report)
+         values (64200, 'Anna', 'Schmidt', false)
+         returning id`
+      );
+
+      expect(rows).toEqual([{ id: 1043 }]);
     });
 
     describe("hard checks", () => {

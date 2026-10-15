@@ -149,3 +149,9 @@ from release_candidate
 where reject_reason is null and drop_rule is null
 order by id
 on conflict (id) do nothing;
+
+-- Releases added after cutover are numbered after every legacy one, written or not, so none takes
+-- a legacy ReleaseID. Marked as used up to the highest, so load copies it to the target too.
+select setval(pg_get_serial_sequence('public.release', 'id'), max(releaseid))
+  from legacy.release
+having max(releaseid) is not null;

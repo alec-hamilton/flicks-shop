@@ -314,6 +314,12 @@ select id, forenames, surname, pseudonyms, biography
  order by id
 on conflict (id) do nothing;
 
+-- People added after cutover are numbered after every legacy one, written or not, so none takes a
+-- legacy Person ID. Marked as used up to the highest, so load copies it to the target too.
+select setval(pg_get_serial_sequence('public.person', 'id'), max(personid))
+  from legacy.person
+having max(personid) is not null;
+
 insert into pipeline.rejected_row (source_table, source_key, reason, source_row)
 select 'legacy.titleperson', source_key::text, reject_reason, source_row
   from credit_outcome
