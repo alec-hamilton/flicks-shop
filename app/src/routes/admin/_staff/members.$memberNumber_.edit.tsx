@@ -4,12 +4,11 @@ import {
 	notFound,
 	useNavigate,
 } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
 import { MemberForm } from "#/components/memberForm";
+import { useStaffFn } from "#/components/useStaffFn";
 import { memberName } from "#/lib/format";
 import { parseMemberNumber } from "#/lib/memberNumber";
 import { memberPage, updateMember } from "#/server/staff/members";
-import { isStaffRefusal } from "#/server/staff/refusal";
 
 /** Changing a Member's name, address, mobile and email. Their Member number never changes. */
 export const Route = createFileRoute(
@@ -38,7 +37,7 @@ function NoSuchMember() {
 function EditMember() {
 	const member = Route.useLoaderData();
 	const navigate = useNavigate();
-	const update = useServerFn(updateMember);
+	const update = useStaffFn(updateMember);
 	const memberPageLink = {
 		to: "/admin/members/$memberNumber",
 		params: { memberNumber: String(member.memberNumber) },
@@ -70,19 +69,14 @@ function EditMember() {
 					</Link>
 				}
 				onSave={async (details) => {
-					try {
-						const { updated } = await update({ data: details });
-						if (!updated) {
-							return `No Member has number ${member.memberNumber}.`;
-						}
-						await navigate(memberPageLink);
-					} catch (error) {
-						if (isStaffRefusal(error)) {
-							await navigate({ to: "/admin/signed-out" });
-						} else {
-							throw error;
-						}
+					const outcome = await update({ data: details });
+					if (outcome === undefined) {
+						return;
 					}
+					if (!outcome.updated) {
+						return `No Member has number ${member.memberNumber}.`;
+					}
+					await navigate(memberPageLink);
 				}}
 			/>
 		</article>
