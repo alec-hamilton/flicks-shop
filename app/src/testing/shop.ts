@@ -15,9 +15,11 @@ export const testNow = new Date("2026-10-15T14:30:00+01:00");
 export const staffEmail = "counter@example.com";
 
 export type RequestOptions = {
+	/** When the request is made: `testNow` unless given. */
+	now?: Date;
 	/**
 	 * The Access token the request carries: by default one for the shop's Staff sign-in, issued
-	 * at `testNow`. Null for none.
+	 * when the request is made. Null for none.
 	 */
 	accessToken?: string | null;
 	/** Settings to change from the test shop's. */
@@ -274,16 +276,19 @@ export async function testShop(): Promise<TestShop> {
 				.execute();
 		},
 
-		async call(call, { accessToken: token, env: settings = {} } = {}) {
+		async call(
+			call,
+			{ now = testNow, accessToken: token, env: settings = {} } = {},
+		) {
 			const context: ServerContext = {
 				env: { ...env, ...settings },
-				now: () => testNow,
+				now: () => now,
 			};
 			return duringRequest(
 				{
 					accessToken:
 						token === undefined
-							? await accessToken({ email: staffEmail, issuedAt: testNow })
+							? await accessToken({ email: staffEmail, issuedAt: now })
 							: (token ?? undefined),
 					context,
 				},

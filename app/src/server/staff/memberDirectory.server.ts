@@ -261,3 +261,121 @@ function balanceOf(pence: number): Balance {
 	}
 	return { state: pence > 0 ? "inCredit" : "clear", pence };
 }
+
+/**
+ * The Member number to suggest for a new Member: one more than the Member number of the Member
+ * who joined most recently, skipping numbers already used. Most recently is by join date, then,
+ * among Members who joined the same day, by internal key, the order they were added in. Not one
+ * more than the highest Member number, since some imported Members have typing-error numbers
+ * over 1,000,000.
+ */
+export async function suggestedMemberNumber(
+	db: ShopStaffDatabase,
+): Promise<number> {
+	// The last number in the run of used Member numbers that starts at the latest Member's.
+	const endOfRun = await db
+		.with("latest", (db) =>
+			db
+				.selectFrom("shop.member")
+				.select("member_number")
+				// Imported Members with no join date never count as the latest to join.
+				.orderBy("join_date", sql`desc nulls last`)
+				.orderBy("id", "desc")
+				.limit(1),
+		)
+		.selectFrom("shop.member as used")
+		.innerJoin("latest", (join) =>
+			join.onRef("used.member_number", ">=", "latest.member_number"),
+		)
+		.select("used.member_number")
+		.where(({ eb, not, exists, selectFrom }) =>
+			not(
+				exists(
+					selectFrom("shop.member as next")
+						.select("next.id")
+						.where("next.member_number", "=", eb("used.member_number", "+", 1)),
+				),
+			),
+		)
+		.orderBy("used.member_number")
+		.limit(1)
+		.executeTakeFirst();
+	return (endOfRun?.member_number ?? 0) + 1;
+}
+
+/** A Member's details as Staff type them on the Member form. */
+export type MemberDetails = {
+	forenames: string;
+	surname: string;
+	address: string;
+	mobilePhone: string;
+	email: string;
+};
+
+/** What adding a Member did. */
+export type MemberAdded =
+	| { added: true; memberNumber: number }
+	/** Another Member has the Member number, so nothing was saved. */
+	| { added: false };
+
+/**
+ * Adds a Member with this Member number, joined on the day it is now in Bristol, unless another
+ * Member has the number.
+ */
+export async function addMember(
+	db: ShopStaffDatabase,
+	{ memberNumber, ...details }: MemberDetails & { memberNumber: number },
+	now: Date,
+): Promise<MemberAdded> {
+	const member = await db
+		.insertInto("shop.member")
+		.values({
+			member_number: memberNumber,
+			...detailColumns(details),
+			join_date: sql<string>`(${now}::timestamptz at time zone 'Europe/London')::date`,
+			left_off_overdue_report: false,
+		})
+		// Checked as it saves, so two Members added at once can't both take the number.
+		.onConflict((conflict) => conflict.column("member_number").doNothing())
+		.returning("member_number")
+		.executeTakeFirst();
+	return member
+		? { added: true, memberNumber: member.member_number }
+		: { added: false };
+}
+
+/** What updating a Member did: nothing, if nobody has the Member number. */
+export type MemberUpdated = { updated: boolean };
+
+/**
+ * Changes the name, address, mobile and email of the Member with this Member number. Nothing
+ * else about them changes, their Member number included.
+ */
+export async function updateMember(
+	db: ShopStaffDatabase,
+	{ memberNumber, ...details }: MemberDetails & { memberNumber: number },
+): Promise<MemberUpdated> {
+	const { numUpdatedRows } = await db
+		.updateTable("shop.member")
+		.set(detailColumns(details))
+		.where("member_number", "=", memberNumber)
+		.executeTakeFirst();
+	return { updated: numUpdatedRows > 0n };
+}
+
+/** A Member's details as their columns hold them: as typed, without spaces at either end. */
+function detailColumns(details: MemberDetails) {
+	return {
+		forenames: typed(details.forenames),
+		surname: typed(details.surname),
+		address: typed(details.address),
+		mobile_phone: typed(details.mobilePhone),
+		email: typed(details.email),
+	};
+}
+
+/** Text as typed, without spaces at either end, or null if nothing was. */
+function typed(text: string): string | null {
+	const trimmed = text.trim();
+	return trimmed === "" ? null : trimmed;
+}

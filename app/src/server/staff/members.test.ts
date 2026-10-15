@@ -1,6 +1,12 @@
 import { describe, expect, test } from "vitest";
 import { testShop } from "#/testing/shop";
-import { findMember, memberPage } from "./members";
+import {
+	addMember,
+	findMember,
+	memberPage,
+	suggestedMemberNumber,
+	updateMember,
+} from "./members";
 
 describe("finding a Member", () => {
 	test("by their Member number opens that Member", async () => {
@@ -454,5 +460,404 @@ describe("the Member page", () => {
 		);
 
 		expect(page?.copiesOut.map((copy) => copy.copyLabel)).toEqual(["21001-XA"]);
+	});
+});
+
+describe("adding a Member", () => {
+	const robin = {
+		forenames: "Robin Jay",
+		surname: "Testerton",
+		address: "1 Made-Up Road\nBristol\nBS6 5XX",
+		mobilePhone: "07700 900123",
+		email: "robin@example.com",
+	};
+
+	test("saves them, joined today, ready to open their page", async () => {
+		const shop = await testShop();
+
+		const added = await shop.call(() =>
+			addMember({ data: { memberNumber: 64184, ...robin } }),
+		);
+
+		expect(added).toEqual({ added: true, memberNumber: 64184 });
+		expect(
+			await shop.call(() => memberPage({ data: { memberNumber: 64184 } })),
+		).toEqual({
+			memberNumber: 64184,
+			forenames: "Robin Jay",
+			surname: "Testerton",
+			address: "1 Made-Up Road\nBristol\nBS6 5XX",
+			homePhone: null,
+			workPhone: null,
+			mobilePhone: "07700 900123",
+			email: "robin@example.com",
+			joinDate: "2026-10-15",
+			balance: { state: "clear", pence: 0 },
+			copiesOut: [],
+		});
+	});
+
+	test.each([
+		[
+			"just after midnight in summer time",
+			"2026-10-15T23:30:00Z",
+			"2026-10-16",
+		],
+		[
+			"just before midnight in winter time",
+			"2026-11-15T23:30:00Z",
+			"2026-11-15",
+		],
+	])("gives them the day in Bristol %s as their join date", async (_, now, joinDate) => {
+		const shop = await testShop();
+
+		await shop.call(
+			() => addMember({ data: { memberNumber: 64184, ...robin } }),
+			{ now: new Date(now) },
+		);
+
+		expect(
+			await shop.call(() => memberPage({ data: { memberNumber: 64184 } })),
+		).toMatchObject({ joinDate });
+	});
+
+	test("refuses a Member number already used, saving nothing", async () => {
+		const shop = await testShop();
+		await shop.member({
+			member_number: 64184,
+			forenames: "Alex",
+			surname: "Madeupson",
+		});
+
+		const added = await shop.call(() =>
+			addMember({ data: { memberNumber: 64184, ...robin } }),
+		);
+
+		expect(added).toEqual({ added: false });
+		expect(
+			await shop.call(() => memberPage({ data: { memberNumber: 64184 } })),
+		).toMatchObject({ forenames: "Alex", surname: "Madeupson" });
+		expect(
+			await shop.call(() => findMember({ data: { query: "Testerton" } })),
+		).toEqual({ found: "none" });
+	});
+
+	test("saves a mobile left blank as none, and trims what's typed", async () => {
+		const shop = await testShop();
+
+		await shop.call(() =>
+			addMember({
+				data: {
+					memberNumber: 64184,
+					forenames: " Robin ",
+					surname: "Testerton\t",
+					address: "\n1 Made-Up Road\nBristol \n",
+					mobilePhone: " ",
+					email: " robin@example.com\n",
+				},
+			}),
+		);
+
+		expect(
+			await shop.call(() => memberPage({ data: { memberNumber: 64184 } })),
+		).toMatchObject({
+			forenames: "Robin",
+			surname: "Testerton",
+			address: "1 Made-Up Road\nBristol",
+			mobilePhone: null,
+			email: "robin@example.com",
+		});
+	});
+
+	test.each([
+		["with no forenames", { forenames: " " }],
+		["with no surname", { surname: " " }],
+		["with no address", { address: " \n " }],
+		["with no email", { email: " " }],
+		["with an email missing its @", { email: "robin.example.com" }],
+		["with an email missing its domain's ending", { email: "robin@example" }],
+		["with two emails", { email: "robin@example.com, alex@example.com" }],
+		["with Member number 0", { memberNumber: 0 }],
+		["with a Member number below 0", { memberNumber: -64184 }],
+	])("refuses a Member %s, saving nothing", async (_, refused) => {
+		const shop = await testShop();
+		const member = { memberNumber: 64184, ...robin, ...refused };
+
+		await expect(
+			shop.call(() => addMember({ data: member })),
+		).rejects.toThrow();
+
+		expect(
+			await shop.call(() =>
+				findMember({ data: { query: String(member.memberNumber) } }),
+			),
+		).toEqual({ found: "none" });
+	});
+});
+
+describe("the suggested Member number", () => {
+	test("is one more than the Member number of the Member who joined most recently", async () => {
+		const shop = await testShop();
+		await shop.member({ member_number: 64190, join_date: "2026-09-30" });
+		await shop.member({ member_number: 64183, join_date: "2026-10-14" });
+		await shop.member({ member_number: 64100, join_date: "2026-10-01" });
+
+		expect(await shop.call(() => suggestedMemberNumber())).toBe(64184);
+	});
+
+	test("among Members who joined the same day, follows the one added last, by internal key", async () => {
+		const shop = await testShop();
+		await shop.member({ id: 4, member_number: 64190, join_date: "2026-10-13" });
+		await shop.member({ id: 9, member_number: 64183, join_date: "2026-10-14" });
+		await shop.member({
+			id: 12,
+			member_number: 64179,
+			join_date: "2026-10-14",
+		});
+
+		expect(await shop.call(() => suggestedMemberNumber())).toBe(64180);
+	});
+
+	test("passes over imported Members with no join date", async () => {
+		const shop = await testShop();
+		await shop.member({ id: 5, member_number: 64183, join_date: "2026-10-14" });
+		await shop.member({ id: 9, member_number: 70000, join_date: null });
+
+		expect(await shop.call(() => suggestedMemberNumber())).toBe(64184);
+	});
+
+	test("skips Member numbers already used", async () => {
+		const shop = await testShop();
+		await shop.member({ member_number: 64183, join_date: "2026-10-14" });
+		await shop.member({ member_number: 64184, join_date: "2009-06-01" });
+		await shop.member({ member_number: 64185, join_date: "1999-02-11" });
+		await shop.member({ member_number: 64187, join_date: "2012-08-20" });
+
+		expect(await shop.call(() => suggestedMemberNumber())).toBe(64186);
+	});
+
+	test("isn't thrown by typing-error Member numbers over 1,000,000", async () => {
+		const shop = await testShop();
+		await shop.member({ member_number: 1_064_184, join_date: "2026-10-01" });
+		await shop.member({ member_number: 6_418_300, join_date: "2015-03-09" });
+		await shop.member({ member_number: 64183, join_date: "2026-10-14" });
+
+		expect(await shop.call(() => suggestedMemberNumber())).toBe(64184);
+	});
+
+	test("follows the Member added last, with whatever Member number Staff gave them", async () => {
+		const shop = await testShop();
+		await shop.member({ member_number: 64183, join_date: "2026-10-15" });
+		await shop.call(() =>
+			addMember({
+				data: {
+					memberNumber: 70000,
+					forenames: "Robin",
+					surname: "Testerton",
+					address: "1 Made-Up Road\nBristol",
+					mobilePhone: "",
+					email: "robin@example.com",
+				},
+			}),
+		);
+
+		expect(await shop.call(() => suggestedMemberNumber())).toBe(70001);
+	});
+
+	test("is 1 when there are no Members", async () => {
+		const shop = await testShop();
+
+		expect(await shop.call(() => suggestedMemberNumber())).toBe(1);
+	});
+});
+
+describe("updating a Member", () => {
+	test("changes their name, address, mobile and email, and nothing else", async () => {
+		const shop = await testShop();
+		const member = await shop.member({
+			member_number: 4411,
+			forenames: "Robin",
+			surname: "Testerton",
+			address: "1 Made-Up Road\nBristol",
+			home_phone: "0117 496 0000",
+			work_phone: "0117 496 0999",
+			mobile_phone: "07700 900123",
+			email: "robin@example.com",
+			join_date: "1998-03-14",
+		});
+		await shop.balanceEntry(member, -350);
+
+		const updated = await shop.call(() =>
+			updateMember({
+				data: {
+					memberNumber: 4411,
+					forenames: "Robin Jay",
+					surname: "Madeupson",
+					address: "9 Imaginary Lane\nBristol\nBS6 5XX",
+					mobilePhone: "07700 900456",
+					email: "rjm@example.org",
+				},
+			}),
+		);
+
+		expect(updated).toEqual({ updated: true });
+		expect(
+			await shop.call(() => memberPage({ data: { memberNumber: 4411 } })),
+		).toEqual({
+			memberNumber: 4411,
+			forenames: "Robin Jay",
+			surname: "Madeupson",
+			address: "9 Imaginary Lane\nBristol\nBS6 5XX",
+			homePhone: "0117 496 0000",
+			workPhone: "0117 496 0999",
+			mobilePhone: "07700 900456",
+			email: "rjm@example.org",
+			joinDate: "1998-03-14",
+			balance: { state: "owing", pence: 350 },
+			copiesOut: [],
+		});
+	});
+
+	test("saves details left blank as none, and trims what's typed", async () => {
+		const shop = await testShop();
+		await shop.member({ member_number: 4411 });
+
+		await shop.call(() =>
+			updateMember({
+				data: {
+					memberNumber: 4411,
+					forenames: "",
+					surname: " Testerton ",
+					address: " ",
+					mobilePhone: "07700 900456\n",
+					email: "",
+				},
+			}),
+		);
+
+		expect(
+			await shop.call(() => memberPage({ data: { memberNumber: 4411 } })),
+		).toMatchObject({
+			forenames: null,
+			surname: "Testerton",
+			address: null,
+			mobilePhone: "07700 900456",
+			email: null,
+		});
+	});
+
+	test("refuses details with neither forenames nor surname, changing nothing", async () => {
+		const shop = await testShop();
+		await shop.member({
+			member_number: 4411,
+			forenames: "Robin",
+			surname: "Testerton",
+			email: "robin@example.com",
+		});
+
+		await expect(
+			shop.call(() =>
+				updateMember({
+					data: {
+						memberNumber: 4411,
+						forenames: "",
+						surname: " ",
+						address: "",
+						mobilePhone: "",
+						email: "rjm@example.org",
+					},
+				}),
+			),
+		).rejects.toThrow();
+
+		expect(
+			await shop.call(() => memberPage({ data: { memberNumber: 4411 } })),
+		).toMatchObject({
+			forenames: "Robin",
+			surname: "Testerton",
+			email: "robin@example.com",
+		});
+	});
+
+	test("changes nobody for a Member number nobody has", async () => {
+		const shop = await testShop();
+		await shop.member({
+			member_number: 4411,
+			forenames: "Robin",
+			surname: "Testerton",
+		});
+
+		const updated = await shop.call(() =>
+			updateMember({
+				data: {
+					memberNumber: 4412,
+					forenames: "Alex",
+					surname: "Madeupson",
+					address: "",
+					mobilePhone: "",
+					email: "",
+				},
+			}),
+		);
+
+		expect(updated).toEqual({ updated: false });
+		expect(
+			await shop.call(() => memberPage({ data: { memberNumber: 4411 } })),
+		).toMatchObject({ forenames: "Robin", surname: "Testerton" });
+	});
+
+	test("needs no address or email, and takes an email as imported, so every imported Member stays editable", async () => {
+		const shop = await testShop();
+		await shop.member({
+			member_number: 4411,
+			address: null,
+			email: "robin@example.com, alex@example.com",
+		});
+
+		const updated = await shop.call(() =>
+			updateMember({
+				data: {
+					memberNumber: 4411,
+					forenames: "Robin",
+					surname: "Testerton",
+					address: "",
+					mobilePhone: "07700 900456",
+					email: "robin@example.com, alex@example.com",
+				},
+			}),
+		);
+
+		expect(updated).toEqual({ updated: true });
+		expect(
+			await shop.call(() => memberPage({ data: { memberNumber: 4411 } })),
+		).toMatchObject({
+			forenames: "Robin",
+			address: null,
+			mobilePhone: "07700 900456",
+			email: "robin@example.com, alex@example.com",
+		});
+	});
+
+	test("takes forenames without a surname, as some imported Members have", async () => {
+		const shop = await testShop();
+		await shop.member({ member_number: 4411, surname: null });
+
+		const updated = await shop.call(() =>
+			updateMember({
+				data: {
+					memberNumber: 4411,
+					forenames: "Robin",
+					surname: "",
+					address: "1 Made-Up Road\nBristol",
+					mobilePhone: "",
+					email: "robin@example.com",
+				},
+			}),
+		);
+
+		expect(updated).toEqual({ updated: true });
+		expect(
+			await shop.call(() => memberPage({ data: { memberNumber: 4411 } })),
+		).toMatchObject({ forenames: "Robin", surname: null });
 	});
 });
