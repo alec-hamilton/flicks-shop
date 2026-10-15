@@ -91,6 +91,11 @@ async function buildTemplate(port: number): Promise<void> {
 		databaseUrl(port, "postgres"),
 		`create database ${templateDatabase}`,
 	);
+	// The schema Supabase installs extensions in, which its image sets up only in `postgres`.
+	await query(
+		databaseUrl(port, templateDatabase),
+		"create schema extensions; grant usage on schema extensions to anon, authenticated, service_role",
+	);
 	await applyMigrations(databaseUrl(port, templateDatabase));
 	// Roles belong to the server, not a database, so every clone's shop_staff can sign in with it.
 	await query(

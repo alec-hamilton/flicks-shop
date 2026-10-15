@@ -20,3 +20,11 @@ const day = new Intl.DateTimeFormat("en-GB", {
 export function formatDay(isoDay: string): string {
 	return day.format(new Date(`${isoDay}T00:00:00Z`));
 }
+
+/** A Member's name as Staff read it: forenames then surname, either left out if missing. */
+export function memberName(member: {
+	forenames: string | null;
+	surname: string | null;
+}): string {
+	return [member.forenames, member.surname].filter(Boolean).join(" ");
+}

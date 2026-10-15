@@ -1,5 +1,5 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { formatDay, formatPence } from "#/lib/format";
+import { formatDay, formatPence, memberName } from "#/lib/format";
 import { parseMemberNumber } from "#/lib/memberNumber";
 import type { Balance } from "#/server/staff/memberDirectory.server";
 import { memberPage } from "#/server/staff/members";
@@ -37,9 +37,7 @@ function MemberPage() {
 	return (
 		<article className="space-y-8">
 			<header>
-				<h1 className="text-3xl font-bold">
-					{[member.forenames, member.surname].filter(Boolean).join(" ")}
-				</h1>
+				<h1 className="text-3xl font-bold">{memberName(member)}</h1>
 				<p className="text-muted-foreground">Member {member.memberNumber}</p>
 			</header>
 
