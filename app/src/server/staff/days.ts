@@ -9,6 +9,9 @@ const bristolDate = new Intl.DateTimeFormat("en-GB", {
 	day: "2-digit",
 });
 
+/** A calendar day, as days as YYYY-MM-DD parse: at midnight UTC, which never changes its clocks. */
+export const millisecondsPerDay = 24 * 60 * 60 * 1000;
+
 /** The day it is in Bristol at a moment, as YYYY-MM-DD. */
 export function dayInBristol(at: Date): string {
 	const parts = Object.fromEntries(
@@ -22,4 +25,20 @@ export function dayInBristolOf(column: string): RawBuilder<string | null> {
 	return sql<
 		string | null
 	>`(${sql.ref(column)} at time zone 'Europe/London')::date`;
+}
+
+/** The day some days after a day, both as YYYY-MM-DD. */
+export function daysAfter(day: string, days: number): string {
+	// Days as YYYY-MM-DD parse as midnight UTC, which has no summer time to skip a day over.
+	return new Date(Date.parse(day) + days * millisecondsPerDay)
+		.toISOString()
+		.slice(0, 10);
+}
+
+/** The moment on a day in Bristol, as YYYY-MM-DD, at the time of day it is in Bristol at `at`. */
+export function onDayInBristolAtTimeOf(
+	day: string,
+	at: Date,
+): RawBuilder<Date> {
+	return sql<Date>`(${day}::date + (${at}::timestamptz at time zone 'Europe/London')::time) at time zone 'Europe/London'`;
 }

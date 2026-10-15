@@ -6242,7 +6242,7 @@ describe("transform", () => {
   describe("Opening Balances", () => {
     async function balanceEntries() {
       const { rows } = await db.query(
-        `select member_id, kind, amount_pence, occurred_at, note
+        `select member_id, kind, amount_pence, occurred_at, note, rental_id
            from shop.balance_entry
           order by member_id, id`
       );
@@ -6256,7 +6256,7 @@ describe("transform", () => {
       return rows;
     }
 
-    it("should carry a Member's legacy Balance over as one opening Balance entry, dated at the legacy data's as-of time", async () => {
+    it("should carry a Member's legacy Balance over as one opening Balance entry, dated at the legacy data's as-of time and for no Rental", async () => {
       await loadStagingFixture(db, {
         member: [legacyMember({ memberid: 1042, balance: -12.5 })],
       });
@@ -6276,6 +6276,7 @@ describe("transform", () => {
           // 09:30 in Bristol, in British Summer Time.
           occurred_at: new Date("2026-07-15T08:30:00Z"),
           note: null,
+          rental_id: null,
         },
       ]);
       expect(await balances()).toEqual([{ member_id: 1042, balance_pence: -1250 }]);
