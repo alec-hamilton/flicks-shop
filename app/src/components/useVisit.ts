@@ -1,5 +1,7 @@
 import { useRouter } from "@tanstack/react-router";
 import { useReducer } from "react";
+import { toast } from "sonner";
+import { formatBalance } from "#/lib/format";
 import {
 	confirmationOf,
 	type LineChange,
@@ -96,8 +98,9 @@ export function useVisit(
 		},
 
 		/**
-		 * Records the visit, then has the page show the Member's Copies Out and Balance as they are.
-		 * Nothing, if it can't be confirmed yet.
+		 * Records the visit, then tells Staff what it recorded and the Member's Balance after it, and
+		 * has the page show their Copies Out and Balance as they are. Nothing, if it can't be
+		 * confirmed yet.
 		 */
 		async confirm() {
 			const confirmation = confirmationOf(visit);
@@ -124,9 +127,23 @@ export function useVisit(
 			} else if (!recorded.confirmed) {
 				dispatch({ type: "refused", sent, refusals: recorded.refusals });
 			} else {
-				dispatch({ type: "confirmed", sent, balance: recorded.balance });
+				dispatch({ type: "confirmed", sent });
+				toast.success("Visit recorded", {
+					description: `${whatWasRecorded(sent)} ${formatBalance(recorded.balance)}.`,
+				});
 				await router.invalidate();
 			}
 		},
 	};
+}
+
+/** What a confirm recorded, as Staff read it: 1 return and 2 Rentals. */
+function whatWasRecorded(sent: Sent): string {
+	const returns = sent.returns.length;
+	const rentals = sent.rentals.length;
+	const counts = [
+		returns > 0 ? `${returns} ${returns === 1 ? "return" : "returns"}` : null,
+		rentals > 0 ? `${rentals} ${rentals === 1 ? "Rental" : "Rentals"}` : null,
+	].filter((count) => count !== null);
+	return `${counts.join(" and ")}.`;
 }

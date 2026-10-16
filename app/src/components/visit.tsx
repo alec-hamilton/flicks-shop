@@ -3,7 +3,6 @@ import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
 import {
-	formatBalance,
 	formatDay,
 	formatPence,
 	formatShortDay,
@@ -172,13 +171,6 @@ export function Visit({
 					</div>
 				</div>
 			) : null}
-
-			{visit.status.is === "confirmed" ? (
-				<output className="block font-semibold">
-					{recorded(visit.status.returns, visit.status.rentals)}{" "}
-					{formatBalance(visit.status.balance)}.
-				</output>
-			) : null}
 		</div>
 	);
 }
@@ -209,15 +201,6 @@ function toDo({
 	].filter((part) => part !== null);
 	const sentence = parts.join(", ");
 	return `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}.`;
-}
-
-/** What a confirm recorded, as Staff read it: 1 return and 2 Rentals recorded. */
-function recorded(returns: number, rentals: number): string {
-	const counts = [
-		returns > 0 ? `${returns} ${returns === 1 ? "return" : "returns"}` : null,
-		rentals > 0 ? `${rentals} ${rentals === 1 ? "Rental" : "Rentals"}` : null,
-	].filter((count) => count !== null);
-	return `${counts.join(" and ")} recorded.`;
 }
 
 /**

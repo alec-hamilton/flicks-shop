@@ -11,7 +11,6 @@ import type {
 	Visit as VisitToConfirm,
 } from "#/server/staff/counter.server";
 import type { CopyOut } from "#/server/staff/memberDirectory.server";
-import type { Balance } from "#/server/staff/money.server";
 import { type Overdue, overdueOn } from "#/server/staff/rentalTerms";
 
 /** A line of the visit as Staff have it: the Copy found, and the price and Due date agreed. */
@@ -55,8 +54,6 @@ export type LabelNotFound = Extract<LabelFound, { found: "none" }>;
 export type VisitStatus =
 	| { is: "open" }
 	| { is: "confirming" }
-	/** Recorded: how many returns and Rentals, and the Member's Balance after them. */
-	| { is: "confirmed"; returns: number; rentals: number; balance: Balance }
 	/** Looking labels up or confirming failed, and why, as Staff read it. */
 	| { is: "failed"; problem: string };
 
@@ -85,8 +82,8 @@ export type VisitEvent =
 	| { type: "confirming" }
 	/** Confirming recorded nothing, since some of what it sent was refused. */
 	| { type: "refused"; sent: Sent; refusals: VisitRefusals }
-	/** Confirming recorded what it sent. */
-	| { type: "confirmed"; sent: Sent; balance: Balance }
+	/** Confirming recorded what it sent: the page tells Staff so, apart from the visit. */
+	| { type: "confirmed"; sent: Sent }
 	| { type: "failed"; problem: string };
 
 /** A visit before anything is typed. */
@@ -245,12 +242,7 @@ export function visitAfter(visit: Visit, event: VisitEvent): Visit {
 					(line) => !rentalsSent.has(line.copy.copyLabel),
 				),
 				notFound: [],
-				status: {
-					is: "confirmed",
-					returns: event.sent.returns.length,
-					rentals: event.sent.rentals.length,
-					balance: event.balance,
-				},
+				status: { is: "open" },
 			};
 		}
 		case "failed":

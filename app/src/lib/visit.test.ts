@@ -60,8 +60,6 @@ const outToSomeoneElse: Refusal = {
 
 const damaged: Refusal = { refused: "notInStock", copyState: "Damaged" };
 
-const balance = { state: "owing", pence: 600 } as const;
-
 /**
  * A Copy the Member has Out, as their page lists it: out on 5 October, due back on the 12th, at
  * £2 a day overdue, unless given otherwise. Today, the 15th, it's three days Overdue.
@@ -386,7 +384,7 @@ describe("confirming", () => {
 		expect(visit.status).toEqual({ is: "open" });
 	});
 
-	test("recorded, takes the lines sent off, keeps lines added since for the next confirm, and clears the labels no Copy has", () => {
+	test("recorded, takes the lines sent off, keeps lines added since for the next confirm, clears the labels no Copy has, and is open again", () => {
 		const visit = visitAfterAll(
 			found(copy("1234-XA"), copy("1234-XB"), noCopy("1234-XQ")),
 			{ type: "confirming" },
@@ -395,18 +393,12 @@ describe("confirming", () => {
 			{
 				type: "confirmed",
 				sent: { returns: [], rentals: ["1234-XA", "1234-XB"] },
-				balance,
 			},
 		);
 
 		expect(lineLabels(visit)).toEqual(["1234-XC"]);
 		expect(visit.notFound).toEqual([]);
-		expect(visit.status).toEqual({
-			is: "confirmed",
-			returns: 0,
-			rentals: 2,
-			balance,
-		});
+		expect(visit.status).toEqual({ is: "open" });
 	});
 });
 
@@ -464,18 +456,12 @@ describe("confirming returns", () => {
 			{
 				type: "confirmed",
 				sent: { returns: ["1234-XA", "1234-XB"], rentals: ["1234-XD"] },
-				balance,
 			},
 		);
 
 		expect(returnLabels(visit)).toEqual(["1234-XC"]);
 		expect(lineLabels(visit)).toEqual([]);
-		expect(visit.status).toEqual({
-			is: "confirmed",
-			returns: 2,
-			rentals: 1,
-			balance,
-		});
+		expect(visit.status).toEqual({ is: "open" });
 	});
 
 	test.each([
@@ -526,30 +512,21 @@ describe("the visit's status", () => {
 
 	test.each<[string, VisitEvent[], VisitStatus]>([
 		[
-			"what failed replaces what was recorded",
+			"a confirm recorded leaves it open, as Staff are told what it recorded apart from it",
 			[
 				found(copy("1234-XA")),
-				{
-					type: "confirmed",
-					sent: { returns: [], rentals: ["1234-XA"] },
-					balance,
-				},
+				{ type: "confirming" },
+				{ type: "confirmed", sent: { returns: [], rentals: ["1234-XA"] } },
+			],
+			{ is: "open" },
+		],
+		[
+			"what failed replaces what was there",
+			[
+				found(copy("1234-XA")),
 				{ type: "failed", problem: "Couldn't look up 1234-XB. Type it again." },
 			],
 			{ is: "failed", problem: "Couldn't look up 1234-XB. Type it again." },
-		],
-		[
-			"labels found clear what was recorded",
-			[
-				found(copy("1234-XA")),
-				{
-					type: "confirmed",
-					sent: { returns: [], rentals: ["1234-XA"] },
-					balance,
-				},
-				found(copy("1234-XB")),
-			],
-			{ is: "open" },
 		],
 		[
 			"labels found clear what failed",
