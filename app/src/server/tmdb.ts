@@ -114,8 +114,6 @@ export type TmdbFilmDetails = {
 	/** YYYY-MM-DD, or empty when TMDB doesn't know it. */
 	release_date: string;
 	credits: TmdbCredits;
-	/** The ISO 3166-1 codes of its countries of origin, e.g. GB. */
-	origin_country: string[];
 	/** Its releases, by country. */
 	release_dates: { results: TmdbCountryReleases[] };
 };
@@ -130,8 +128,6 @@ export type TmdbSeriesDetails = {
 	/** YYYY-MM-DD, or empty when TMDB doesn't know it. */
 	first_air_date: string;
 	credits: TmdbCredits;
-	/** The ISO 3166-1 codes of its countries of origin, e.g. GB. */
-	origin_country: string[];
 	/** Its ratings, by country. */
 	content_ratings: { results: TmdbContentRating[] };
 };

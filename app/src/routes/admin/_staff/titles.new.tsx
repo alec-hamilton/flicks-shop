@@ -34,7 +34,6 @@ function AddTitle() {
 					review: "",
 					mainLanguageCode: null,
 					categoryCodes: [],
-					countryCode: null,
 					tmdbMatch: null,
 				}}
 				posterPath={null}

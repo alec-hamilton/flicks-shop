@@ -18,7 +18,6 @@ const blankDetails = {
 	review: "",
 	mainLanguageCode: null,
 	categoryCodes: [],
-	countryCode: null,
 	tmdbMatch: null,
 };
 
@@ -277,7 +276,7 @@ describe("the suggested Title number", () => {
 	});
 });
 
-test("the Title form offers every Certification, Language, Category and Country, by description", async () => {
+test("the Title form offers every Certification, Language and Category, by description", async () => {
 	const shop = await testShop();
 	await shop.certification("PG", "Parental guidance");
 	await shop.certification("15", "15");
@@ -286,8 +285,6 @@ test("the Title form offers every Certification, Language, Category and Country,
 	await shop.category("THR", "Thriller");
 	await shop.category("GRA", null);
 	await shop.category("NOIR", "Film noir");
-	await shop.country("GB", "Britain");
-	await shop.country("AT", "Austria");
 
 	expect(await shop.call(() => titleFormChoices())).toEqual({
 		certifications: [
@@ -303,10 +300,6 @@ test("the Title form offers every Certification, Language, Category and Country,
 			{ code: "THR", description: "Thriller" },
 			{ code: "GRA", description: null },
 		],
-		countries: [
-			{ code: "AT", description: "Austria" },
-			{ code: "GB", description: "Britain" },
-		],
 	});
 });
 
@@ -318,8 +311,6 @@ describe("adding a Title", () => {
 		await shop.category("NOIR", "Film noir");
 		await shop.category("THR", "Thriller");
 		await shop.category("BRIT", "British");
-		await shop.country("GB", "Britain");
-		await shop.country("AT", "Austria");
 
 		const added = await shop.call(() =>
 			addTitle({
@@ -332,7 +323,6 @@ describe("adding a Title", () => {
 					review: "Holly Martins arrives in post-war Vienna.",
 					mainLanguageCode: "GB",
 					categoryCodes: ["THR", "NOIR", "BRIT"],
-					countryCode: "GB",
 					tmdbMatch: null,
 				},
 			}),
@@ -357,7 +347,7 @@ describe("adding a Title", () => {
 				{ code: "NOIR", description: "Film noir" },
 				{ code: "BRIT", description: "British" },
 			],
-			countries: [{ code: "GB", description: "Britain" }],
+			countries: [],
 			keywords: null,
 			addedDate: "2026-10-15",
 			tmdbMatch: null,
@@ -542,10 +532,9 @@ describe("editing a Title", () => {
 		);
 	}
 
-	test("changes everything on its form, and keeps its Title number, second title and keywords", async () => {
+	test("changes everything on its form, and keeps its Title number, second title, keywords and Countries", async () => {
 		const shop = await testShop();
 		await importedThirdMan(shop);
-		await shop.country("AT", "Austria");
 
 		const updated = await shop.call(() =>
 			updateTitle({
@@ -558,7 +547,6 @@ describe("editing a Title", () => {
 					review: "Holly Martins arrives in post-war Vienna.",
 					mainLanguageCode: "GB",
 					categoryCodes: ["NOIR", "DRAMA"],
-					countryCode: "AT",
 					tmdbMatch: null,
 				},
 			}),
@@ -582,7 +570,7 @@ describe("editing a Title", () => {
 				{ code: "NOIR", description: "Film noir" },
 				{ code: "DRAMA", description: "Drama" },
 			],
-			countries: [{ code: "AT", description: "Austria" }],
+			countries: [{ code: "GB", description: "Britain" }],
 			keywords: "noir vienna",
 			addedDate: null,
 			tmdbMatch: null,
@@ -617,76 +605,6 @@ describe("editing a Title", () => {
 			review: null,
 			categories: [],
 		});
-	});
-
-	test("with a Country it was made in keeps the other Countries it was made in", async () => {
-		const shop = await testShop();
-		await shop.title(
-			{ title_number: 1866 },
-			{ mainLanguage: "GB", countries: ["GB", "AT"] },
-		);
-
-		await shop.call(() =>
-			updateTitle({
-				data: {
-					...blankDetails,
-					titleNumber: 1866,
-					mainLanguageCode: "GB",
-					countryCode: "GB",
-				},
-			}),
-		);
-
-		expect(
-			await shop.call(() => titlePage({ data: { titleNumber: 1866 } })),
-		).toMatchObject({
-			countries: [
-				{ code: "AT", description: "AT" },
-				{ code: "GB", description: "GB" },
-			],
-		});
-	});
-
-	test("with another Country makes that the only Country it was made in", async () => {
-		const shop = await testShop();
-		await shop.country("IT", "Italy");
-		await shop.title(
-			{ title_number: 1866 },
-			{ mainLanguage: "GB", countries: ["GB", "AT"] },
-		);
-
-		await shop.call(() =>
-			updateTitle({
-				data: {
-					...blankDetails,
-					titleNumber: 1866,
-					mainLanguageCode: "GB",
-					countryCode: "IT",
-				},
-			}),
-		);
-
-		expect(
-			await shop.call(() => titlePage({ data: { titleNumber: 1866 } })),
-		).toMatchObject({ countries: [{ code: "IT", description: "Italy" }] });
-	});
-
-	test("with no Country leaves it made in none", async () => {
-		const shop = await testShop();
-		await shop.title(
-			{ title_number: 1866 },
-			{ mainLanguage: "GB", countries: ["GB", "AT"] },
-		);
-
-		await shop.call(() =>
-			updateTitle({
-				data: { ...blankDetails, titleNumber: 1866, mainLanguageCode: "GB" },
-			}),
-		);
-
-		expect(
-			await shop.call(() => titlePage({ data: { titleNumber: 1866 } })),
-		).toMatchObject({ countries: [] });
 	});
 
 	test("changing its main Language keeps its other Languages", async () => {

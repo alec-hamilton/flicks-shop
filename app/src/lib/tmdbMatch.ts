@@ -9,7 +9,6 @@ export type PickedFields = {
 	certificationCode: string;
 	review: string;
 	mainLanguageCode: string;
-	countryCode: string;
 };
 
 /** What picking a TMDB candidate leaves on the Title form. */
@@ -20,25 +19,20 @@ export type Picked = PickedFields & {
 		certification: Choice | null;
 		review: string | null;
 		mainLanguage: Choice | null;
-		country: Choice | null;
 	};
 };
 
 /**
  * Picking a TMDB candidate makes it the Title's TMDB match, and puts TMDB's name and year, where
- * TMDB knows it, in place of those Staff searched for. It fills a blank review with TMDB's
- * overview, a blank main Language with the Language of TMDB's original language, and, from what
- * else TMDB has for it, a blank Certificate with that of its UK release and a blank Country with
- * its country of origin. One of those Staff have already stays, with TMDB's offered in its place
- * if it's different.
+ * TMDB knows it, in place of those Staff searched for. It fills a blank Certificate with the
+ * `certification` TMDB has for its UK release, a blank review with TMDB's overview, and a blank
+ * main Language with the Language of TMDB's original language. One of those Staff have already
+ * stays, with TMDB's offered in its place if it's different.
  */
 export function pickTmdbCandidate(
 	fields: PickedFields,
 	candidate: TmdbCandidate,
-	{
-		certification,
-		country,
-	}: { certification: Choice | null; country: Choice | null },
+	certification: Choice | null,
 ): Picked {
 	const certificate = fillOrOffer(
 		fields.certificationCode,
@@ -51,11 +45,6 @@ export function pickTmdbCandidate(
 		candidate.mainLanguage,
 		(choice) => choice.code,
 	);
-	const origin = fillOrOffer(
-		fields.countryCode,
-		country,
-		(choice) => choice.code,
-	);
 	return {
 		tmdbMatch: candidate.tmdbMatch,
 		name: candidate.name,
@@ -64,12 +53,10 @@ export function pickTmdbCandidate(
 		certificationCode: certificate.typed,
 		review: review.typed,
 		mainLanguageCode: mainLanguage.typed,
-		countryCode: origin.typed,
 		offers: {
 			certification: certificate.offered,
 			review: review.offered,
 			mainLanguage: mainLanguage.offered,
-			country: origin.offered,
 		},
 	};
 }

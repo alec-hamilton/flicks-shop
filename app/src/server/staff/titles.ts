@@ -44,13 +44,13 @@ export const searchTmdb = staffFn({ method: "GET" })
 	);
 
 /**
- * What picking a TMDB match offers Staff beyond what its search result has: the Certificate of
- * its UK release and the Country it came from, if the shop has them.
+ * The Certificate TMDB has for a TMDB match's UK release, offered as the Title's when Staff pick
+ * the match, if the shop has that Certificate.
  */
-export const tmdbPickDetails = staffFn({ method: "GET" })
+export const tmdbCertificate = staffFn({ method: "GET" })
 	.validator(z.object({ tmdbMatch }))
 	.handler(({ data, context }) =>
-		tmdbLookup.tmdbPickDetails(context.db, context.tmdb, data.tmdbMatch),
+		tmdbLookup.tmdbCertificate(context.db, context.tmdb, data.tmdbMatch),
 	);
 
 /** A Title's details, as the Title form has Staff type them. Only its name is needed. */
@@ -62,7 +62,6 @@ const titleDetails = {
 	review: z.string(),
 	mainLanguageCode: z.string().nullable(),
 	categoryCodes,
-	countryCode: z.string().nullable(),
 	tmdbMatch: tmdbMatch.nullable(),
 };
 

@@ -62,8 +62,6 @@ function EditTitle() {
 					review: title.review ?? "",
 					mainLanguageCode: title.mainLanguage?.code ?? null,
 					categoryCodes: title.categories.map((category) => category.code),
-					// One made in several shows the first, and keeps the rest unless Staff change it.
-					countryCode: title.countries[0]?.code ?? null,
 					tmdbMatch: title.tmdbMatch,
 				}}
 				posterPath={title.posterPath}
