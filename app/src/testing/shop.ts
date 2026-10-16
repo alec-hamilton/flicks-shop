@@ -117,9 +117,10 @@ export type TestShop = {
 	/**
 	 * Adds a Copy of the Title's Release in the Format, adding either if missing. A new Title
 	 * unless given one, a DVD unless given another Format, the Title's next DVD Copy label unless
-	 * given one, in stock unless given another Copy state, bought on 1 Jan 2026 unless given
-	 * another day, and with no screen ratio unless given one. A Release it adds rents for £3 for
-	 * 7 days, then £1 a day overdue, unless given other terms.
+	 * given one, in stock unless given another Copy state, not Hidden unless said to be, for rent
+	 * unless said not to be, bought on 1 Jan 2026 unless given another day, and with no screen ratio
+	 * unless given one. A Release it adds rents for £3 for 7 days, then £1 a day overdue, unless
+	 * given other terms.
 	 */
 	copy(options?: {
 		title?: TestTitle;
@@ -127,6 +128,8 @@ export type TestShop = {
 		label?: string;
 		/** The Copy state's code: in_stock, damaged, missing, stolen or retired. */
 		state?: string;
+		hidden?: boolean;
+		forRent?: boolean;
 		/** As YYYY-MM-DD, or null for none. */
 		boughtDate?: string | null;
 		/** Such as "1.85". */
@@ -429,6 +432,8 @@ export async function testShop(): Promise<TestShop> {
 			format = "DVD",
 			label,
 			state = "in_stock",
+			hidden = false,
+			forRent = true,
 			boughtDate = "2026-01-01",
 			screenRatio = null,
 			terms = {},
@@ -459,9 +464,9 @@ export async function testShop(): Promise<TestShop> {
 					bought_price_pence: null,
 					supplier_invoice_reference: null,
 					screen_ratio: screenRatio,
-					for_rent: true,
+					for_rent: forRent,
 					for_sale: false,
-					hidden_from_public: false,
+					hidden_from_public: hidden,
 				})
 				.returning(["id", "label"])
 				.executeTakeFirstOrThrow();

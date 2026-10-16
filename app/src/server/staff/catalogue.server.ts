@@ -68,12 +68,18 @@ export async function findTitle(
 	);
 }
 
+/**
+ * A Title as lists sort Titles, for a query on `title`: by its sort title, or its name if it has
+ * none, whatever the case and accents. Lists then order Titles that sort alike by Title number.
+ */
+export const titleSortOrder = sql`shop.searchable(coalesce(title.sort_title, title.name))`;
+
 /** Titles as a search lists them, as lists sort them: one more than it lists, to tell too many. */
 function listedTitles(db: ShopStaffDatabase) {
 	return db
 		.selectFrom("title")
 		.select(["title_number", "name", "year_made"])
-		.orderBy(sql`shop.searchable(coalesce(title.sort_title, title.name))`)
+		.orderBy(titleSortOrder)
 		.orderBy("title_number")
 		.limit(mostListed + 1);
 }
@@ -102,7 +108,7 @@ function searchFound(
 	};
 }
 
-/** A Certification, Language, Category or Country, as Staff pick it and read it. */
+/** A Certification, Language, Category, Country or Format, as Staff pick it and read it. */
 export type Choice = {
 	code: string;
 	description: string | null;

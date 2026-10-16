@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { testShop } from "#/testing/shop";
+import { type TestShop, testShop } from "#/testing/shop";
 import { confirmVisit } from "./counter";
-import { overdueRentals } from "./lists";
+import { catalogueSpreadsheet, missingCopies, overdueRentals } from "./lists";
 import { memberPage } from "./members";
 
 describe("the Overdue Rentals list", () => {
@@ -302,5 +302,330 @@ describe("the Overdue Rentals list", () => {
 				]),
 			});
 		});
+	});
+});
+
+describe("the missing Copies list", () => {
+	test("lists every missing Copy, Hidden or not, with its Title, Format and Copy label, and no Copy in any other Copy state", async () => {
+		const shop = await testShop();
+		const title = await shop.title({
+			title_number: 21789,
+			name: "Imaginary Picture",
+		});
+		await shop.format("BR", "Blu-Ray");
+		await shop.copy({
+			title,
+			format: "BR",
+			label: "21789-A",
+			state: "missing",
+		});
+		await shop.copy({
+			title,
+			format: "BR",
+			label: "21789-B",
+			state: "missing",
+			hidden: true,
+		});
+		for (const [label, state] of [
+			["21789-XA", "in_stock"],
+			["21789-XB", "damaged"],
+			["21789-XC", "stolen"],
+			["21789-XD", "retired"],
+		]) {
+			await shop.copy({ title, label, state });
+		}
+
+		const list = await shop.call(() => missingCopies());
+
+		expect(list).toEqual([
+			{
+				titleNumber: 21789,
+				titleName: "Imaginary Picture",
+				format: { code: "BR", description: "Blu-Ray" },
+				copyLabel: "21789-A",
+			},
+			{
+				titleNumber: 21789,
+				titleName: "Imaginary Picture",
+				format: { code: "BR", description: "Blu-Ray" },
+				copyLabel: "21789-B",
+			},
+		]);
+	});
+
+	test("lists the missing Copies by Title, as lists sort them, then by Copy label", async () => {
+		const shop = await testShop();
+		const addTitleWithMissingCopies = async (
+			fields: { title_number: number; name: string; sort_title: string | null },
+			...labels: string[]
+		) => {
+			const title = await shop.title(fields);
+			for (const label of labels) {
+				await shop.copy({ title, label, state: "missing" });
+			}
+		};
+		await addTitleWithMissingCopies(
+			{
+				title_number: 21001,
+				name: "The Third Man",
+				sort_title: "Third Man, The",
+			},
+			"21001-XB",
+			"21001-XA",
+		);
+		await addTitleWithMissingCopies(
+			{ title_number: 21002, name: "Zulu", sort_title: null },
+			"21002-XA",
+		);
+		await addTitleWithMissingCopies(
+			{
+				title_number: 21003,
+				name: "A Man Escaped",
+				sort_title: "Man Escaped, A",
+			},
+			"21003-XA",
+		);
+		await addTitleWithMissingCopies(
+			{ title_number: 21004, name: "Brazil", sort_title: "Brazil" },
+			"21004-XA",
+		);
+		await addTitleWithMissingCopies(
+			{ title_number: 21005, name: "MAN ON FIRE", sort_title: "MAN ON FIRE" },
+			"21005-XA",
+		);
+
+		const list = await shop.call(() => missingCopies());
+
+		expect(list.map((copy) => [copy.titleName, copy.copyLabel])).toEqual([
+			["Brazil", "21004-XA"],
+			["A Man Escaped", "21003-XA"],
+			["MAN ON FIRE", "21005-XA"],
+			["The Third Man", "21001-XA"],
+			["The Third Man", "21001-XB"],
+			["Zulu", "21002-XA"],
+		]);
+	});
+});
+
+describe("the catalogue spreadsheet", () => {
+	/** The spreadsheet's rows, after its heading, each as its line of CSV. */
+	async function spreadsheetRows(shop: TestShop): Promise<string[]> {
+		const { csv } = await shop.call(() => catalogueSpreadsheet());
+		// Past the heading, and the line ending the last row ends with.
+		return csv.split("\r\n").slice(1, -1);
+	}
+
+	test("is a CSV file with a row for each Release with an in-stock Copy: its Title number, name, year made, Format, certificate and main Language", async () => {
+		const shop = await testShop();
+		await shop.certification("UC", "Uc");
+		await shop.language("EN", "English");
+		const title = await shop.title(
+			{
+				title_number: 21789,
+				name: "Imaginary Picture",
+				year_made: 1987,
+				certification_code: "UC",
+			},
+			{ mainLanguage: "EN", otherLanguages: ["FR"] },
+		);
+		await shop.format("BR", "Blu-Ray");
+		await shop.copy({ title, format: "BR" });
+
+		const spreadsheet = await shop.call(() => catalogueSpreadsheet());
+
+		expect(spreadsheet).toEqual({
+			fileName: "20th-century-flicks-catalogue-2026-10-15.csv",
+			// A byte order mark first, so Excel reads it as UTF-8, and each line ended as CSV ends them.
+			csv: "\uFEFFTitle number,Name,Year made,Format,Certificate,Main Language\r\n21789,Imaginary Picture,1987,Blu-Ray,Uc,English\r\n",
+		});
+	});
+
+	test("has one row for a Release with an in-stock Copy, however many it has, and none for a Release whose Copies are all damaged, missing, stolen or Retired, or that has none", async () => {
+		const shop = await testShop();
+		const title = await shop.title({
+			title_number: 21001,
+			name: "Imaginary Picture",
+			year_made: 1987,
+		});
+		for (const state of ["in_stock", "damaged", "in_stock"]) {
+			await shop.copy({ title, state });
+		}
+		await shop.format("BR", "Blu-Ray");
+		for (const state of ["damaged", "missing", "stolen", "retired"]) {
+			await shop.copy({ title, format: "BR", state });
+		}
+		await shop.release(title, "VHS");
+
+		const rows = await spreadsheetRows(shop);
+
+		expect(rows).toEqual(["21001,Imaginary Picture,1987,DVD,,"]);
+	});
+
+	test("has no row for a Release whose only in-stock Copies are Hidden, as the public catalogue leaves them out", async () => {
+		const shop = await testShop();
+		const title = await shop.title({
+			title_number: 21001,
+			name: "Imaginary Picture",
+			year_made: 1987,
+		});
+		await shop.copy({ title, hidden: true });
+		await shop.copy({ title, hidden: true });
+		await shop.format("BR", "Blu-Ray");
+		await shop.copy({ title, format: "BR", hidden: true });
+		await shop.copy({ title, format: "BR" });
+
+		const rows = await spreadsheetRows(shop);
+
+		expect(rows).toEqual(["21001,Imaginary Picture,1987,Blu-Ray,,"]);
+	});
+
+	test("has no row for a Release whose only in-stock Copies that aren't Hidden aren't for rent, as nobody can rent them", async () => {
+		const shop = await testShop();
+		const title = await shop.title({
+			title_number: 21001,
+			name: "Imaginary Picture",
+			year_made: 1987,
+		});
+		await shop.copy({ title, forRent: false });
+		await shop.copy({ title, hidden: true });
+		await shop.format("BR", "Blu-Ray");
+		await shop.copy({ title, format: "BR", forRent: false });
+		await shop.copy({ title, format: "BR" });
+		await shop.copy({
+			title: await shop.title({ title_number: 21002 }),
+			forRent: false,
+		});
+
+		const rows = await spreadsheetRows(shop);
+
+		expect(rows).toEqual(["21001,Imaginary Picture,1987,Blu-Ray,,"]);
+	});
+
+	test("lists the Releases by sort title, then Title number, then by Format", async () => {
+		const shop = await testShop();
+		const addTitleInStockOn = async (
+			fields: {
+				title_number: number;
+				name: string;
+				sort_title: string | null;
+				year_made: number;
+			},
+			...formats: string[]
+		) => {
+			const title = await shop.title(fields);
+			for (const format of formats) {
+				await shop.copy({ title, format });
+			}
+		};
+		await shop.format("BR", "Blu-Ray");
+		await addTitleInStockOn(
+			{
+				title_number: 21001,
+				name: "The Third Man",
+				sort_title: "Third Man, The",
+				year_made: 1949,
+			},
+			"DVD",
+			"BR",
+		);
+		await addTitleInStockOn(
+			{ title_number: 21002, name: "Zulu", sort_title: null, year_made: 1964 },
+			"DVD",
+		);
+		await addTitleInStockOn(
+			{
+				title_number: 21004,
+				name: "Psycho",
+				sort_title: "Psycho",
+				year_made: 1998,
+			},
+			"DVD",
+		);
+		await addTitleInStockOn(
+			{
+				title_number: 21005,
+				name: "A Man Escaped",
+				sort_title: "Man Escaped, A",
+				year_made: 1956,
+			},
+			"DVD",
+		);
+		await addTitleInStockOn(
+			{
+				title_number: 21003,
+				name: "Psycho",
+				sort_title: "Psycho",
+				year_made: 1960,
+			},
+			"DVD",
+		);
+		await addTitleInStockOn(
+			{
+				title_number: 21006,
+				name: "Brazil",
+				sort_title: "Brazil",
+				year_made: 1985,
+			},
+			"DVD",
+		);
+
+		const rows = await spreadsheetRows(shop);
+
+		expect(rows).toEqual([
+			"21006,Brazil,1985,DVD,,",
+			"21005,A Man Escaped,1956,DVD,,",
+			"21003,Psycho,1960,DVD,,",
+			"21004,Psycho,1998,DVD,,",
+			"21001,The Third Man,1949,Blu-Ray,,",
+			"21001,The Third Man,1949,DVD,,",
+			"21002,Zulu,1964,DVD,,",
+		]);
+	});
+
+	test("quotes a value with a comma or a quote in it, doubling its quotes, so it reads as one value", async () => {
+		const shop = await testShop();
+		await shop.language("ZH", "Chinese, Mandarin");
+		await shop.copy({
+			title: await shop.title(
+				{
+					title_number: 21001,
+					name: "Crouching Tiger, Hidden Dragon",
+					sort_title: "Crouching Tiger, Hidden Dragon",
+					year_made: 2000,
+				},
+				{ mainLanguage: "ZH" },
+			),
+		});
+		await shop.copy({
+			title: await shop.title({
+				title_number: 21002,
+				name: '"Crocodile" Dundee',
+				sort_title: "Crocodile Dundee",
+				year_made: 1986,
+			}),
+		});
+
+		const rows = await spreadsheetRows(shop);
+
+		expect(rows).toEqual([
+			'21002,"""Crocodile"" Dundee",1986,DVD,,',
+			'21001,"Crouching Tiger, Hidden Dragon",2000,DVD,,"Chinese, Mandarin"',
+		]);
+	});
+
+	test("leaves blank a year made, certificate or main Language the Title hasn't got, as some imported Titles haven't", async () => {
+		const shop = await testShop();
+		await shop.copy({
+			title: await shop.title({
+				title_number: 21001,
+				name: "Imaginary Picture",
+				year_made: null,
+				certification_code: null,
+			}),
+		});
+
+		const rows = await spreadsheetRows(shop);
+
+		expect(rows).toEqual(["21001,Imaginary Picture,,DVD,,"]);
 	});
 });

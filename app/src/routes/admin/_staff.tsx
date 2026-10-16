@@ -50,6 +50,13 @@ function StaffLayout() {
 						>
 							Overdue
 						</Link>
+						<Link
+							to="/admin/missing"
+							className="text-sm underline-offset-4 hover:underline"
+							activeProps={{ className: "font-semibold" }}
+						>
+							Missing
+						</Link>
 					</nav>
 				</div>
 				<span className="text-sm text-muted-foreground">
