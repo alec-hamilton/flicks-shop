@@ -353,6 +353,7 @@ describe("adding a Title", () => {
 			tmdbMatch: null,
 			posterPath: null,
 			credits: [],
+			releases: [],
 		});
 	});
 
@@ -576,6 +577,7 @@ describe("editing a Title", () => {
 			tmdbMatch: null,
 			posterPath: null,
 			credits: [],
+			releases: [],
 		});
 	});
 

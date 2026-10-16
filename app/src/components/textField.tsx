@@ -7,7 +7,7 @@ import { Textarea } from "#/components/ui/textarea";
 /** What a check finds wrong with a field's value, as Staff read it, or nothing. */
 export function problemWith(
 	check: z.ZodType,
-	value: string,
+	value: unknown,
 ): string | undefined {
 	return check.safeParse(value).error?.issues[0]?.message;
 }
@@ -31,7 +31,7 @@ export function TextField({
 	/** How many lines the box shows, for an address or a review: one, as a text box, unless given. */
 	lines?: number;
 	type?: "text" | "tel";
-	inputMode?: "numeric" | "email";
+	inputMode?: "numeric" | "decimal" | "email";
 	className?: string;
 }) {
 	const errors: string[] = field.state.meta.errors;

@@ -91,6 +91,8 @@ export type TestShop = {
 	category(code: string, description?: string | null): Promise<void>;
 	/** Adds a Country, described by its code unless given a description, unless it's there. */
 	country(code: string, description?: string | null): Promise<void>;
+	/** Adds a Format, described by its code unless given a description, unless it's there. */
+	format(code: string, description?: string | null): Promise<void>;
 	/** Adds a Person, as imported, with a made-up name in capitals unless given one. */
 	person(fields?: Partial<Insertable<DB["person"]>>): Promise<TestPerson>;
 	/**
@@ -353,6 +355,14 @@ export async function testShop(): Promise<TestShop> {
 				.execute();
 		},
 
+		async format(code, description = code) {
+			await db
+				.insertInto("format")
+				.values({ code, description })
+				.onConflict((conflict) => conflict.doNothing())
+				.execute();
+		},
+
 		async person(fields = {}) {
 			const n = next();
 			return await db
@@ -392,11 +402,7 @@ export async function testShop(): Promise<TestShop> {
 			terms = {},
 		} = {}) {
 			const { titleNumber } = title ?? (await shop.title());
-			await db
-				.insertInto("format")
-				.values({ code: format, description: format })
-				.onConflict((conflict) => conflict.doNothing())
-				.execute();
+			await shop.format(format);
 			// Every Copy state, as the transform writes them.
 			await db
 				.insertInto("copy_state")

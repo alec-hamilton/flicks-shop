@@ -1,6 +1,7 @@
 import { type AnyFieldApi, useForm } from "@tanstack/react-form";
 import { ArrowDownIcon, ArrowUpIcon, XIcon } from "lucide-react";
-import { type ComponentProps, type ReactNode, useState } from "react";
+import { type ReactNode, useState } from "react";
+import { NativeSelect } from "#/components/nativeSelect";
 import { problemWith, TextField } from "#/components/textField";
 import { type ShownMatch, TmdbLookup } from "#/components/tmdbLookup";
 import { Button } from "#/components/ui/button";
@@ -21,7 +22,6 @@ import {
 	type PickedFields,
 	pickTmdbCandidate,
 } from "#/lib/tmdbMatch";
-import { cn } from "#/lib/utils";
 import type {
 	Choice,
 	TitleDetails,
@@ -449,22 +449,5 @@ function ChoiceField({
 				))}
 			</NativeSelect>
 		</div>
-	);
-}
-
-/**
- * The browser's own drop-down, styled as the form's text boxes are. Not Radix's, so Staff can
- * type to jump through hundreds of Categories.
- */
-function NativeSelect({ className, ...props }: ComponentProps<"select">) {
-	return (
-		<select
-			className={cn(
-				"block h-9 rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-xs outline-none md:text-sm dark:bg-input/30",
-				"focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
-				className,
-			)}
-			{...props}
-		/>
 	);
 }

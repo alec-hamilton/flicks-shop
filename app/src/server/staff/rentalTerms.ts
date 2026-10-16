@@ -1,3 +1,5 @@
+import type { ReleaseTerms } from "#/lib/releaseTerms";
+import { inNewFilmRun } from "#/lib/titleNumber";
 import { millisecondsPerDay } from "./days";
 
 /** How Overdue a Rental is on a day. */
@@ -16,7 +18,22 @@ export const backCatalogueTerms = {
 	rentalPricePence: 300,
 	loanPeriodDays: 7,
 	overdueRatePence: 100,
-} as const;
+} as const satisfies ReleaseTerms;
+
+/** New-film terms, which a new film's Release starts on: £4 for 3 days, then £2 a day overdue. */
+export const newFilmTerms = {
+	rentalPricePence: 400,
+	loanPeriodDays: 3,
+	overdueRatePence: 200,
+} as const satisfies ReleaseTerms;
+
+/**
+ * The terms a new Release of the Title with this Title number starts on: new-film terms for a
+ * Title in the new-film run, back-catalogue terms for any other.
+ */
+export function startingTerms(titleNumber: number): ReleaseTerms {
+	return inNewFilmRun(titleNumber) ? newFilmTerms : backCatalogueTerms;
+}
 
 /** The most a Rental's Overdue fee comes to, in pence: £50. */
 const mostOverdueFeePence = 5_000;

@@ -1,13 +1,15 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { TitleReleases } from "#/components/releases";
 import { choiceName, formatDay, formatStars } from "#/lib/format";
 import { parseTitleNumber } from "#/lib/titleNumber";
 import { tmdbMatchName, tmdbPageUrl, tmdbPosterUrl } from "#/lib/tmdbMatch";
 import type { Choice } from "#/server/staff/catalogue.server";
+import { newReleaseChoices } from "#/server/staff/releases";
 import { titlePage } from "#/server/staff/titles";
 
 /**
- * A Title's page: its details, as the Title form has them, and those imported with it, its poster
- * and who's credited on it.
+ * A Title's page: its Releases and their Copies, then its details, as the Title form has them, and
+ * those imported with it, its poster and who's credited on it.
  */
 export const Route = createFileRoute("/admin/_staff/titles/$titleNumber")({
 	loader: async ({ params }) => {
@@ -15,11 +17,14 @@ export const Route = createFileRoute("/admin/_staff/titles/$titleNumber")({
 		if (titleNumber === null) {
 			throw notFound();
 		}
-		const page = await titlePage({ data: { titleNumber } });
-		if (!page) {
+		const [page, choices] = await Promise.all([
+			titlePage({ data: { titleNumber } }),
+			newReleaseChoices({ data: { titleNumber } }),
+		]);
+		if (!page || !choices) {
 			throw notFound();
 		}
-		return page;
+		return { title: page, newReleaseChoices: choices };
 	},
 	component: TitlePage,
 	notFoundComponent: NoSuchTitle,
@@ -31,7 +36,7 @@ function NoSuchTitle() {
 }
 
 function TitlePage() {
-	const title = Route.useLoaderData();
+	const { title, newReleaseChoices } = Route.useLoaderData();
 
 	return (
 		<article className="space-y-8">
@@ -53,6 +58,12 @@ function TitlePage() {
 					</p>
 				</div>
 			</header>
+
+			<TitleReleases
+				titleNumber={title.titleNumber}
+				releases={title.releases}
+				newReleaseChoices={newReleaseChoices}
+			/>
 
 			<section>
 				<div className="mb-2 flex items-baseline gap-4">
