@@ -20,7 +20,7 @@ const backCatalogueTerms = {
 };
 
 describe("the Title page", () => {
-	test("lists each Release with its terms, and its Copies with their Copy labels and Copy states", async () => {
+	test("lists each Release with its terms, and its Copies with their Copy labels, Copy states, bought dates and screen ratios", async () => {
 		const shop = await testShop();
 		await shop.format("DVD", "DVD Only");
 		await shop.format("BR", "Blu-Ray");
@@ -30,6 +30,8 @@ describe("the Title page", () => {
 			format: "DVD",
 			label: "1866-XB",
 			state: "damaged",
+			boughtDate: "2025-06-30",
+			screenRatio: "2.35",
 		});
 		await shop.copy({ title, format: "DVD", label: "1866-XA" });
 		await shop.copy({
@@ -51,15 +53,37 @@ describe("the Title page", () => {
 			{
 				format: { code: "BR", description: "Blu-Ray" },
 				terms: newFilmTerms,
-				copies: [{ copyLabel: "1866-A", copyState: "In stock", out: null }],
+				copies: [
+					{
+						copyLabel: "1866-A",
+						copyState: "In stock",
+						out: null,
+						boughtDate: "2026-01-01",
+						screenRatio: null,
+					},
+				],
+				newCopies: { boughtDate: "2026-10-15", screenRatio: null },
 			},
 			{
 				format: { code: "DVD", description: "DVD Only" },
 				terms: backCatalogueTerms,
 				copies: [
-					{ copyLabel: "1866-XA", copyState: "In stock", out: null },
-					{ copyLabel: "1866-XB", copyState: "Damaged", out: null },
+					{
+						copyLabel: "1866-XA",
+						copyState: "In stock",
+						out: null,
+						boughtDate: "2026-01-01",
+						screenRatio: null,
+					},
+					{
+						copyLabel: "1866-XB",
+						copyState: "Damaged",
+						out: null,
+						boughtDate: "2025-06-30",
+						screenRatio: "2.35",
+					},
 				],
+				newCopies: { boughtDate: "2026-10-15", screenRatio: "2.35" },
 			},
 		]);
 	});
@@ -104,6 +128,8 @@ describe("the Title page", () => {
 			{
 				copyLabel: "1866-XA",
 				copyState: "In stock",
+				boughtDate: "2026-01-01",
+				screenRatio: null,
 				out: {
 					member: {
 						memberNumber: 64183,
@@ -113,8 +139,16 @@ describe("the Title page", () => {
 					dueDate: "2026-10-17",
 				},
 			},
-			{ copyLabel: "1866-XB", copyState: "In stock", out: null },
-			{ copyLabel: "1866-XC", copyState: "Retired", out: null },
+			expect.objectContaining({
+				copyLabel: "1866-XB",
+				copyState: "In stock",
+				out: null,
+			}),
+			expect.objectContaining({
+				copyLabel: "1866-XC",
+				copyState: "Retired",
+				out: null,
+			}),
 		]);
 	});
 
@@ -161,6 +195,7 @@ describe("adding a Release", () => {
 				format: { code: "BR", description: "Blu-Ray" },
 				terms: newFilmTerms,
 				copies: [],
+				newCopies: { boughtDate: "2026-10-15", screenRatio: null },
 			},
 		]);
 	});
@@ -199,11 +234,16 @@ describe("adding a Release", () => {
 			(await shop.call(() => titlePage({ data: { titleNumber: 21237 } })))
 				?.releases,
 		).toEqual([
-			{
+			expect.objectContaining({
 				format: { code: "DVD", description: "DVD" },
 				terms: backCatalogueTerms,
-				copies: [{ copyLabel: "21237-XA", copyState: "In stock", out: null }],
-			},
+				copies: [
+					expect.objectContaining({
+						copyLabel: "21237-XA",
+						copyState: "In stock",
+					}),
+				],
+			}),
 		]);
 	});
 

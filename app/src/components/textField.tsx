@@ -30,7 +30,7 @@ export function TextField({
 	required?: boolean;
 	/** How many lines the box shows, for an address or a review: one, as a text box, unless given. */
 	lines?: number;
-	type?: "text" | "tel";
+	type?: "text" | "tel" | "date";
 	inputMode?: "numeric" | "decimal" | "email";
 	className?: string;
 }) {

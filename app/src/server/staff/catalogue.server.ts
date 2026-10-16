@@ -152,10 +152,14 @@ export type RoleCredits = {
 	people: { personId: number; name: string }[];
 };
 
-/** The page of the Title with this Title number, or null if no Title has it. */
+/**
+ * The page of the Title with this Title number, or null if no Title has it. New Copies added from
+ * it `now` start bought today.
+ */
 export async function titlePage(
 	db: ShopStaffDatabase,
 	titleNumber: number,
+	now: Date,
 ): Promise<TitlePage | null> {
 	const title = await db
 		.selectFrom("title")
@@ -255,7 +259,7 @@ export async function titlePage(
 				.orderBy("person.id")
 				.execute(),
 		),
-		releases: await titleReleases(db, titleNumber),
+		releases: await titleReleases(db, titleNumber, now),
 	};
 }
 

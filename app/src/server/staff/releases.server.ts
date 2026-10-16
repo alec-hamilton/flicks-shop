@@ -1,7 +1,7 @@
 import type { ReleaseTerms } from "#/lib/releaseTerms";
 import type { Choice } from "./catalogue.server";
 import type { ShopStaffDatabase } from "./connection.server";
-import { dayInBristolOf } from "./days";
+import { dayInBristol, dayInBristolOf } from "./days";
 import { backCatalogueTerms, startingTerms } from "./rentalTerms";
 
 /** A Title on one Format, as its Title's page shows it. */
@@ -14,6 +14,19 @@ export type TitleRelease = {
 	terms: ReleaseTerms;
 	/** By Copy label, Retired ones too. */
 	copies: ReleaseCopy[];
+	/** What Copies Staff add to it start with. */
+	newCopies: NewCopyDefaults;
+};
+
+/** What new Copies of a Release start with, which Staff can change. */
+export type NewCopyDefaults = {
+	/** Today in Bristol, as YYYY-MM-DD. */
+	boughtDate: string;
+	/**
+	 * The screen ratio of the Copy last added to the Release that has one, such as "1.85", or null
+	 * if none has.
+	 */
+	screenRatio: string | null;
 };
 
 /** One of a Release's Copies, as its Title's page shows it. */
@@ -23,6 +36,10 @@ export type ReleaseCopy = {
 	copyState: string;
 	/** Its Rental while it's Out, or null if it isn't Out. */
 	out: CopyOutTo | null;
+	/** As YYYY-MM-DD, or null if the old system didn't record it. */
+	boughtDate: string | null;
+	/** Such as "1.85", or null if it has none. */
+	screenRatio: string | null;
 };
 
 /** Who has a Copy Out, and when it's due back. */
@@ -36,10 +53,14 @@ export type CopyOutTo = {
 	dueDate: string | null;
 };
 
-/** The Title's Releases, by their Formats' descriptions, then those with none, each with its Copies. */
+/**
+ * The Title's Releases, by their Formats' descriptions, then those with none, each with its Copies
+ * and what new ones added `now` start with.
+ */
 export async function titleReleases(
 	db: ShopStaffDatabase,
 	titleNumber: number,
+	now: Date,
 ): Promise<TitleRelease[]> {
 	const releases = await db
 		.selectFrom("release")
@@ -67,6 +88,8 @@ export async function titleReleases(
 		.select([
 			"copy.release_id",
 			"copy.label",
+			"copy.bought_date",
+			"copy.screen_ratio",
 			"copy_state.description as copy_state",
 			"out_member.member_number as out_member_number",
 			"out_member.forenames as out_member_forenames",
@@ -77,6 +100,19 @@ export async function titleReleases(
 		.where("release.title_number", "=", titleNumber)
 		.orderBy("copy.label")
 		.execute();
+	// Each Release's Copy added last that has a screen ratio, whenever it was bought. Imported
+	// Copies were added in Copy label order.
+	const latestScreenRatios = await db
+		.selectFrom("copy")
+		.innerJoin("release", "release.id", "copy.release_id")
+		.select(["copy.release_id", "copy.screen_ratio"])
+		.distinctOn("copy.release_id")
+		.where("release.title_number", "=", titleNumber)
+		.where("copy.screen_ratio", "is not", null)
+		.orderBy("copy.release_id")
+		.orderBy("copy.id", "desc")
+		.execute();
+	const boughtDate = dayInBristol(now);
 	return releases.map((release) => ({
 		format: { code: release.code, description: release.description },
 		terms: {
@@ -91,6 +127,8 @@ export async function titleReleases(
 			.map((copy) => ({
 				copyLabel: copy.label,
 				copyState: copy.copy_state,
+				boughtDate: copy.bought_date,
+				screenRatio: copy.screen_ratio,
 				out:
 					copy.out_member_number === null
 						? null
@@ -103,6 +141,12 @@ export async function titleReleases(
 								dueDate: copy.out_due_date,
 							},
 			})),
+		newCopies: {
+			boughtDate,
+			screenRatio:
+				latestScreenRatios.find((copy) => copy.release_id === release.id)
+					?.screen_ratio ?? null,
+		},
 	}));
 }
 
