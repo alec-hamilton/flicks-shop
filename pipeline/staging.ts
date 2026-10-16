@@ -236,7 +236,8 @@ export const legacyTables: StagingTable[] = inSchema("legacy", [
     // Each is the listed Country its code is the old code of. The rest of the list has none.
     writtenIf: `exists (
       select 1 from public.country c where c.code = ${isoCodeOfOldCode("s.countryid")})`,
-    // The Country list names each Country, but the description says what one it doesn't know is.
+    // The Country list names every Country, so Description is never written. It is staged so a
+    // rejected row shows which country a legacy Country the list doesn't know is.
     columns: [column("CountryID", "text"), column("Description", "text")],
   },
   {

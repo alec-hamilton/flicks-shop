@@ -11,7 +11,7 @@ import type { ClientBase } from "pg";
  * website had them, and each carries the old system's code it replaces, which `transform`
  * translates the legacy Title–Country links through. The rest take TMDB's English names.
  */
-export interface ListedCountry {
+interface ListedCountry {
   /** Its ISO code. */
   code: string;
   name: string;
@@ -19,7 +19,7 @@ export interface ListedCountry {
   oldCode?: string;
 }
 
-export const countryList: ListedCountry[] = [
+const countryList: ListedCountry[] = [
   { code: "AD", name: "Andorra" },
   { code: "AE", name: "United Arab Emirates", oldCode: "UE" },
   { code: "AF", name: "Afghanistan", oldCode: "AF" },

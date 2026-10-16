@@ -89,7 +89,7 @@ export type TestShop = {
 	): Promise<void>;
 	/** Adds a Category, described by its code unless given a description, unless it's there. */
 	category(code: string, description?: string | null): Promise<void>;
-	/** Adds a Country, by its ISO code, named by that code unless given a name, unless it's there. */
+	/** Adds a Country under its ISO code, described by it unless given a description, unless it's there. */
 	country(code: string, description?: string): Promise<void>;
 	/** Adds a Format, described by its code unless given a description, unless it's there. */
 	format(code: string, description?: string | null): Promise<void>;
