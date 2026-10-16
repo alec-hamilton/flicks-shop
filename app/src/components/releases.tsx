@@ -32,16 +32,22 @@ import {
 	parseLoanPeriod,
 	rentalPricePence,
 } from "#/lib/releaseTerms";
-import { addRelease, updateReleaseTerms } from "#/server/staff/releases";
+import {
+	addRelease,
+	removeRelease,
+	updateReleaseTerms,
+} from "#/server/staff/releases";
 import type {
 	NewReleaseChoices,
 	ReleaseCopy,
+	ReleaseRemoved,
 	TitleRelease,
 } from "#/server/staff/releases.server";
 
 /**
  * A Title's Releases, each with its terms, which Staff can change, and its Copies, with who has
- * each one Out. Staff add a Release in a Format it has none in, and Copies to a Release.
+ * each one Out, each opening its Copy's page. Staff add a Release in a Format it has none in, and
+ * Copies to a Release, and remove a Release with no Copies.
  */
 export function TitleReleases({
 	titleNumber,
@@ -75,7 +81,7 @@ export function TitleReleases({
 	);
 }
 
-/** One Release: its Format, its terms and its Copies, which Staff add to. */
+/** One Release: its Format, its terms and its Copies, which Staff add to, or remove it if it has none. */
 function Release({
 	titleNumber,
 	release,
@@ -91,6 +97,9 @@ function Release({
 				<p>{formatTerms(release.terms)}</p>
 				<EditTerms titleNumber={titleNumber} release={release} />
 				<AddCopies titleNumber={titleNumber} release={release} />
+				{release.copies.length === 0 ? (
+					<RemoveRelease titleNumber={titleNumber} release={release} />
+				) : null}
 			</div>
 			{release.copies.length === 0 ? (
 				<p className="text-muted-foreground">No Copies.</p>
@@ -130,7 +139,15 @@ function CopyRow({ copy, anyOut }: { copy: ReleaseCopy; anyOut: boolean }) {
 	const { out } = copy;
 	return (
 		<tr>
-			<td className="font-mono">{copy.copyLabel}</td>
+			<td className="font-mono">
+				<Link
+					to="/admin/copies/$copyLabel"
+					params={{ copyLabel: copy.copyLabel }}
+					className="underline underline-offset-4"
+				>
+					{copy.copyLabel}
+				</Link>
+			</td>
 			<td>{out ? "Out" : copy.copyState}</td>
 			<td className="whitespace-nowrap">
 				{copy.boughtDate ? formatShortDay(copy.boughtDate) : null}
@@ -268,6 +285,92 @@ function AddRelease({
 						</Button>
 					</DialogFooter>
 				</form>
+			</DialogContent>
+		</Dialog>
+	);
+}
+
+/** Why removing a Release was refused, as Staff read it. */
+const releaseNotRemoved: Record<
+	Exclude<ReleaseRemoved, { removed: true }>["reason"],
+	string
+> = {
+	hasCopies: "It has Copies now, so it can't be removed.",
+	noSuchRelease: "That Release is no longer in the catalogue.",
+};
+
+/** Removing a Release with no Copies, added by mistake, after Staff confirm it in a dialog. */
+function RemoveRelease({
+	titleNumber,
+	release,
+}: {
+	titleNumber: number;
+	release: TitleRelease;
+}) {
+	const router = useRouter();
+	const remove = useStaffFn(removeRelease);
+	const [open, setOpen] = useState(false);
+	const [refusal, setRefusal] = useState<string | null>(null);
+	const [removing, setRemoving] = useState(false);
+	return (
+		<Dialog
+			open={open}
+			onOpenChange={(opening) => {
+				setOpen(opening);
+				setRefusal(null);
+			}}
+		>
+			<DialogTrigger asChild>
+				<Button type="button" variant="outline" size="sm">
+					Remove Release…
+				</Button>
+			</DialogTrigger>
+			<DialogContent>
+				<DialogHeader>
+					<DialogTitle>
+						Remove the {choiceName(release.format)} Release?
+					</DialogTitle>
+					<DialogDescription>
+						It has no Copies, so it goes completely. You can add a Release in
+						this Format again later.
+					</DialogDescription>
+				</DialogHeader>
+				{refusal ? (
+					<p role="alert" className="text-sm text-destructive">
+						{refusal}
+					</p>
+				) : null}
+				<DialogFooter>
+					<DialogClose asChild>
+						<Button type="button" variant="outline">
+							Cancel
+						</Button>
+					</DialogClose>
+					<Button
+						type="button"
+						variant="destructive"
+						disabled={removing || refusal !== null}
+						onClick={async () => {
+							setRemoving(true);
+							try {
+								const outcome = await remove({
+									data: { titleNumber, formatCode: release.format.code },
+								});
+								if (outcome?.removed === false) {
+									setRefusal(releaseNotRemoved[outcome.reason]);
+								} else if (outcome) {
+									setOpen(false);
+									toast.success("Release removed");
+									await router.invalidate();
+								}
+							} finally {
+								setRemoving(false);
+							}
+						}}
+					>
+						Remove Release
+					</Button>
+				</DialogFooter>
 			</DialogContent>
 		</Dialog>
 	);

@@ -154,9 +154,9 @@ export type TestShop = {
 		title: TestTitle,
 		fields?: Partial<Insertable<DB["shop.rental"]>>,
 	): Promise<TestRental>;
-	/** Adds a note about the Member or the Rental, with made-up text unless given some. */
+	/** Adds a note about the Member, the Rental or the Copy, with made-up text unless given some. */
 	note(
-		about: { member: TestMember } | { rental: TestRental },
+		about: { member: TestMember } | { rental: TestRental } | { copy: TestCopy },
 		fields?: Partial<Insertable<DB["shop.note"]>>,
 	): Promise<void>;
 	/** Adds a Balance entry to the Member: their opening entry unless given another kind. */
@@ -529,7 +529,7 @@ export async function testShop(): Promise<TestShop> {
 				.values({
 					member_id: "member" in about ? about.member.id : null,
 					rental_id: "rental" in about ? about.rental.id : null,
-					copy_id: null,
+					copy_id: "copy" in about ? about.copy.id : null,
 					text: `Made-up note ${next()}`,
 					created_at: new Date("2026-10-01T18:00:00+01:00"),
 					expires_at: null,

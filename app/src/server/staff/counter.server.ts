@@ -1,5 +1,6 @@
 import { type InferResult, sql } from "kysely";
 import type { Balance } from "#/lib/balance";
+import { copyLabelTyped } from "#/lib/copyLabel";
 import type { ShopStaffDatabase } from "./connection.server";
 import {
 	dayInBristol,
@@ -251,17 +252,6 @@ function copyLabelsTyped(typed: string): string[] {
 		.filter((label) => label !== "")
 		.map(copyLabelTyped);
 	return [...new Set(labels)];
-}
-
-/**
- * A Copy label typed, as Copy labels are written: without spaces at either end, uppercased, with
- * the hyphen after the Title number added if it was left out, so "1234xa" is 1234-XA.
- */
-function copyLabelTyped(typed: string): string {
-	return typed
-		.trim()
-		.toUpperCase()
-		.replace(/^(\d+)(?=[^\d-])/, "$1-");
 }
 
 /** What a Copy label typed to book its Copy in found. */
