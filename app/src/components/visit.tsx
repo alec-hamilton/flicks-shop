@@ -37,6 +37,12 @@ import {
 	type LineChange,
 	largePaymentPence,
 	lineRefusal,
+	type NeverReturned,
+	type NeverReturnedDraft,
+	type NeverReturnedEnding,
+	type NeverReturnedProblem,
+	neverReturnedDraftOf,
+	neverReturnedFrom,
 	type Payment,
 	type PaymentChange,
 	type PaymentProblem,
@@ -44,16 +50,21 @@ import {
 	type ReturnChange,
 	returnFee,
 } from "#/lib/visit";
-import type { Refusal, ReturnRefusal } from "#/server/staff/counter.server";
+import type {
+	NeverReturnedCopyState,
+	NeverReturnedRefusal,
+	Refusal,
+	ReturnRefusal,
+} from "#/server/staff/counter.server";
 import type { CopyOut } from "#/server/staff/memberDirectory.server";
 import type { Overdue } from "#/server/staff/rentalTerms";
 import { useVisit } from "./useVisit";
 
 /**
- * A Member's visit to the counter: Staff tick the Copies they brought back, type the labels of
- * those they're renting, check each return's day and Overdue fee and each line's price and Due
- * date with them, take a payment, add an adjustment or a note about the Member, and confirm once
- * (`useVisit`).
+ * A Member's visit to the counter: Staff tick the Copies they brought back, end the Rentals of any
+ * the shop has stopped expecting back as Never returned, type the labels of those they're renting,
+ * check each return's day and Overdue fee and each line's price and Due date with them, take a
+ * payment, add an adjustment or a note about the Member, and confirm once (`useVisit`).
  */
 export function Visit({
 	memberNumber,
@@ -76,6 +87,9 @@ export function Visit({
 	// A confirm under way sends these as they are, so they hold still until it's done.
 	const confirming = visit.status.is === "confirming";
 	const ticked = new Map(visit.returns.map((ret) => [ret.copy.copyLabel, ret]));
+	const ended = new Map(
+		visit.neverReturned.map((ending) => [ending.copy.copyLabel, ending]),
+	);
 	const listed = copiesListed(copiesOut, visit);
 
 	return (
@@ -87,7 +101,8 @@ export function Visit({
 				) : (
 					<>
 						<p className="mb-2 text-sm text-muted-foreground">
-							Tick each Copy they've brought back.
+							Tick each Copy they've brought back. End the Rental of one the
+							shop has stopped expecting back as Never returned.
 						</p>
 						<table className="w-full text-left">
 							<thead className="text-sm text-muted-foreground">
@@ -97,6 +112,9 @@ export function Visit({
 									<th className="py-1 font-medium">Copy label</th>
 									<th className="py-1 font-medium">Due</th>
 									<th className="py-1 font-medium">Overdue today</th>
+									<th className="py-1">
+										<span className="sr-only">Never returned</span>
+									</th>
 								</tr>
 							</thead>
 							<tbody>
@@ -105,7 +123,9 @@ export function Visit({
 										key={copy.copyLabel}
 										copy={copy}
 										ret={ticked.get(copy.copyLabel)}
+										neverReturned={ended.get(copy.copyLabel)}
 										today={today}
+										confirming={confirming}
 										onTick={(tick) =>
 											tick
 												? visit.tickReturn(copy)
@@ -114,6 +134,8 @@ export function Visit({
 										onChange={(change) =>
 											visit.changeReturn(copy.copyLabel, change)
 										}
+										onEnd={(ending) => visit.endAsNeverReturned(copy, ending)}
+										onUndo={() => visit.undoNeverReturned(copy.copyLabel)}
 									/>
 								))}
 							</tbody>
@@ -253,7 +275,9 @@ export function Visit({
 			<div className="flex items-center justify-between gap-4 border-t pt-4">
 				<p>
 					{toDo(visit)}
-					{visit.returns.length > 0 || visit.lines.length > 0 ? (
+					{visit.returns.length > 0 ||
+					visit.neverReturned.length > 0 ||
+					visit.lines.length > 0 ? (
 						<span className="font-semibold">
 							{" "}
 							Total {formatPence(visit.totalPence)}
@@ -280,21 +304,26 @@ export function Visit({
 }
 
 /**
- * What confirming the visit will do, as Staff read it: Booking in 1 (£2.00 Overdue fee), renting
- * 2 (£6.00), taking £7.00, adjusting the Balance by +£1.00, adding a note.
+ * What confirming the visit will do, as Staff read it: Booking in 1 (£2.00 Overdue fee), ending 1
+ * as Never returned (£15.00 charged), renting 2 (£6.00), taking £7.00, adjusting the Balance by
+ * +£1.00, adding a note.
  */
 function toDo({
 	returns,
+	neverReturned,
 	lines,
 	feesPence,
+	neverReturnedPence,
 	pricesPence,
 	paymentPence,
 	adjustmentPence,
 	memberNote,
 }: {
 	returns: unknown[];
+	neverReturned: unknown[];
 	lines: unknown[];
 	feesPence: number;
+	neverReturnedPence: number;
 	pricesPence: number;
 	paymentPence: number | null;
 	adjustmentPence: number;
@@ -304,6 +333,9 @@ function toDo({
 	const parts = [
 		returns.length > 0
 			? `booking in ${returns.length} (${feesPence === 0 ? `no ${fees}` : `${formatPence(feesPence)} ${fees}`})`
+			: null,
+		neverReturned.length > 0
+			? `ending ${neverReturned.length} as Never returned (${neverReturnedPence === 0 ? "nothing charged" : `${formatPence(neverReturnedPence)} charged`})`
 			: null,
 		lines.length > 0
 			? `renting ${lines.length} (${formatPence(pricesPence)})`
@@ -608,31 +640,45 @@ function adjustmentProblemText(problem: AdjustmentProblem): string {
 }
 
 /**
- * A Copy the Member has Out, with how Overdue it is today, and a tick box to book it back in.
- * Ticked, it has its return day, Overdue fee and note for Staff to change.
+ * A Copy the Member has Out, with how Overdue it is today, a tick box to book it back in, and a way
+ * to end its Rental as Never returned instead: a dialog, since few Rentals end so. Ticked, it has
+ * its return day, Overdue fee and note for Staff to change; ended, what Staff chose.
  */
 function CopyOutRow({
 	copy,
 	ret,
+	neverReturned,
 	today,
+	confirming,
 	onTick,
 	onChange,
+	onEnd,
+	onUndo,
 }: {
 	copy: CopyOut;
 	/** Its return, if it's ticked back in. */
 	ret: Return | undefined;
+	/** How its Rental ends as Never returned, if Staff ended it so. */
+	neverReturned: NeverReturned | undefined;
 	today: string;
+	/** Whether a confirm is under way, which sends its ending as it is. */
+	confirming: boolean;
 	onTick: (tick: boolean) => void;
 	onChange: (change: ReturnChange) => void;
+	/** Ends its Rental as Never returned, or changes how. */
+	onEnd: (ending: NeverReturnedEnding) => void;
+	onUndo: () => void;
 }) {
+	const [open, setOpen] = useState(false);
 	const id = `return-${copy.copyLabel}`;
 	return (
-		<>
+		// Renders no element of its own, so its rows stay the table's.
+		<Dialog open={open} onOpenChange={setOpen}>
 			<tr
 				className={cn(
 					"border-t",
 					copy.overdue && "bg-destructive/10",
-					ret?.refusal && "bg-destructive/10",
+					(ret?.refusal || neverReturned?.refusal) && "bg-destructive/10",
 				)}
 			>
 				<td className="py-2 pl-1">
@@ -652,14 +698,28 @@ function CopyOutRow({
 				<td className="py-2">
 					{copy.dueDate ? formatDay(copy.dueDate) : "No due date"}
 				</td>
-				<td className="py-2 pr-1">
+				<td className="py-2">
 					{copy.overdue && <OverdueSoFar overdue={copy.overdue} />}
+				</td>
+				<td className="py-2 pr-1 text-right">
+					{neverReturned ? null : (
+						<DialogTrigger asChild>
+							<Button
+								type="button"
+								variant="ghost"
+								size="sm"
+								disabled={confirming}
+							>
+								Never returned…
+							</Button>
+						</DialogTrigger>
+					)}
 				</td>
 			</tr>
 			{ret ? (
 				<tr className={cn(ret.refusal && "bg-destructive/10")}>
 					<td />
-					<td colSpan={4} className="pb-3">
+					<td colSpan={5} className="pb-3">
 						<ReturnDetails
 							id={id}
 							ret={ret}
@@ -669,8 +729,246 @@ function CopyOutRow({
 					</td>
 				</tr>
 			) : null}
-		</>
+			{neverReturned ? (
+				<tr className={cn(neverReturned.refusal && "bg-destructive/10")}>
+					<td />
+					<td colSpan={5} className="pb-3">
+						<NeverReturnedDetails
+							neverReturned={neverReturned}
+							confirming={confirming}
+							onUndo={onUndo}
+						/>
+					</td>
+				</tr>
+			) : null}
+			<DialogContent>
+				<NeverReturnedForm
+					copy={copy}
+					ending={neverReturned ?? null}
+					onEnd={(ended) => {
+						onEnd(ended);
+						setOpen(false);
+					}}
+				/>
+			</DialogContent>
+		</Dialog>
 	);
+}
+
+/**
+ * The Copy states the Copy of a Rental ended as Never returned can take, as Staff read them, with
+ * what each means.
+ */
+const neverReturnedCopyStates: {
+	copyState: NeverReturnedCopyState;
+	name: string;
+	meaning: string;
+}[] = [
+	{
+		copyState: "retired",
+		name: "Retired",
+		meaning: "The shop won't rent it again.",
+	},
+	{ copyState: "missing", name: "Missing", meaning: "It may yet turn up." },
+	{ copyState: "stolen", name: "Stolen", meaning: "Someone took it." },
+];
+
+/**
+ * A Copy Out whose Rental is ended as Never returned: what Staff charge and what the Copy becomes,
+ * with ways to change or undo that, and why confirming refused it, if it did.
+ */
+function NeverReturnedDetails({
+	neverReturned,
+	confirming,
+	onUndo,
+}: {
+	neverReturned: NeverReturned;
+	confirming: boolean;
+	onUndo: () => void;
+}) {
+	const copyState = neverReturnedCopyStates.find(
+		({ copyState }) => copyState === neverReturned.copyState,
+	);
+	return (
+		<div className="space-y-1">
+			<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+				<p>
+					<span className="font-semibold text-destructive">Never returned</span>
+					:{" "}
+					{neverReturned.chargePence === 0 ? (
+						"nothing charged"
+					) : (
+						<>
+							charging{" "}
+							<span className="font-semibold tabular-nums">
+								{formatPence(neverReturned.chargePence)}
+							</span>
+							{neverReturned.note.trim() !== "" ? (
+								<span className="text-muted-foreground">
+									{" "}
+									({neverReturned.note})
+								</span>
+							) : null}
+						</>
+					)}
+					. Its Copy becomes {copyState?.name}.
+				</p>
+				<DialogTrigger asChild>
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						disabled={confirming}
+					>
+						Change
+					</Button>
+				</DialogTrigger>
+				<Button
+					type="button"
+					variant="ghost"
+					size="sm"
+					disabled={confirming}
+					onClick={onUndo}
+				>
+					Undo
+				</Button>
+			</div>
+			{neverReturned.refusal ? (
+				<p className="text-sm text-destructive">
+					{neverReturnedRefusalText(neverReturned.refusal)}
+				</p>
+			) : null}
+		</div>
+	);
+}
+
+/** Why a Rental can't be ended as Never returned, as Staff read it. */
+function neverReturnedRefusalText(refusal: NeverReturnedRefusal): string {
+	switch (refusal.refused) {
+		case "notOut":
+			return "Not Out to this Member any more: it was booked in or ended since. Undo it.";
+	}
+}
+
+/**
+ * The Never returned dialog's form: what to charge, with a note, and what the Copy becomes. It
+ * starts with the ending it changes, if any, and ends the Copy only once what's typed is whole.
+ */
+function NeverReturnedForm({
+	copy,
+	ending,
+	onEnd,
+}: {
+	copy: CopyOut;
+	ending: NeverReturnedEnding | null;
+	onEnd: (ending: NeverReturnedEnding) => void;
+}) {
+	// The dialog's content goes when it closes, so each opening starts afresh, and says what it's
+	// for as it opened, not as the ending it added changes it while it fades out.
+	const [draft, setDraft] = useState(() => neverReturnedDraftOf(ending));
+	const [changing] = useState(ending !== null);
+	const [tried, setTried] = useState(false);
+	const made = neverReturnedFrom(draft);
+	const change = (typed: Partial<NeverReturnedDraft>) =>
+		setDraft((before) => ({ ...before, ...typed }));
+	const id = `never-returned-${copy.copyLabel}`;
+
+	return (
+		<form
+			onSubmit={(event) => {
+				event.preventDefault();
+				if (made.ending) {
+					onEnd(made.ending);
+				} else {
+					setTried(true);
+				}
+			}}
+			className="space-y-4"
+		>
+			<DialogHeader>
+				<DialogTitle>End as Never returned</DialogTitle>
+				<DialogDescription>
+					{copy.titleName}, <span className="font-mono">{copy.copyLabel}</span>,
+					Out since {formatShortDay(copy.outDate)}. The shop stops expecting it
+					back: it's no longer Out, and its Copy leaves the shelf and the
+					website.
+				</DialogDescription>
+			</DialogHeader>
+			<div className="space-y-1">
+				<Label htmlFor={`${id}-charge`}>Charge (£)</Label>
+				<Input
+					id={`${id}-charge`}
+					autoComplete="off"
+					autoFocus
+					inputMode="decimal"
+					aria-describedby={`${id}-charge-hint`}
+					value={draft.charge}
+					aria-invalid={tried && made.problem !== null}
+					onChange={(event) => change({ charge: event.target.value })}
+					className="w-28 tabular-nums"
+				/>
+				<p id={`${id}-charge-hint`} className="text-sm text-muted-foreground">
+					Such as the cost of a replacement, or blank to charge nothing.
+				</p>
+			</div>
+			<div className="space-y-1">
+				<Label htmlFor={`${id}-note`}>Note</Label>
+				<Input
+					id={`${id}-note`}
+					autoComplete="off"
+					placeholder="Such as “Replacement copy”, with your initials"
+					value={draft.note}
+					onChange={(event) => change({ note: event.target.value })}
+				/>
+			</div>
+			<fieldset className="space-y-2">
+				<legend className="mb-2 text-sm font-medium">The Copy becomes</legend>
+				{neverReturnedCopyStates.map(({ copyState, name, meaning }) => (
+					<div key={copyState} className="flex items-baseline gap-2">
+						<input
+							id={`${id}-${copyState}`}
+							type="radio"
+							name={`${id}-copy-state`}
+							checked={draft.copyState === copyState}
+							onChange={() => change({ copyState })}
+							className="size-4 self-center accent-primary"
+						/>
+						<Label htmlFor={`${id}-${copyState}`}>
+							{name}
+							<span className="font-normal text-muted-foreground">
+								{meaning}
+							</span>
+						</Label>
+					</div>
+				))}
+			</fieldset>
+			{tried && made.problem ? (
+				<p role="alert" className="text-sm text-destructive">
+					{neverReturnedProblemText(made.problem)}
+				</p>
+			) : null}
+			<DialogFooter>
+				<DialogClose asChild>
+					<Button type="button" variant="outline">
+						Cancel
+					</Button>
+				</DialogClose>
+				<Button type="submit">
+					{changing ? "Change" : "End as Never returned"}
+				</Button>
+			</DialogFooter>
+		</form>
+	);
+}
+
+/** Why a Never returned ending as typed can't be added, as Staff read it. */
+function neverReturnedProblemText(problem: NeverReturnedProblem): string {
+	switch (problem) {
+		case "notAnAmount":
+			return "Type a charge in pounds, such as 15.00, or leave it blank to charge nothing.";
+		case "noAmount":
+			return "Type the amount to charge, or clear the note: the note goes with the charge.";
+	}
 }
 
 /** A Copy ticked back in: the day it came back, its Overdue fee on that day, and a note. */

@@ -5,6 +5,8 @@ import { type Balance, balanceOf, penceOf } from "#/lib/balance";
 import { parsePounds, parseSignedPounds, penceAsPounds } from "#/lib/pounds";
 import type {
 	LabelFound,
+	NeverReturnedCopyState,
+	NeverReturnedRefusal,
 	Refusal,
 	RentalLine,
 	ReturnRefusal,
@@ -47,6 +49,45 @@ export type Return = {
 export type ReturnChange = Partial<
 	Pick<Return, "returnedDate" | "fee" | "note">
 >;
+
+/**
+ * How Staff end a Copy Out's Rental as Never returned: what they charge for it, and what the Copy
+ * becomes.
+ */
+export type NeverReturnedEnding = {
+	/** In pence: 0 for nothing. */
+	chargePence: number;
+	/** What Staff wrote about the charge. */
+	note: string;
+	/** Its Copy state from then on. */
+	copyState: NeverReturnedCopyState;
+};
+
+/** A Never returned ending as Staff type it in its dialog, before they add it to the visit. */
+export type NeverReturnedDraft = {
+	/** The charge as typed, in pounds: blank for nothing. */
+	charge: string;
+	/** What Staff wrote about the charge. */
+	note: string;
+	copyState: NeverReturnedCopyState;
+};
+
+/** Why a Never returned ending as typed can't be added. */
+export type NeverReturnedProblem =
+	/** The charge typed isn't an amount. */
+	| "notAnAmount"
+	/** It has a note but nothing to charge, so the note would be lost. */
+	| "noAmount";
+
+/**
+ * A Copy Out the shop has stopped expecting back, its Rental ended as Never returned as Staff
+ * chose.
+ */
+export type NeverReturned = NeverReturnedEnding & {
+	copy: CopyOut;
+	/** Why it can't be ended, from confirming the visit. */
+	refusal: NeverReturnedRefusal | null;
+};
 
 /**
  * A payment or refund of more than this, in pence, isn't sent until Staff say it's right, so a
@@ -114,6 +155,8 @@ export type VisitStatus =
 export type Visit = {
 	/** The Copies Out the Member brought back, in the order ticked. */
 	returns: Return[];
+	/** The Copies Out the shop has stopped expecting back, in the order ended. */
+	neverReturned: NeverReturned[];
 	lines: Line[];
 	/** The labels typed that no Copy has, each with its Title's Copies to pick from. */
 	notFound: LabelNotFound[];
@@ -125,8 +168,12 @@ export type Visit = {
 	status: VisitStatus;
 };
 
-/** The returns and lines a confirm sent, by Copy label. */
-export type Sent = { returns: string[]; rentals: string[] };
+/** The returns, Never returned endings and lines a confirm sent, by Copy label. */
+export type Sent = {
+	returns: string[];
+	neverReturned: string[];
+	rentals: string[];
+};
 
 /** What happens to a visit. */
 export type VisitEvent =
@@ -134,6 +181,9 @@ export type VisitEvent =
 	| { type: "returnTicked"; copy: CopyOut; returnedDate: string }
 	| { type: "returnUnticked"; copyLabel: string }
 	| { type: "returnChanged"; copyLabel: string; change: ReturnChange }
+	/** Staff ended a Copy Out's Rental as Never returned, or changed how. */
+	| { type: "endedAsNeverReturned"; copy: CopyOut; ending: NeverReturnedEnding }
+	| { type: "neverReturnedUndone"; copyLabel: string }
 	| { type: "found"; labels: LabelFound[] }
 	| { type: "lineChanged"; copyLabel: string; change: LineChange }
 	| { type: "lineRemoved"; copyLabel: string }
@@ -157,6 +207,7 @@ export type VisitEvent =
 /** A visit before anything is typed. */
 export const newVisit: Visit = {
 	returns: [],
+	neverReturned: [],
 	lines: [],
 	notFound: [],
 	payment: { amount: "", note: "", checkedPence: null },
@@ -189,6 +240,10 @@ export function visitAfter(visit: Visit, event: VisitEvent): Visit {
 				? visit
 				: {
 						...visit,
+						// It came back after all.
+						neverReturned: visit.neverReturned.filter(
+							(ending) => ending.copy.copyLabel !== event.copy.copyLabel,
+						),
 						returns: [
 							...visit.returns,
 							{
@@ -223,6 +278,37 @@ export function visitAfter(visit: Visit, event: VisitEvent): Visit {
 										: ret.refusal,
 							}
 						: ret,
+				),
+			};
+		case "endedAsNeverReturned": {
+			const { copyLabel } = event.copy;
+			const ended = visit.neverReturned.some(
+				(ending) => ending.copy.copyLabel === copyLabel,
+			);
+			return {
+				...visit,
+				// It isn't coming back after all.
+				returns: visit.returns.filter(
+					(ret) => ret.copy.copyLabel !== copyLabel,
+				),
+				neverReturned: ended
+					? // Changing how leaves why confirming refused it, which only ever says it's not Out.
+						visit.neverReturned.map((ending) =>
+							ending.copy.copyLabel === copyLabel
+								? { ...ending, ...event.ending }
+								: ending,
+						)
+					: [
+							...visit.neverReturned,
+							{ copy: event.copy, ...event.ending, refusal: null },
+						],
+			};
+		}
+		case "neverReturnedUndone":
+			return {
+				...visit,
+				neverReturned: visit.neverReturned.filter(
+					(ending) => ending.copy.copyLabel !== event.copyLabel,
 				),
 			};
 		case "found": {
@@ -303,11 +389,12 @@ export function visitAfter(visit: Visit, event: VisitEvent): Visit {
 			return { ...visit, status: { is: "confirming" } };
 		case "refused": {
 			const returnsSent = new Set(event.sent.returns);
+			const endingsSent = new Set(event.sent.neverReturned);
 			const rentalsSent = new Set(event.sent.rentals);
 			return {
 				...visit,
-				// Returns ticked and lines added while it was confirmed weren't sent, so keep them as
-				// they were.
+				// Returns ticked, Copies ended and lines added while it was confirmed weren't sent, so
+				// keep them as they were.
 				returns: visit.returns.map((ret) =>
 					returnsSent.has(ret.copy.copyLabel)
 						? {
@@ -315,6 +402,17 @@ export function visitAfter(visit: Visit, event: VisitEvent): Visit {
 								refusal: refusalFor(ret.copy.copyLabel, event.refusals.returns),
 							}
 						: ret,
+				),
+				neverReturned: visit.neverReturned.map((ending) =>
+					endingsSent.has(ending.copy.copyLabel)
+						? {
+								...ending,
+								refusal: refusalFor(
+									ending.copy.copyLabel,
+									event.refusals.neverReturned,
+								),
+							}
+						: ending,
 				),
 				lines: visit.lines.map((line) =>
 					rentalsSent.has(line.copy.copyLabel)
@@ -332,12 +430,17 @@ export function visitAfter(visit: Visit, event: VisitEvent): Visit {
 		}
 		case "confirmed": {
 			const returnsSent = new Set(event.sent.returns);
+			const endingsSent = new Set(event.sent.neverReturned);
 			const rentalsSent = new Set(event.sent.rentals);
 			return {
 				...visit,
-				// Returns ticked and lines added while it was confirmed stay, for the next confirm.
+				// Returns ticked, Copies ended and lines added while it was confirmed stay, for the next
+				// confirm.
 				returns: visit.returns.filter(
 					(ret) => !returnsSent.has(ret.copy.copyLabel),
+				),
+				neverReturned: visit.neverReturned.filter(
+					(ending) => !endingsSent.has(ending.copy.copyLabel),
 				),
 				lines: visit.lines.filter(
 					(line) => !rentalsSent.has(line.copy.copyLabel),
@@ -404,14 +507,24 @@ export function lineRefusal(visit: Visit, line: Line): Refusal | null {
 		: line.refusal;
 }
 
-/** What a visit's returns and lines come to, and whether it can be confirmed. */
+/**
+ * What a visit's returns, Never returned endings and lines come to, and whether it can be
+ * confirmed.
+ */
 export function summaryOf(visit: Visit) {
 	const canBookIn = visit.returns.filter((ret) => ret.refusal === null);
+	const canEnd = visit.neverReturned.filter(
+		(ending) => ending.refusal === null,
+	);
 	const canGoOut = visit.lines.filter(
 		(line) => lineRefusal(visit, line) === null,
 	);
 	const feesPence = canBookIn.reduce(
 		(total, ret) => total + (returnFee(ret).feePence ?? 0),
+		0,
+	);
+	const neverReturnedPence = canEnd.reduce(
+		(total, ending) => total + ending.chargePence,
 		0,
 	);
 	const pricesPence = canGoOut.reduce(
@@ -431,8 +544,13 @@ export function summaryOf(visit: Visit) {
 		feesPence,
 		/** What the prices typed of the lines that can go out come to, in pence. */
 		pricesPence,
-		/** What the visit comes to, in pence: those fees and prices. */
-		totalPence: feesPence + pricesPence,
+		/**
+		 * What the charges for the Rentals ended as Never returned that can be ended come to, in
+		 * pence.
+		 */
+		neverReturnedPence,
+		/** What the visit comes to, in pence: those fees, prices and charges. */
+		totalPence: feesPence + pricesPence + neverReturnedPence,
 		/**
 		 * The payment typed, in pence: negative for a refund, 0 for none, or null if what's typed
 		 * isn't an amount.
@@ -446,21 +564,24 @@ export function summaryOf(visit: Visit) {
 		largePaymentChecked,
 		/** The adjustment, in pence: negative for a charge, or 0 for none. */
 		adjustmentPence,
-		/** Whether any return or line was refused. */
+		/** Whether any return, Never returned ending or line was refused. */
 		anyRefused:
 			canBookIn.length < visit.returns.length ||
+			canEnd.length < visit.neverReturned.length ||
 			canGoOut.length < visit.lines.length,
 		/**
-		 * Whether it can be confirmed: it has returns, lines, a payment, an adjustment or a note about
-		 * the Member, each return can be booked in on a day for a fee, each line can go out at a
-		 * price on a day, and the payment can be sent, once Staff say it's right if it's large.
+		 * Whether it can be confirmed: it has returns, Never returned endings, lines, a payment, an
+		 * adjustment or a note about the Member, each return can be booked in on a day for a fee,
+		 * each Never returned ending can be ended, each line can go out at a price on a day, and the
+		 * payment can be sent, once Staff say it's right if it's large.
 		 */
 		ready:
-			(canBookIn.length + canGoOut.length > 0 ||
+			(canBookIn.length + canEnd.length + canGoOut.length > 0 ||
 				paymentPence !== 0 ||
 				visit.adjustment !== null ||
 				visit.memberNote.trim() !== "") &&
 			canBookIn.length === visit.returns.length &&
+			canEnd.length === visit.neverReturned.length &&
 			canGoOut.length === visit.lines.length &&
 			canBookIn.every(
 				(ret) => ret.returnedDate !== "" && returnFee(ret).feePence !== null,
@@ -534,6 +655,43 @@ export function draftOf(adjustment: Adjustment | null): AdjustmentDraft {
 	};
 }
 
+/** The Never returned ending typed in its dialog, or why it can't be added. */
+export function neverReturnedFrom(
+	draft: NeverReturnedDraft,
+):
+	| { ending: NeverReturnedEnding; problem: null }
+	| { ending: null; problem: NeverReturnedProblem } {
+	// It only ever adds to what the Member owes, so what's typed is never negative.
+	const chargePence = amountPence(draft.charge, parsePounds);
+	if (chargePence === null) {
+		return { ending: null, problem: "notAnAmount" };
+	}
+	if (chargePence === 0 && draft.note.trim() !== "") {
+		return { ending: null, problem: "noAmount" };
+	}
+	return {
+		ending: { chargePence, note: draft.note, copyState: draft.copyState },
+		problem: null,
+	};
+}
+
+/**
+ * What the Never returned dialog starts with: the ending it changes, or nothing charged for a Copy
+ * that's to be Retired.
+ */
+export function neverReturnedDraftOf(
+	ending: NeverReturnedEnding | null,
+): NeverReturnedDraft {
+	if (!ending) {
+		return { charge: "", note: "", copyState: "retired" };
+	}
+	return {
+		charge: ending.chargePence === 0 ? "" : penceAsPounds(ending.chargePence),
+		note: ending.note,
+		copyState: ending.copyState,
+	};
+}
+
 /** Why a payment can't be sent, from its amount in pence and its note, or null. */
 function paymentProblemOf(
 	pence: number | null,
@@ -561,14 +719,15 @@ function amountPence(
 
 /**
  * The Copies to list as Out: those the Member has Out, as their page lists them, then any ticked
- * back in that have left that list since, so what confirming says of them shows.
+ * back in, then any whose Rentals are ended as Never returned, that have left that list since, so
+ * what confirming says of them shows.
  */
 export function copiesListed(copiesOut: CopyOut[], visit: Visit): CopyOut[] {
 	const listed = new Set(copiesOut.map((copy) => copy.copyLabel));
 	return [
 		...copiesOut,
-		...visit.returns
-			.map((ret) => ret.copy)
+		...[...visit.returns, ...visit.neverReturned]
+			.map((ended) => ended.copy)
 			.filter((copy) => !listed.has(copy.copyLabel)),
 	];
 }
@@ -594,6 +753,12 @@ export function confirmationOf(
 				? {}
 				: { overdueFeePence: parsePounds(ret.fee) ?? 0 }),
 			note: ret.note,
+		})),
+		neverReturned: visit.neverReturned.map((ending) => ({
+			copyLabel: ending.copy.copyLabel,
+			chargePence: ending.chargePence,
+			note: ending.note,
+			copyState: ending.copyState,
 		})),
 		rentals: visit.lines.map((line) => ({
 			copyLabel: line.copy.copyLabel,

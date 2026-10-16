@@ -93,27 +93,24 @@ export async function memberBalance(
 	return balanceOf(balance_pence ?? 0);
 }
 
-/** Charges a Member for one of their Rentals, adding to what they owe: nothing at all for £0. */
+/**
+ * Charges a Member for one of their Rentals, adding to what they owe, with what Staff wrote about
+ * it as typed, or no note if they typed nothing: nothing at all for £0.
+ */
 export async function chargeForRental(
 	db: ShopStaffDatabase,
 	rental: { memberId: number; id: number },
 	pence: number,
 	at: Date,
+	note?: string | undefined,
 ): Promise<void> {
-	if (pence === 0) {
-		return;
-	}
-	await db
-		.insertInto("shop.balance_entry")
-		.values({
-			member_id: rental.memberId,
-			rental_id: rental.id,
-			kind: "charge",
-			amount_pence: -pence,
-			occurred_at: at,
-			note: null,
-		})
-		.execute();
+	await addEntry(
+		db,
+		rental.memberId,
+		"charge",
+		{ amountPence: -pence, note, rentalId: rental.id },
+		at,
+	);
 }
 
 /**
@@ -143,14 +140,18 @@ export async function adjustBalance(
 }
 
 /**
- * Adds a Balance entry for no Rental to a Member's Balance, with its note as typed, or none if
- * nothing was typed: nothing at all for £0.
+ * Adds a Balance entry to a Member's Balance, for one of their Rentals if given one, with its note
+ * as typed, or none if nothing was typed: nothing at all for £0.
  */
 async function addEntry(
 	db: ShopStaffDatabase,
 	memberId: number,
-	kind: "payment" | "adjustment",
-	entry: { amountPence: number; note?: string | undefined },
+	kind: "charge" | "payment" | "adjustment",
+	entry: {
+		amountPence: number;
+		note?: string | undefined;
+		rentalId?: number | undefined;
+	},
 	at: Date,
 ): Promise<void> {
 	if (entry.amountPence === 0) {
@@ -160,6 +161,7 @@ async function addEntry(
 		.insertInto("shop.balance_entry")
 		.values({
 			member_id: memberId,
+			rental_id: entry.rentalId ?? null,
 			kind,
 			amount_pence: entry.amountPence,
 			occurred_at: at,

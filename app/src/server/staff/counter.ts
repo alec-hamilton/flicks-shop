@@ -16,6 +16,7 @@ export const findCopyOut = staffFn({ method: "GET" })
 
 /**
  * Records a visit to the counter in one go: the Copies the Member brought back, each ended as
+ * returned, the Rentals of those the shop has stopped expecting back, each ended as Never
  * returned, and the Rentals Staff checked with them, each Out from now and charged to their
  * Balance.
  */
@@ -31,6 +32,17 @@ export const confirmVisit = staffFn({ method: "POST" })
 						// Staff may change the Overdue fee to any amount from £0 up, so a waived fee is £0.
 						overdueFeePence: z.int32().min(0).optional(),
 						note: z.string().optional(),
+					}),
+				)
+				.default([]),
+			neverReturned: z
+				.array(
+					z.object({
+						copyLabel: z.string(),
+						// Staff may charge any amount from £0 up, or nothing.
+						chargePence: z.int32().min(0).optional(),
+						note: z.string().optional(),
+						copyState: z.enum(["retired", "missing", "stolen"]).optional(),
 					}),
 				)
 				.default([]),

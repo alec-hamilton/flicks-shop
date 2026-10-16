@@ -9,6 +9,7 @@ import {
 	balanceAfter,
 	confirmationOf,
 	type LineChange,
+	type NeverReturnedEnding,
 	newVisit,
 	type PaymentChange,
 	type ReturnChange,
@@ -23,11 +24,11 @@ import { useStaffFn } from "./useStaffFn";
 
 /**
  * A Member's visit to the counter, held in the browser until Staff confirm it: the Copies Out
- * ticked back in, its lines, the labels typed that no Copy has, its payment, adjustment and note
- * about the Member, where it stands, what it comes to, the amount for a Member with `balance` to
- * pay, and what Staff can do to it. Confirming records all of it or, if anything is refused, none
- * of it. Returns are on `today` unless Staff set an earlier day, and it starts with `returning`
- * ticked back in, if given.
+ * ticked back in or whose Rentals are ended as Never returned, its lines, the labels typed that no
+ * Copy has, its payment, adjustment and note about the Member, where it stands, what it comes to,
+ * the amount for a Member with `balance` to pay, and what Staff can do to it. Confirming records
+ * all of it or, if anything is refused, none of it. Returns are on `today` unless Staff set an
+ * earlier day, and it starts with `returning` ticked back in, if given.
  */
 export function useVisit(
 	memberNumber: number,
@@ -86,6 +87,18 @@ export function useVisit(
 			dispatch({ type: "returnChanged", copyLabel, change });
 		},
 
+		/**
+		 * Ends a Copy Out's Rental as Never returned, as Staff chose, in place of its return if it was
+		 * ticked back in, or changes how.
+		 */
+		endAsNeverReturned(copy: CopyOut, ending: NeverReturnedEnding) {
+			dispatch({ type: "endedAsNeverReturned", copy, ending });
+		},
+
+		undoNeverReturned(copyLabel: string) {
+			dispatch({ type: "neverReturnedUndone", copyLabel });
+		},
+
 		/** Adds the Copies with the labels typed as lines, each once, and lists the labels no Copy has. */
 		async addCopies(labels: string) {
 			const found = await telling(
@@ -139,6 +152,9 @@ export function useVisit(
 			}
 			const sent: Sent = {
 				returns: confirmation.returns.map((ret) => ret.copyLabel),
+				neverReturned: confirmation.neverReturned.map(
+					(ending) => ending.copyLabel,
+				),
 				rentals: confirmation.rentals.map((rental) => rental.copyLabel),
 			};
 			dispatch({ type: "confirming" });
@@ -168,11 +184,12 @@ export function useVisit(
 }
 
 /**
- * What a confirm recorded, as Staff read it: 1 return, 2 Rentals, a payment of £5.00, an
- * adjustment of +£1.00 and a note.
+ * What a confirm recorded, as Staff read it: 1 return, 1 ended as Never returned, 2 Rentals, a
+ * payment of £5.00, an adjustment of +£1.00 and a note.
  */
 function whatWasRecorded({
 	returns,
+	neverReturned,
 	rentals,
 	payment,
 	adjustment,
@@ -181,6 +198,9 @@ function whatWasRecorded({
 	const parts = [
 		returns.length > 0
 			? `${returns.length} ${returns.length === 1 ? "return" : "returns"}`
+			: null,
+		neverReturned.length > 0
+			? `${neverReturned.length} ended as Never returned`
 			: null,
 		rentals.length > 0
 			? `${rentals.length} ${rentals.length === 1 ? "Rental" : "Rentals"}`
