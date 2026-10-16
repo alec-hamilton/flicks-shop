@@ -1,6 +1,7 @@
 import {
 	type TmdbCastCredit,
 	type TmdbClient,
+	type TmdbCountryReleases,
 	type TmdbCrewCredit,
 	type TmdbFilm,
 	type TmdbFilmDetails,
@@ -59,7 +60,7 @@ export function tmdbSeries(
 	};
 }
 
-/** A film's details, crediting no one unless given credits. */
+/** A film's details, crediting no one and released nowhere unless given credits and releases. */
 export function tmdbFilmDetails(
 	row: Partial<TmdbFilmDetails> & {
 		id: number;
@@ -72,11 +73,12 @@ export function tmdbFilmDetails(
 		overview: "",
 		poster_path: `/poster-${row.id}.jpg`,
 		credits: { cast: [], crew: [] },
+		release_dates: { results: [] },
 		...row,
 	};
 }
 
-/** A TV series' details, crediting no one unless given credits. */
+/** A TV series' details, crediting no one and rated nowhere unless given credits and ratings. */
 export function tmdbSeriesDetails(
 	row: Partial<TmdbSeriesDetails> & {
 		id: number;
@@ -89,7 +91,29 @@ export function tmdbSeriesDetails(
 		overview: "",
 		poster_path: `/poster-${row.id}.jpg`,
 		credits: { cast: [], crew: [] },
+		content_ratings: { results: [] },
 		...row,
+	};
+}
+
+/**
+ * A film's releases in the country with this ISO 3166-1 code, e.g. GB: each its certificate, its
+ * TMDB release type (5 for physical) and its day, as YYYY-MM-DD.
+ */
+export function tmdbReleases(
+	country: string,
+	releases: [certification: string, type: number, day: string][],
+): TmdbCountryReleases {
+	return {
+		iso_3166_1: country,
+		release_dates: releases.map(([certification, type, day]) => ({
+			certification,
+			descriptors: [],
+			iso_639_1: "",
+			note: "",
+			release_date: `${day}T00:00:00.000Z`,
+			type,
+		})),
 	};
 }
 

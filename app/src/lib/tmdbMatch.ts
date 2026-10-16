@@ -4,6 +4,9 @@ import type { TmdbCandidate } from "#/server/staff/tmdbLookup.server";
 
 /** The fields of the Title form that picking a TMDB candidate fills in, as typed: "" for none. */
 export type PickedFields = {
+	name: string;
+	yearMade: string;
+	certificationCode: string;
 	review: string;
 	mainLanguageCode: string;
 };
@@ -13,43 +16,67 @@ export type Picked = PickedFields & {
 	tmdbMatch: TmdbMatch;
 	/** What TMDB has in place of what Staff kept, for them to take instead, or null where nothing. */
 	offers: {
+		certification: Choice | null;
 		review: string | null;
 		mainLanguage: Choice | null;
 	};
 };
 
 /**
- * Picking a TMDB candidate makes it the Title's TMDB match. It fills a blank review with TMDB's
- * overview, and a blank main Language with the Language of TMDB's original language. A review or
- * main Language Staff have already stays, with TMDB's offered in its place if it's different.
+ * Picking a TMDB candidate makes it the Title's TMDB match, and puts TMDB's name and year, where
+ * TMDB knows it, in place of those Staff searched for. It fills a blank Certificate with the
+ * `certification` TMDB has for its UK release, a blank review with TMDB's overview, and a blank
+ * main Language with the Language of TMDB's original language. One of those Staff have already
+ * stays, with TMDB's offered in its place if it's different.
  */
 export function pickTmdbCandidate(
 	fields: PickedFields,
 	candidate: TmdbCandidate,
+	certification: Choice | null,
 ): Picked {
-	const { overview, mainLanguage } = candidate;
-	const reviewBlank = fields.review.trim() === "";
-	const languageBlank = fields.mainLanguageCode === "";
+	const certificate = fillOrOffer(
+		fields.certificationCode,
+		certification,
+		(choice) => choice.code,
+	);
+	const review = fillOrOffer(fields.review, candidate.overview, (text) => text);
+	const mainLanguage = fillOrOffer(
+		fields.mainLanguageCode,
+		candidate.mainLanguage,
+		(choice) => choice.code,
+	);
 	return {
 		tmdbMatch: candidate.tmdbMatch,
-		review: reviewBlank && overview ? overview : fields.review,
-		mainLanguageCode:
-			languageBlank && mainLanguage
-				? mainLanguage.code
-				: fields.mainLanguageCode,
+		name: candidate.name,
+		yearMade:
+			candidate.year === null ? fields.yearMade : String(candidate.year),
+		certificationCode: certificate.typed,
+		review: review.typed,
+		mainLanguageCode: mainLanguage.typed,
 		offers: {
-			review:
-				!reviewBlank && overview && overview !== fields.review.trim()
-					? overview
-					: null,
-			mainLanguage:
-				!languageBlank &&
-				mainLanguage &&
-				mainLanguage.code !== fields.mainLanguageCode
-					? mainLanguage
-					: null,
+			certification: certificate.offered,
+			review: review.offered,
+			mainLanguage: mainLanguage.offered,
 		},
 	};
+}
+
+/**
+ * A field as Staff typed it, given what TMDB has for it: TMDB's, as typed, if the field is blank;
+ * otherwise as Staff typed it, with TMDB's offered if it's different.
+ */
+function fillOrOffer<T>(
+	typed: string,
+	tmdbs: T | null,
+	asTyped: (tmdbs: T) => string,
+): { typed: string; offered: T | null } {
+	if (tmdbs === null) {
+		return { typed, offered: null };
+	}
+	if (typed.trim() === "") {
+		return { typed: asTyped(tmdbs), offered: null };
+	}
+	return { typed, offered: asTyped(tmdbs) === typed.trim() ? null : tmdbs };
 }
 
 /** Where TMDB's image server has a poster, at a width TMDB serves, in pixels. */

@@ -43,6 +43,16 @@ export const searchTmdb = staffFn({ method: "GET" })
 		tmdbLookup.searchTmdb(context.db, context.tmdb, data),
 	);
 
+/**
+ * The Certificate TMDB has for a TMDB match's UK release, offered as the Title's when Staff pick
+ * the match, if the shop has that Certificate.
+ */
+export const tmdbCertificate = staffFn({ method: "GET" })
+	.validator(z.object({ tmdbMatch }))
+	.handler(({ data, context }) =>
+		tmdbLookup.tmdbCertificate(context.db, context.tmdb, data.tmdbMatch),
+	);
+
 /** A Title's details, as the Title form has Staff type them. Only its name is needed. */
 const titleDetails = {
 	name: titleName,

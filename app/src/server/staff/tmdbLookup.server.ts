@@ -1,7 +1,12 @@
 import { sql, type Transaction } from "kysely";
 import type { TmdbMatch } from "#/lib/titleDetails";
 import type { DB } from "../database.gen";
-import { type TmdbClient, TmdbUnavailable } from "../tmdb";
+import {
+	type TmdbClient,
+	type TmdbFilmDetails,
+	type TmdbSeriesDetails,
+	TmdbUnavailable,
+} from "../tmdb";
 import type { Choice } from "./catalogue.server";
 import type { ShopStaffDatabase } from "./connection.server";
 
@@ -119,6 +124,77 @@ async function languagesByIsoCode(
 		}
 	}
 	return byIsoCode;
+}
+
+/** The Certificate TMDB has for a TMDB match's UK release, unless TMDB didn't answer. */
+export type TmdbCertificate =
+	| {
+			answered: true;
+			/** The shop's Certificate with that code, whatever its case, or null if it has none. */
+			certification: Choice | null;
+	  }
+	| { answered: false };
+
+/**
+ * The Certificate TMDB has for this TMDB match's UK release, as the BBFC gave it. A 12A, which
+ * is a cinema certificate, is the 12 its disc would carry.
+ */
+export async function tmdbCertificate(
+	db: ShopStaffDatabase,
+	tmdb: TmdbClient,
+	{ mediaType, tmdbId }: TmdbMatch,
+): Promise<TmdbCertificate> {
+	let ukCertificate: string | null;
+	try {
+		ukCertificate =
+			mediaType === "movie"
+				? filmUkCertificate(await tmdb.film(tmdbId))
+				: seriesUkCertificate(await tmdb.series(tmdbId));
+	} catch (error) {
+		if (error instanceof TmdbUnavailable) {
+			return { answered: false };
+		}
+		throw error;
+	}
+	if (ukCertificate === null) {
+		return { answered: true, certification: null };
+	}
+	const code = ukCertificate.toUpperCase() === "12A" ? "12" : ukCertificate;
+	const certification = await db
+		.selectFrom("certification")
+		.select(["code", "description"])
+		.where(sql<string>`upper(code)`, "=", code.toUpperCase())
+		.executeTakeFirst();
+	return { answered: true, certification: certification ?? null };
+}
+
+/** TMDB's release type for a film's release on disc. */
+const physicalRelease = 5;
+
+/**
+ * The certificate a film carries in the UK: its latest physical release's, the disc a shop
+ * rents, or failing that its latest release's that has one. Null if none has.
+ */
+function filmUkCertificate(film: TmdbFilmDetails): string | null {
+	const [latest] = film.release_dates.results
+		.filter((country) => country.iso_3166_1 === "GB")
+		.flatMap((country) => country.release_dates)
+		.filter((release) => release.certification.trim() !== "")
+		.sort(
+			(one, other) =>
+				Number(other.type === physicalRelease) -
+					Number(one.type === physicalRelease) ||
+				other.release_date.localeCompare(one.release_date),
+		);
+	return latest ? latest.certification.trim() : null;
+}
+
+/** The rating a TV series carries in the UK, or null if TMDB has none. */
+function seriesUkCertificate(series: TmdbSeriesDetails): string | null {
+	const rating = series.content_ratings.results
+		.find((country) => country.iso_3166_1 === "GB")
+		?.rating.trim();
+	return rating ? rating : null;
 }
 
 /** The year of a TMDB date, YYYY-MM-DD, or null for an empty one. */

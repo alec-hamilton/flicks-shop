@@ -5,6 +5,7 @@ import { problemWith, TextField } from "#/components/textField";
 import { type ShownMatch, TmdbLookup } from "#/components/tmdbLookup";
 import { Button } from "#/components/ui/button";
 import { Label } from "#/components/ui/label";
+import { useStaffFn } from "#/components/useStaffFn";
 import { choiceName, formatStars } from "#/lib/format";
 import {
 	mostStars,
@@ -15,13 +16,27 @@ import {
 	yearMadeProblem,
 } from "#/lib/titleDetails";
 import { parseTitleNumber } from "#/lib/titleNumber";
-import { type Picked, pickTmdbCandidate } from "#/lib/tmdbMatch";
+import {
+	type Picked,
+	type PickedFields,
+	pickTmdbCandidate,
+} from "#/lib/tmdbMatch";
 import { cn } from "#/lib/utils";
 import type {
 	Choice,
 	TitleDetails,
 	TitleFormChoices,
 } from "#/server/staff/catalogue.server";
+import { tmdbCertificate } from "#/server/staff/titles";
+
+/** The fields picking a TMDB candidate fills in. */
+const pickedFields = [
+	"name",
+	"yearMade",
+	"certificationCode",
+	"review",
+	"mainLanguageCode",
+] as const satisfies (keyof PickedFields)[];
 
 /** A Title as the Title form saves it: its Title number and its details. */
 export type TitleFormTitle = TitleDetails & { titleNumber: number };
@@ -46,8 +61,8 @@ type TitleFormProps = {
 /**
  * The Title form, the website admin's: the Title number when adding, then name, year made, TMDB
  * match, certificate, star rating, review, main Language and Categories in order. Only a name is
- * needed. A choice left blank is saved as none. Picking a TMDB match fills in what TMDB has that
- * Staff left blank, and offers the rest.
+ * needed. A choice left blank is saved as none. Picking a TMDB match puts in TMDB's name and
+ * year, fills in what else TMDB has that Staff left blank, and offers the rest.
  */
 export function TitleForm({
 	title,
@@ -64,7 +79,8 @@ export function TitleForm({
 			? { tmdbMatch: title.tmdbMatch, name: null, year: null, posterPath }
 			: null,
 	);
-	const noOffers = { review: null, mainLanguage: null };
+	const noOffers = { certification: null, review: null, mainLanguage: null };
+	const ukCertificate = useStaffFn(tmdbCertificate);
 	const [offers, setOffers] = useState<Picked["offers"]>(noOffers);
 	const form = useForm({
 		defaultValues: {
@@ -165,17 +181,22 @@ export function TitleForm({
 						? { why: yearMadeProblem }
 						: { name, yearMade };
 				}}
-				onPick={(candidate) => {
+				onPick={async (candidate) => {
+					// Picked without one if TMDB doesn't answer: the rest is in hand.
+					const certificate = await ukCertificate({
+						data: { tmdbMatch: candidate.tmdbMatch },
+					}).catch(() => undefined);
 					const picked = pickTmdbCandidate(
-						{
-							review: form.getFieldValue("review"),
-							mainLanguageCode: form.getFieldValue("mainLanguageCode"),
-						},
+						Object.fromEntries(
+							pickedFields.map((name) => [name, form.getFieldValue(name)]),
+						) as PickedFields,
 						candidate,
+						certificate?.answered ? certificate.certification : null,
 					);
 					form.setFieldValue("tmdbMatch", picked.tmdbMatch);
-					form.setFieldValue("review", picked.review);
-					form.setFieldValue("mainLanguageCode", picked.mainLanguageCode);
+					for (const name of pickedFields) {
+						form.setFieldValue(name, picked[name]);
+					}
 					setOffers(picked.offers);
 					setShownMatch(candidate);
 				}}
@@ -220,6 +241,21 @@ export function TitleForm({
 					)}
 				</form.Field>
 			</div>
+			{offers.certification ? (
+				<TmdbOffer
+					offer={`TMDB's UK certificate is ${choiceName(offers.certification)}.`}
+					use={`Use ${choiceName(offers.certification)}`}
+					onUse={() => {
+						if (offers.certification) {
+							form.setFieldValue(
+								"certificationCode",
+								offers.certification.code,
+							);
+						}
+						setOffers({ ...offers, certification: null });
+					}}
+				/>
+			) : null}
 			{offers.mainLanguage ? (
 				<TmdbOffer
 					offer={`TMDB's original language is ${choiceName(offers.mainLanguage)}.`}

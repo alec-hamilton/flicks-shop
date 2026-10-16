@@ -36,11 +36,14 @@ export function TmdbLookup({
 	shown: ShownMatch | null;
 	/** What to search for, as typed on the form, or why it can't be searched for. */
 	searchFor: () => { name: string; yearMade: number | null } | { why: string };
-	onPick: (candidate: TmdbCandidate) => void;
+	/** Picks a candidate, resolving once it has filled in the form. */
+	onPick: (candidate: TmdbCandidate) => Promise<void>;
 	onRemove: () => void;
 }) {
 	const search = useStaffFn(searchTmdb);
 	const [lookup, setLookup] = useState<Lookup>({ state: "idle" });
+	/** The candidate being picked, while picking it fills in the form. */
+	const [picking, setPicking] = useState<TmdbCandidate | null>(null);
 
 	async function lookUp() {
 		const query = searchFor();
@@ -110,9 +113,15 @@ export function TmdbLookup({
 			</div>
 			<LookupFound
 				lookup={lookup}
-				onPick={(candidate) => {
-					setLookup({ state: "idle" });
-					onPick(candidate);
+				picking={picking}
+				onPick={async (candidate) => {
+					setPicking(candidate);
+					try {
+						await onPick(candidate);
+						setLookup({ state: "idle" });
+					} finally {
+						setPicking(null);
+					}
 				}}
 			/>
 		</fieldset>
@@ -122,10 +131,12 @@ export function TmdbLookup({
 /** What a lookup found, for Staff to pick from, or why it found nothing. */
 function LookupFound({
 	lookup,
+	picking,
 	onPick,
 }: {
 	lookup: Lookup;
-	onPick: (candidate: TmdbCandidate) => void;
+	picking: TmdbCandidate | null;
+	onPick: (candidate: TmdbCandidate) => Promise<void>;
 }) {
 	switch (lookup.state) {
 		case "idle":
@@ -166,8 +177,13 @@ function LookupFound({
 									</p>
 								) : null}
 							</div>
-							<Button type="button" size="sm" onClick={() => onPick(candidate)}>
-								Pick
+							<Button
+								type="button"
+								size="sm"
+								disabled={picking !== null}
+								onClick={() => void onPick(candidate)}
+							>
+								{picking === candidate ? "Picking…" : "Pick"}
 							</Button>
 						</li>
 					))}

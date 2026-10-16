@@ -6,13 +6,20 @@ import {
 	tmdbCrewCredit,
 	tmdbFilm,
 	tmdbFilmDetails,
+	tmdbReleases,
 	tmdbSeries,
 	tmdbSeriesDetails,
 	unansweringTmdb,
 } from "#/testing/tmdb";
 import type { TmdbCredits } from "../tmdb";
 import type { TitlePage } from "./catalogue.server";
-import { addTitle, searchTmdb, titlePage, updateTitle } from "./titles";
+import {
+	addTitle,
+	searchTmdb,
+	titlePage,
+	tmdbCertificate,
+	updateTitle,
+} from "./titles";
 
 /** A new Title's details as the Title form sends them, with nothing filled in but its name. */
 const blankDetails = {
@@ -707,5 +714,149 @@ describe("changing a Title's TMDB match", () => {
 		expect(
 			await shop.call(() => titlePage({ data: { titleNumber: 1866 } })),
 		).toMatchObject({ tmdbMatch: null, posterPath: "/website.jpg" });
+	});
+});
+
+describe("the UK certificate a TMDB match offers", () => {
+	/** The Certificates the shop has, as imported. */
+	async function shopCertificates(shop: TestShop) {
+		for (const code of ["U", "PG", "12", "15", "18"]) {
+			await shop.certification(code);
+		}
+		await shop.certification("UC", "Uc");
+	}
+
+	/** The Certificate TMDB has for this film's UK release, as Staff would be offered it. */
+	async function certificateOf(
+		shop: TestShop,
+		releaseDates: ReturnType<typeof tmdbReleases>[],
+	) {
+		const film = tmdbFilmDetails({
+			id: 155,
+			title: "The Dark Knight",
+			release_date: "2008-07-16",
+			release_dates: { results: releaseDates },
+		});
+		return await shop.call(
+			() =>
+				tmdbCertificate({
+					data: { tmdbMatch: { mediaType: "movie", tmdbId: 155 } },
+				}),
+			{ tmdb: fakeTmdb({ filmDetails: [film] }) },
+		);
+	}
+
+	test("is the one its latest UK physical release has", async () => {
+		const shop = await testShop();
+		await shopCertificates(shop);
+
+		const certificate = await certificateOf(shop, [
+			tmdbReleases("US", [["PG-13", 5, "2008-12-09"]]),
+			tmdbReleases("GB", [
+				["12A", 3, "2008-07-24"],
+				["15", 5, "2008-10-22"],
+				["12", 6, "2012-01-01"],
+			]),
+		]);
+
+		expect(certificate).toEqual({
+			answered: true,
+			certification: { code: "15", description: "15" },
+		});
+	});
+
+	test("without a physical release is the latest UK release's that has one, a 12A as the 12 it would be on disc", async () => {
+		const shop = await testShop();
+		await shopCertificates(shop);
+
+		const certificate = await certificateOf(shop, [
+			tmdbReleases("GB", [
+				["12A", 1, "2010-07-08"],
+				["12A", 3, "2010-07-16"],
+				["", 3, "2020-08-12"],
+			]),
+		]);
+
+		expect(certificate).toEqual({
+			answered: true,
+			certification: { code: "12", description: "12" },
+		});
+	});
+
+	test("matches the shop's Certificate whatever its case", async () => {
+		const shop = await testShop();
+		await shopCertificates(shop);
+
+		const certificate = await certificateOf(shop, [
+			tmdbReleases("GB", [["Uc", 5, "2004-01-01"]]),
+		]);
+
+		expect(certificate).toEqual({
+			answered: true,
+			certification: { code: "UC", description: "Uc" },
+		});
+	});
+
+	test.each([
+		["no UK release", [tmdbReleases("US", [["R", 3, "1971-12-19"]])]],
+		[
+			"only UK releases with none",
+			[tmdbReleases("GB", [["", 3, "1971-12-19"]])],
+		],
+		[
+			"a UK certificate the shop has no Certificate for",
+			[tmdbReleases("GB", [["X", 3, "1971-12-19"]])],
+		],
+	])("is none for a film with %s", async (_, releaseDates) => {
+		const shop = await testShop();
+		await shopCertificates(shop);
+
+		expect(await certificateOf(shop, releaseDates)).toEqual({
+			answered: true,
+			certification: null,
+		});
+	});
+
+	test("of a TV series is its UK content rating", async () => {
+		const shop = await testShop();
+		await shopCertificates(shop);
+		const series = tmdbSeriesDetails({
+			id: 1399,
+			name: "Made-Up Series",
+			first_air_date: "2011-04-17",
+			content_ratings: {
+				results: [
+					{ iso_3166_1: "US", rating: "TV-MA" },
+					{ iso_3166_1: "GB", rating: "18" },
+				],
+			},
+		});
+
+		const certificate = await shop.call(
+			() =>
+				tmdbCertificate({
+					data: { tmdbMatch: { mediaType: "tv", tmdbId: 1399 } },
+				}),
+			{ tmdb: fakeTmdb({ seriesDetails: [series] }) },
+		);
+
+		expect(certificate).toEqual({
+			answered: true,
+			certification: { code: "18", description: "18" },
+		});
+	});
+
+	test("says when TMDB doesn't answer", async () => {
+		const shop = await testShop();
+
+		const certificate = await shop.call(
+			() =>
+				tmdbCertificate({
+					data: { tmdbMatch: { mediaType: "movie", tmdbId: 155 } },
+				}),
+			{ tmdb: unansweringTmdb() },
+		);
+
+		expect(certificate).toEqual({ answered: false });
 	});
 });

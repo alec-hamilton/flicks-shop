@@ -76,6 +76,34 @@ export type TmdbCredits = {
 	crew: TmdbCrewCredit[];
 };
 
+/** A film's releases in one country, as TMDB lists them. */
+export type TmdbCountryReleases = {
+	/** The country's ISO 3166-1 code, e.g. GB. */
+	iso_3166_1: string;
+	release_dates: TmdbRelease[];
+};
+
+/** One release of a film, with the certificate it carried there if TMDB knows it. */
+export type TmdbRelease = {
+	/** As the country's classifier gave it, e.g. 12A, or empty when TMDB doesn't know it. */
+	certification: string;
+	descriptors: string[];
+	iso_639_1: string;
+	note: string;
+	/** When, e.g. 2008-07-24T00:00:00.000Z. */
+	release_date: string;
+	/** 1 premiere, 2 limited theatrical, 3 theatrical, 4 digital, 5 physical, 6 TV. */
+	type: number;
+};
+
+/** A TV series' rating in one country. */
+export type TmdbContentRating = {
+	/** The country's ISO 3166-1 code, e.g. GB. */
+	iso_3166_1: string;
+	/** As the country's classifier gave it, e.g. 15, or empty when TMDB doesn't know it. */
+	rating: string;
+};
+
 /** A film's details as TMDB has them, with its credits: the part of them the lookup knows. */
 export type TmdbFilmDetails = {
 	id: number;
@@ -86,6 +114,8 @@ export type TmdbFilmDetails = {
 	/** YYYY-MM-DD, or empty when TMDB doesn't know it. */
 	release_date: string;
 	credits: TmdbCredits;
+	/** Its releases, by country. */
+	release_dates: { results: TmdbCountryReleases[] };
 };
 
 /** A TV series' details as TMDB has them, with its credits: the part of them the lookup knows. */
@@ -98,6 +128,8 @@ export type TmdbSeriesDetails = {
 	/** YYYY-MM-DD, or empty when TMDB doesn't know it. */
 	first_air_date: string;
 	credits: TmdbCredits;
+	/** Its ratings, by country. */
+	content_ratings: { results: TmdbContentRating[] };
 };
 
 /**
@@ -107,9 +139,9 @@ export type TmdbSeriesDetails = {
 export type TmdbClient = {
 	searchFilms(query: string, year?: number): Promise<TmdbSearchPage<TmdbFilm>>;
 	searchTv(query: string, year?: number): Promise<TmdbSearchPage<TmdbSeries>>;
-	/** The film with this TMDB ID. */
+	/** The film with this TMDB ID, with its credits and releases. */
 	film(id: number): Promise<TmdbFilmDetails>;
-	/** The TV series with this TMDB ID. */
+	/** The TV series with this TMDB ID, with its credits and ratings. */
 	series(id: number): Promise<TmdbSeriesDetails>;
 };
 
@@ -152,13 +184,13 @@ export class TmdbHttpClient implements TmdbClient {
 
 	film(id: number) {
 		return this.get<TmdbFilmDetails>(`movie/${id}`, {
-			append_to_response: "credits",
+			append_to_response: "credits,release_dates",
 		});
 	}
 
 	series(id: number) {
 		return this.get<TmdbSeriesDetails>(`tv/${id}`, {
-			append_to_response: "credits",
+			append_to_response: "credits,content_ratings",
 		});
 	}
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { TmdbCandidate } from "#/server/staff/tmdbLookup.server";
-import { pickTmdbCandidate } from "./tmdbMatch";
+import { type PickedFields, pickTmdbCandidate } from "./tmdbMatch";
 
 /** The Third Man as a TMDB search finds it. */
 const thirdMan: TmdbCandidate = {
@@ -12,33 +12,68 @@ const thirdMan: TmdbCandidate = {
 	mainLanguage: { code: "GB", description: "English" },
 };
 
-describe("picking a TMDB candidate on the Title form", () => {
-	test("makes it the Title's TMDB match", () => {
-		expect(
-			pickTmdbCandidate({ review: "", mainLanguageCode: "" }, thirdMan),
-		).toMatchObject({ tmdbMatch: { mediaType: "movie", tmdbId: 1092 } });
-	});
+/** The Certificate TMDB has for The Third Man's UK release. */
+const pg = { code: "PG", description: "Parental guidance" };
 
-	test("fills a blank review and main Language with TMDB's overview and original language", () => {
+/** The Title form as Staff filled it in to search: just the name. */
+const searched: PickedFields = {
+	name: "third man",
+	yearMade: "",
+	certificationCode: "",
+	review: "",
+	mainLanguageCode: "",
+};
+
+describe("picking a TMDB candidate on the Title form", () => {
+	test("makes it the Title's TMDB match, with TMDB's name and year in place of those searched for", () => {
 		expect(
-			pickTmdbCandidate({ review: " \n", mainLanguageCode: "" }, thirdMan),
+			pickTmdbCandidate({ ...searched, yearMade: "1948" }, thirdMan, pg),
 		).toMatchObject({
-			review: "Holly Martins arrives in post-war Vienna.",
-			mainLanguageCode: "GB",
-			offers: { review: null, mainLanguage: null },
+			tmdbMatch: { mediaType: "movie", tmdbId: 1092 },
+			name: "The Third Man",
+			yearMade: "1949",
 		});
 	});
 
-	test("keeps the review and main Language Staff have, offering TMDB's in their place", () => {
+	test("keeps the year typed when TMDB doesn't know one", () => {
 		expect(
 			pickTmdbCandidate(
-				{ review: "The shop's own review.", mainLanguageCode: "DE" },
+				{ ...searched, yearMade: "1949" },
+				{ ...thirdMan, year: null },
+				pg,
+			),
+		).toMatchObject({ yearMade: "1949" });
+	});
+
+	test("fills a blank Certificate, review and main Language with TMDB's UK certificate, overview and original language", () => {
+		expect(
+			pickTmdbCandidate({ ...searched, review: " \n" }, thirdMan, pg),
+		).toMatchObject({
+			certificationCode: "PG",
+			review: "Holly Martins arrives in post-war Vienna.",
+			mainLanguageCode: "GB",
+			offers: { certification: null, review: null, mainLanguage: null },
+		});
+	});
+
+	test("keeps the Certificate, review and main Language Staff have, offering TMDB's in their place", () => {
+		expect(
+			pickTmdbCandidate(
+				{
+					...searched,
+					certificationCode: "12",
+					review: "The shop's own review.",
+					mainLanguageCode: "DE",
+				},
 				thirdMan,
+				pg,
 			),
 		).toMatchObject({
+			certificationCode: "12",
 			review: "The shop's own review.",
 			mainLanguageCode: "DE",
 			offers: {
+				certification: pg,
 				review: "Holly Martins arrives in post-war Vienna.",
 				mainLanguage: { code: "GB", description: "English" },
 			},
@@ -49,25 +84,34 @@ describe("picking a TMDB candidate on the Title form", () => {
 		expect(
 			pickTmdbCandidate(
 				{
+					...searched,
+					certificationCode: "PG",
 					review: "Holly Martins arrives in post-war Vienna. ",
 					mainLanguageCode: "GB",
 				},
 				thirdMan,
+				pg,
 			),
-		).toMatchObject({ offers: { review: null, mainLanguage: null } });
+		).toMatchObject({
+			offers: { certification: null, review: null, mainLanguage: null },
+		});
 	});
 
 	test("leaves what TMDB doesn't have as it was", () => {
 		expect(
 			pickTmdbCandidate(
-				{ review: "", mainLanguageCode: "DE" },
-				{ ...thirdMan, overview: null, mainLanguage: null },
+				{ ...searched, certificationCode: "", mainLanguageCode: "DE" },
+				{ ...thirdMan, year: null, overview: null, mainLanguage: null },
+				null,
 			),
 		).toEqual({
 			tmdbMatch: { mediaType: "movie", tmdbId: 1092 },
+			name: "The Third Man",
+			yearMade: "",
+			certificationCode: "",
 			review: "",
 			mainLanguageCode: "DE",
-			offers: { review: null, mainLanguage: null },
+			offers: { certification: null, review: null, mainLanguage: null },
 		});
 	});
 });
