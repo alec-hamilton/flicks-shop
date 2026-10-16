@@ -45,6 +45,27 @@ export const confirmVisit = staffFn({ method: "POST" })
 					}),
 				)
 				.default([]),
+			payment: z
+				.object({
+					// Any amount, so part payments and paying ahead into credit both work, and a
+					// negative one is a refund.
+					amountPence: z.int32(),
+					note: z.string().optional(),
+				})
+				.optional(),
+			adjustment: z
+				.object({
+					// Negative for a charge.
+					amountPence: z.int32(),
+					note: z.string(),
+				})
+				// £0 records nothing, so there's nothing to say why about.
+				.refine(
+					({ amountPence, note }) => amountPence === 0 || note.trim() !== "",
+					{ message: "Say why in the adjustment's note." },
+				)
+				.optional(),
+			memberNote: z.string().optional(),
 		}),
 	)
 	.handler(({ data, context }) =>

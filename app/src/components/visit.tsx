@@ -3,38 +3,56 @@ import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
 import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "#/components/ui/select";
+import { Textarea } from "#/components/ui/textarea";
+import {
 	formatDay,
 	formatPence,
+	formatPenceChange,
 	formatShortDay,
 	memberName,
 } from "#/lib/format";
-import { parsePounds } from "#/lib/pounds";
+import { parsePounds, penceAsPounds } from "#/lib/pounds";
 import { cn } from "#/lib/utils";
 import {
+	type Adjustment,
+	type AdjustmentChange,
 	copiesListed,
 	type LabelNotFound,
 	type Line,
 	type LineChange,
+	largePaymentPence,
 	lineRefusal,
+	type MoneyProblem,
+	type Payment,
+	type PaymentChange,
 	type Return,
 	type ReturnChange,
 	returnFee,
 } from "#/lib/visit";
 import type { Refusal, ReturnRefusal } from "#/server/staff/counter.server";
 import type { CopyOut } from "#/server/staff/memberDirectory.server";
+import type { Balance } from "#/server/staff/money.server";
 import type { Overdue } from "#/server/staff/rentalTerms";
 import { useVisit } from "./useVisit";
 
 /**
  * A Member's visit to the counter: Staff tick the Copies they brought back, type the labels of
  * those they're renting, check each return's day and Overdue fee and each line's price and Due
- * date with them, and confirm once (`useVisit`).
+ * date with them, take a payment, add an adjustment or a note about the Member, and confirm once
+ * (`useVisit`).
  */
 export function Visit({
 	memberNumber,
 	copiesOut,
 	today,
 	returning,
+	balance,
 }: {
 	memberNumber: number;
 	/** The Copies the Member has Out, as their page lists them. */
@@ -43,8 +61,12 @@ export function Visit({
 	today: string;
 	/** A Copy Out to tick back in from the start, as when its label was typed on the home screen. */
 	returning: CopyOut | undefined;
+	/** The Member's Balance, as their page has it. */
+	balance: Balance;
 }) {
-	const visit = useVisit(memberNumber, today, returning);
+	const visit = useVisit(memberNumber, today, returning, balance);
+	// A confirm under way sends these as they are, so they hold still until it's done.
+	const confirming = visit.status.is === "confirming";
 	const ticked = new Map(visit.returns.map((ret) => [ret.copy.copyLabel, ret]));
 	const listed = copiesListed(copiesOut, visit);
 
@@ -147,48 +169,118 @@ export function Visit({
 				) : null}
 			</section>
 
-			{visit.returns.length > 0 || visit.lines.length > 0 ? (
-				<div className="flex items-center justify-between gap-4 border-t pt-4">
+			<section className="space-y-4">
+				<h2 className="text-xl font-semibold">Money</h2>
+				<div className="flex flex-wrap items-baseline gap-3">
 					<p>
-						{toDo(visit)}{" "}
-						<span className="font-semibold">
-							Total {formatPence(visit.totalPence)}
-						</span>
+						{visit.amountToPayPence === 0 ? (
+							"Nothing to pay."
+						) : (
+							<>
+								To pay{" "}
+								<span className="font-semibold">
+									{formatPence(visit.amountToPayPence)}
+								</span>
+								, to bring their Balance back to nothing owing.
+							</>
+						)}
 					</p>
-					<div className="flex items-center gap-3">
-						{visit.anyRefused ? (
-							<p className="text-sm text-muted-foreground">
-								Settle or remove what was refused to confirm.
-							</p>
-						) : null}
+					{visit.amountToPayPence > 0 ? (
 						<Button
 							type="button"
-							disabled={!visit.ready || visit.status.is === "confirming"}
-							onClick={() => void visit.confirm()}
+							variant="outline"
+							size="sm"
+							disabled={confirming}
+							onClick={() =>
+								visit.changePayment({
+									amount: penceAsPounds(visit.amountToPayPence),
+								})
+							}
 						>
-							Confirm visit
+							Pay {formatPence(visit.amountToPayPence)}
 						</Button>
-					</div>
+					) : null}
 				</div>
-			) : null}
+				<PaymentFields
+					payment={visit.payment}
+					paymentPence={visit.paymentPence}
+					problem={visit.paymentProblem}
+					large={visit.largePayment}
+					checked={visit.largePaymentChecked}
+					disabled={confirming}
+					onChange={visit.changePayment}
+					onCheck={visit.checkPayment}
+				/>
+				<AdjustmentFields
+					adjustment={visit.adjustment}
+					problem={visit.adjustmentProblem}
+					disabled={confirming}
+					onChange={visit.changeAdjustment}
+				/>
+			</section>
+
+			<section className="max-w-2xl space-y-2">
+				<Label htmlFor="member-note" className="text-xl font-semibold">
+					Note about the Member
+				</Label>
+				<Textarea
+					id="member-note"
+					placeholder="Such as a preference or a warning, with your initials"
+					value={visit.memberNote}
+					disabled={confirming}
+					onChange={(event) => visit.changeMemberNote(event.target.value)}
+				/>
+			</section>
+
+			<div className="flex items-center justify-between gap-4 border-t pt-4">
+				<p>
+					{toDo(visit)}
+					{visit.returns.length > 0 || visit.lines.length > 0 ? (
+						<span className="font-semibold">
+							{" "}
+							Total {formatPence(visit.totalPence)}
+						</span>
+					) : null}
+				</p>
+				<div className="flex items-center gap-3">
+					{visit.anyRefused ? (
+						<p className="text-sm text-muted-foreground">
+							Settle or remove what was refused to confirm.
+						</p>
+					) : null}
+					<Button
+						type="button"
+						disabled={!visit.ready || confirming}
+						onClick={() => void visit.confirm()}
+					>
+						Confirm visit
+					</Button>
+				</div>
+			</div>
 		</div>
 	);
 }
 
 /**
  * What confirming the visit will do, as Staff read it: Booking in 1 (£2.00 Overdue fee), renting
- * 2 (£6.00).
+ * 2 (£6.00), taking £7.00, adjusting the Balance by +£1.00, adding a note.
  */
 function toDo({
 	returns,
 	lines,
 	feesPence,
 	pricesPence,
+	paymentPence,
+	adjustmentPence,
+	memberNote,
 }: {
 	returns: unknown[];
 	lines: unknown[];
 	feesPence: number;
 	pricesPence: number;
+	paymentPence: number | null;
+	adjustmentPence: number | null;
+	memberNote: string;
 }): string {
 	const fees = returns.length === 1 ? "Overdue fee" : "Overdue fees";
 	const parts = [
@@ -198,9 +290,192 @@ function toDo({
 		lines.length > 0
 			? `renting ${lines.length} (${formatPence(pricesPence)})`
 			: null,
+		paymentPence
+			? `${paymentPence < 0 ? "refunding" : "taking"} ${formatPence(Math.abs(paymentPence))}`
+			: null,
+		adjustmentPence
+			? `adjusting the Balance by ${formatPenceChange(adjustmentPence)}`
+			: null,
+		memberNote.trim() !== "" ? "adding a note" : null,
 	].filter((part) => part !== null);
+	if (parts.length === 0) {
+		return "Nothing to confirm yet.";
+	}
 	const sentence = parts.join(", ");
 	return `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}.`;
+}
+
+/**
+ * The payment: its amount, negative for a refund, and a note. A large one has Staff say it's
+ * right before it can be sent.
+ */
+function PaymentFields({
+	payment,
+	paymentPence,
+	problem,
+	large,
+	checked,
+	disabled,
+	onChange,
+	onCheck,
+}: {
+	payment: Payment;
+	/** Its amount in pence, or null if what's typed isn't one. */
+	paymentPence: number | null;
+	problem: MoneyProblem | null;
+	/** Whether it's large enough that Staff must say it's right. */
+	large: boolean;
+	/** Whether Staff said it's right. */
+	checked: boolean;
+	disabled: boolean;
+	onChange: (change: PaymentChange) => void;
+	onCheck: (checked: boolean) => void;
+}) {
+	return (
+		<div className="space-y-2">
+			<div className="flex flex-wrap items-end gap-4">
+				<div className="space-y-1">
+					<Label htmlFor="payment-amount">Payment (£)</Label>
+					<Input
+						id="payment-amount"
+						autoComplete="off"
+						inputMode="decimal"
+						aria-describedby="payment-hint"
+						value={payment.amount}
+						aria-invalid={problem === "notAnAmount" || problem === "noAmount"}
+						disabled={disabled}
+						onChange={(event) => onChange({ amount: event.target.value })}
+						className="w-28 tabular-nums"
+					/>
+				</div>
+				<div className="min-w-48 max-w-xl flex-1 space-y-1">
+					<Label htmlFor="payment-note">Note</Label>
+					<Input
+						id="payment-note"
+						autoComplete="off"
+						placeholder="Such as “Online top-up, 14 Oct”, with your initials"
+						value={payment.note}
+						disabled={disabled}
+						onChange={(event) => onChange({ note: event.target.value })}
+					/>
+				</div>
+			</div>
+			{problem === "notAnAmount" ? (
+				<p className="text-sm text-destructive">
+					Type an amount in pounds, such as 5.00, or -5.00 for a refund.
+				</p>
+			) : problem === "noAmount" ? (
+				<p className="text-sm text-destructive">
+					Type the amount paid, or clear the note.
+				</p>
+			) : (
+				<p id="payment-hint" className="text-sm text-muted-foreground">
+					Any amount: part of what's owed, or more to pay ahead. Negative for a
+					refund.
+				</p>
+			)}
+			{large && paymentPence !== null ? (
+				<div
+					role="alert"
+					className="flex items-center gap-2 rounded-md border border-destructive/50 bg-destructive/10 p-3"
+				>
+					<input
+						id="payment-checked"
+						type="checkbox"
+						checked={checked}
+						disabled={disabled}
+						onChange={(event) => onCheck(event.target.checked)}
+						className="size-4 accent-primary"
+					/>
+					<Label htmlFor="payment-checked">
+						That's more than {formatPence(largePaymentPence)}. Tick to say{" "}
+						{paymentPence < 0 ? "a refund of" : "a payment of"}{" "}
+						{formatPence(Math.abs(paymentPence))} is right.
+					</Label>
+				</div>
+			) : null}
+		</div>
+	);
+}
+
+/** The adjustment: a credit or a charge, its amount, and why. */
+function AdjustmentFields({
+	adjustment,
+	problem,
+	disabled,
+	onChange,
+}: {
+	adjustment: Adjustment;
+	problem: MoneyProblem | null;
+	disabled: boolean;
+	onChange: (change: AdjustmentChange) => void;
+}) {
+	return (
+		<div className="space-y-2">
+			<div className="flex flex-wrap items-end gap-4">
+				<div className="space-y-1">
+					<Label htmlFor="adjustment-kind">Adjustment</Label>
+					<Select
+						value={adjustment.kind}
+						disabled={disabled}
+						onValueChange={(kind) =>
+							onChange({ kind: kind as Adjustment["kind"] })
+						}
+					>
+						<SelectTrigger id="adjustment-kind" className="w-28">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							<SelectItem value="credit">Credit</SelectItem>
+							<SelectItem value="charge">Charge</SelectItem>
+						</SelectContent>
+					</Select>
+				</div>
+				<div className="space-y-1">
+					<Label htmlFor="adjustment-amount">Amount (£)</Label>
+					<Input
+						id="adjustment-amount"
+						autoComplete="off"
+						inputMode="decimal"
+						value={adjustment.amount}
+						aria-invalid={problem === "notAnAmount" || problem === "noAmount"}
+						disabled={disabled}
+						onChange={(event) => onChange({ amount: event.target.value })}
+						className="w-28 tabular-nums"
+					/>
+				</div>
+				<div className="min-w-48 max-w-xl flex-1 space-y-1">
+					<Label htmlFor="adjustment-note">Why</Label>
+					<Input
+						id="adjustment-note"
+						autoComplete="off"
+						placeholder="Such as “Goodwill for a scratched disc”, with your initials"
+						value={adjustment.note}
+						aria-invalid={problem === "noNote"}
+						disabled={disabled}
+						onChange={(event) => onChange({ note: event.target.value })}
+					/>
+				</div>
+			</div>
+			{problem ? (
+				<p className="text-sm text-destructive">
+					{adjustmentProblemText(problem)}
+				</p>
+			) : null}
+		</div>
+	);
+}
+
+/** Why the adjustment as typed can't be sent, as Staff read it. */
+function adjustmentProblemText(problem: MoneyProblem): string {
+	switch (problem) {
+		case "notAnAmount":
+			return "Type an amount in pounds, such as 2.00: Credit or Charge says which way.";
+		case "noAmount":
+			return "Type the adjustment's amount, or clear why.";
+		case "noNote":
+			return "Say why, with your initials: every adjustment needs it.";
+	}
 }
 
 /**

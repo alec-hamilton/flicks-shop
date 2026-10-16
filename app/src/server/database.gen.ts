@@ -195,6 +195,9 @@ export interface ShopBalanceEntry {
    */
   kind: string;
   member_id: number;
+  /**
+   * What Staff wrote about the entry, such as that a payment was an online top-up. Every adjustment has one, saying why.
+   */
   note: string | null;
   /**
    * When it happened. An opening entry is dated at the legacy data's as-of time.

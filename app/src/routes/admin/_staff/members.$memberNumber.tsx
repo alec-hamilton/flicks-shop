@@ -69,6 +69,7 @@ function MemberPage() {
 				returning={member.copiesOut.find(
 					(copy) => copy.copyLabel === returning,
 				)}
+				balance={member.balance}
 			/>
 
 			<MemberNotes notes={member.notes} />

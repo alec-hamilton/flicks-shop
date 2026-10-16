@@ -5,7 +5,9 @@ import type {
 	RentalLine,
 } from "#/server/staff/counter.server";
 import type { CopyOut } from "#/server/staff/memberDirectory.server";
+import type { Balance } from "#/server/staff/money.server";
 import {
+	amountToPay,
 	confirmationOf,
 	copiesListed,
 	type Line,
@@ -660,7 +662,7 @@ describe("a line for a Copy the Member has Out", () => {
 		]);
 		expect(summaryOf(before)).toMatchObject({ anyRefused: true, ready: false });
 		expect(after.lines.map((line) => lineRefusal(after, line))).toEqual([null]);
-		expect(summaryOf(after)).toEqual({
+		expect(summaryOf(after)).toMatchObject({
 			feesPence: 400,
 			pricesPence: 300,
 			totalPence: 400 + 300,
@@ -756,5 +758,327 @@ describe("what confirming a visit sends", () => {
 		});
 
 		expect(confirmationOf(visit)).toBeNull();
+	});
+});
+
+describe("a payment", () => {
+	test("starts with nothing typed, and is sent in pence with its note, even with nothing rented or returned", () => {
+		expect(newVisit.payment).toMatchObject({ amount: "", note: "" });
+
+		const visit = visitAfterAll({
+			type: "paymentChanged",
+			change: { amount: "£5", note: "Online top-up, 14 Oct. JB" },
+		});
+
+		expect(confirmationOf(visit)).toEqual({
+			returns: [],
+			rentals: [],
+			payment: { amountPence: 500, note: "Online top-up, 14 Oct. JB" },
+		});
+	});
+
+	test.each([
+		["-3.50", -350],
+		["-£3.50", -350],
+		[" -3 ", -300],
+	])("typed negative, as %s, is sent as a refund", (amount, amountPence) => {
+		const visit = visitAfterAll({ type: "paymentChanged", change: { amount } });
+
+		expect(confirmationOf(visit)?.payment).toEqual({ amountPence, note: "" });
+	});
+
+	test.each([
+		["isn't an amount", "four"],
+		["has two minus signs", "--3"],
+	])("that %s can't be confirmed", (_, amount) => {
+		const visit = visitAfterAll(found(copy("1234-XA")), {
+			type: "paymentChanged",
+			change: { amount },
+		});
+
+		expect(summaryOf(visit)).toMatchObject({
+			paymentPence: null,
+			paymentProblem: "notAnAmount",
+			ready: false,
+		});
+		expect(confirmationOf(visit)).toBeNull();
+	});
+
+	test.each([
+		["nothing typed", ""],
+		["£0", "0.00"],
+	])("with a note but %s as its amount can't be confirmed, so the note isn't lost", (_, amount) => {
+		const visit = visitAfterAll(found(copy("1234-XA")), {
+			type: "paymentChanged",
+			change: { amount, note: "Online top-up. JB" },
+		});
+
+		expect(summaryOf(visit)).toMatchObject({
+			paymentProblem: "noAmount",
+			ready: false,
+		});
+	});
+
+	test.each([
+		["£400", 40000],
+		["a refund of £90.01", -9001],
+	])("of more than £90, as %s, isn't sent until Staff say it's right, and asks again once its amount changes", (_, amountPence) => {
+		const typed = visitAfterAll({
+			type: "paymentChanged",
+			change: { amount: (amountPence / 100).toFixed(2) },
+		});
+		const checked = visitAfter(typed, {
+			type: "paymentChecked",
+			checked: true,
+		});
+
+		expect(summaryOf(typed)).toMatchObject({
+			largePayment: true,
+			largePaymentChecked: false,
+			ready: false,
+		});
+		expect(confirmationOf(typed)).toBeNull();
+		expect(summaryOf(checked)).toMatchObject({
+			largePayment: true,
+			largePaymentChecked: true,
+			ready: true,
+		});
+		expect(confirmationOf(checked)?.payment).toEqual({ amountPence, note: "" });
+		expect(
+			confirmationOf(
+				visitAfter(checked, {
+					type: "paymentChanged",
+					change: { amount: "500.00" },
+				}),
+			),
+		).toBeNull();
+		expect(
+			confirmationOf(
+				visitAfter(checked, { type: "paymentChecked", checked: false }),
+			),
+		).toBeNull();
+		expect(
+			confirmationOf(
+				visitAfter(checked, {
+					type: "paymentChanged",
+					change: { note: "Paying ahead for the month. JB" },
+				}),
+			),
+		).not.toBeNull();
+	});
+
+	test.each([
+		["£90", "90"],
+		["a refund of £90", "-90"],
+	])("of £90 or less, as %s, needs no check", (_, amount) => {
+		const visit = visitAfterAll({ type: "paymentChanged", change: { amount } });
+
+		expect(summaryOf(visit)).toMatchObject({
+			largePayment: false,
+			ready: true,
+		});
+	});
+});
+
+describe("an adjustment", () => {
+	test.each([
+		["credit", 250],
+		["charge", -250],
+	] as const)("as a %s is sent in pence, with why", (kind, amountPence) => {
+		expect(newVisit.adjustment).toEqual({
+			kind: "credit",
+			amount: "",
+			note: "",
+		});
+
+		const visit = visitAfterAll({
+			type: "adjustmentChanged",
+			change: { kind, amount: "2.50", note: "Lost case, agreed with Dave. JB" },
+		});
+
+		expect(confirmationOf(visit)).toEqual({
+			returns: [],
+			rentals: [],
+			adjustment: { amountPence, note: "Lost case, agreed with Dave. JB" },
+		});
+	});
+
+	test.each([
+		["an amount but no note", "2.50", "  ", "noNote"],
+		["a note but no amount", "", "Lost case. JB", "noAmount"],
+		["a note but £0", "0", "Lost case. JB", "noAmount"],
+		["an amount that isn't one", "two", "Lost case. JB", "notAnAmount"],
+		[
+			"a minus sign, as its credit or charge gives its sign",
+			"-2.50",
+			"Lost case. JB",
+			"notAnAmount",
+		],
+	])("with %s can't be confirmed", (_, amount, note, adjustmentProblem) => {
+		const visit = visitAfterAll(found(copy("1234-XA")), {
+			type: "adjustmentChanged",
+			change: { amount, note },
+		});
+
+		expect(summaryOf(visit)).toMatchObject({ adjustmentProblem, ready: false });
+		expect(confirmationOf(visit)).toBeNull();
+	});
+});
+
+describe("a note about the Member", () => {
+	test("starts with nothing typed, and is sent as typed, even with nothing else to confirm", () => {
+		expect(newVisit.memberNote).toBe("");
+
+		const visit = visitAfterAll({
+			type: "memberNoteChanged",
+			note: "Moving house in November: check the address. JB",
+		});
+
+		expect(confirmationOf(visit)).toEqual({
+			returns: [],
+			rentals: [],
+			memberNote: "Moving house in November: check the address. JB",
+		});
+	});
+
+	test("of only spaces is nothing to confirm, and isn't sent", () => {
+		const blank = visitAfterAll({ type: "memberNoteChanged", note: "  " });
+
+		expect(summaryOf(blank).ready).toBe(false);
+		expect(
+			confirmationOf(visitAfter(blank, found(copy("1234-XA")))),
+		).not.toHaveProperty("memberNote");
+	});
+});
+
+describe("confirming money and a note", () => {
+	const typed = visitAfterAll(
+		found(copy("1234-XA")),
+		{ type: "paymentChanged", change: { amount: "100", note: "Cash. JB" } },
+		{ type: "paymentChecked", checked: true },
+		{
+			type: "adjustmentChanged",
+			change: { kind: "charge", amount: "1", note: "Lost case. JB" },
+		},
+		{ type: "memberNoteChanged", note: "Prefers Blu-ray. JB" },
+		{ type: "confirming" },
+	);
+
+	test("recorded, clears the payment, adjustment and note, which it sent", () => {
+		const visit = visitAfter(typed, {
+			type: "confirmed",
+			sent: { returns: [], rentals: ["1234-XA"] },
+		});
+
+		expect(visit).toMatchObject({
+			payment: newVisit.payment,
+			adjustment: newVisit.adjustment,
+			memberNote: "",
+		});
+	});
+
+	test.each<[string, VisitEvent]>([
+		["payment", { type: "paymentChanged", change: { amount: "50" } }],
+		["payment's check", { type: "paymentChecked", checked: false }],
+		["adjustment", { type: "adjustmentChanged", change: { amount: "2" } }],
+		["note", { type: "memberNoteChanged", note: "Typed late. JB" }],
+	])("under way, leaves the %s as it was sent, so a confirm recorded clears only what it sent", (_, change) => {
+		expect(visitAfter(typed, change)).toBe(typed);
+	});
+
+	test("refused, keeps them as they were, for the next confirm", () => {
+		const visit = visitAfter(typed, {
+			type: "refused",
+			sent: { returns: [], rentals: ["1234-XA"] },
+			refusals: {
+				returns: [],
+				rentals: [{ copyLabel: "1234-XA", refusal: damaged }],
+			},
+		});
+
+		expect(visit).toMatchObject({
+			payment: typed.payment,
+			adjustment: typed.adjustment,
+			memberNote: typed.memberNote,
+		});
+	});
+});
+
+describe("the amount to pay", () => {
+	/** 1234-XA brought back three days Overdue, £4 by the rule, and 1234-XB going out at £3. */
+	const charges: VisitEvent[] = [
+		ticked(copyOut("1234-XA")),
+		found(copy("1234-XB")),
+	];
+
+	test.each<[string, Balance, VisitEvent[], number]>([
+		[
+			"brings a Member who owes back to zero after the visit's charges",
+			{ state: "owing", pence: 200 },
+			charges,
+			900,
+		],
+		[
+			"is what the visit's charges leave owing after a Member's credit",
+			{ state: "inCredit", pence: 200 },
+			charges,
+			500,
+		],
+		[
+			"is nothing for a Member in credit by more than the visit's charges",
+			{ state: "inCredit", pence: 1000 },
+			charges,
+			0,
+		],
+		[
+			"is nothing for a Member in credit with nothing charged",
+			{ state: "inCredit", pence: 1000 },
+			[],
+			0,
+		],
+		[
+			"is what a Member owes with nothing charged",
+			{ state: "owing", pence: 200 },
+			[],
+			200,
+		],
+		[
+			"is lowered by an adjustment that's a credit",
+			{ state: "clear", pence: 0 },
+			[
+				...charges,
+				{
+					type: "adjustmentChanged",
+					change: { kind: "credit", amount: "1.50", note: "Goodwill. JB" },
+				},
+			],
+			550,
+		],
+		[
+			"is raised by an adjustment that's a charge",
+			{ state: "clear", pence: 0 },
+			[
+				...charges,
+				{
+					type: "adjustmentChanged",
+					change: { kind: "charge", amount: "1.50", note: "Lost case. JB" },
+				},
+			],
+			850,
+		],
+		[
+			"leaves out a line that's refused",
+			{ state: "clear", pence: 0 },
+			[...charges, found(copy("1234-XC", { refusal: damaged }))],
+			700,
+		],
+		[
+			"leaves out a payment already typed",
+			{ state: "owing", pence: 200 },
+			[...charges, { type: "paymentChanged", change: { amount: "5" } }],
+			900,
+		],
+	])("%s", (_, balance, events, pence) => {
+		expect(amountToPay(visitAfterAll(...events), balance)).toBe(pence);
 	});
 });

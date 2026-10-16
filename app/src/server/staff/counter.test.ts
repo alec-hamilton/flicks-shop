@@ -1325,6 +1325,323 @@ describe("a visit with returns and Rentals", () => {
 	});
 });
 
+describe("a payment", () => {
+	test("raises the Member's Balance by its amount, as a payment Balance entry with its note, even with nothing rented or returned", async () => {
+		const shop = await testShop();
+		const member = await shop.member({ member_number: 4411 });
+		await shop.balanceEntry(member, -200);
+
+		const confirmed = await shop.call(() =>
+			confirmVisit({
+				data: {
+					memberNumber: 4411,
+					payment: { amountPence: 500, note: " Online top-up, 14 Oct. JB " },
+				},
+			}),
+		);
+
+		expect(confirmed).toEqual({
+			confirmed: true,
+			balance: { state: "inCredit", pence: 300 },
+		});
+		expect(
+			(await shop.call(() => memberPage({ data: { memberNumber: 4411 } })))
+				?.balanceEntries,
+		).toMatchObject([
+			{
+				kind: "payment",
+				amountPence: 500,
+				date: "2026-10-15",
+				note: "Online top-up, 14 Oct. JB",
+				rental: null,
+				balanceAfter: { state: "inCredit", pence: 300 },
+			},
+			{ kind: "opening" },
+		]);
+	});
+
+	test("that's negative lowers the Member's Balance, as a refund", async () => {
+		const shop = await testShop();
+		const member = await shop.member({ member_number: 4411 });
+		await shop.balanceEntry(member, 500);
+
+		const confirmed = await shop.call(() =>
+			confirmVisit({
+				data: { memberNumber: 4411, payment: { amountPence: -300 } },
+			}),
+		);
+
+		expect(confirmed).toEqual({
+			confirmed: true,
+			balance: { state: "inCredit", pence: 200 },
+		});
+		expect(
+			(await shop.call(() => memberPage({ data: { memberNumber: 4411 } })))
+				?.balanceEntries,
+		).toMatchObject([
+			{ kind: "payment", amountPence: -300, note: null },
+			{ kind: "opening" },
+		]);
+	});
+
+	test("of £0 records nothing", async () => {
+		const shop = await testShop();
+		const member = await shop.member({ member_number: 4411 });
+		await shop.balanceEntry(member, -200);
+
+		const confirmed = await shop.call(() =>
+			confirmVisit({
+				data: {
+					memberNumber: 4411,
+					payment: { amountPence: 0, note: "Nothing today. JB" },
+				},
+			}),
+		);
+
+		expect(confirmed).toEqual({
+			confirmed: true,
+			balance: { state: "owing", pence: 200 },
+		});
+		expect(
+			(await shop.call(() => memberPage({ data: { memberNumber: 4411 } })))
+				?.balanceEntries,
+		).toMatchObject([{ kind: "opening" }]);
+	});
+});
+
+describe("an adjustment", () => {
+	test.each([
+		["a credit", 150, { state: "inCredit", pence: 50 }],
+		["a charge", -150, { state: "owing", pence: 250 }],
+	])("as %s changes the Member's Balance by its amount, as an adjustment Balance entry with its note", async (_, amountPence, balance) => {
+		const shop = await testShop();
+		const member = await shop.member({ member_number: 4411 });
+		await shop.balanceEntry(member, -100);
+
+		const confirmed = await shop.call(() =>
+			confirmVisit({
+				data: {
+					memberNumber: 4411,
+					adjustment: {
+						amountPence,
+						note: " Lost case, agreed with Dave. JB ",
+					},
+				},
+			}),
+		);
+
+		expect(confirmed).toEqual({ confirmed: true, balance });
+		expect(
+			(await shop.call(() => memberPage({ data: { memberNumber: 4411 } })))
+				?.balanceEntries,
+		).toMatchObject([
+			{
+				kind: "adjustment",
+				amountPence,
+				date: "2026-10-15",
+				note: "Lost case, agreed with Dave. JB",
+				rental: null,
+				balanceAfter: balance,
+			},
+			{ kind: "opening" },
+		]);
+	});
+
+	test.each([
+		["no note", ""],
+		["a note of only spaces", "   "],
+	])("with %s is refused, and nothing of the visit is recorded", async (_, note) => {
+		const shop = await testShop();
+		const member = await shop.member({ member_number: 4411 });
+		await shop.balanceEntry(member, -100);
+		await shop.copy({ label: "1234-XA" });
+
+		await expect(
+			shop.call(() =>
+				confirmVisit({
+					data: {
+						memberNumber: 4411,
+						rentals: [
+							{
+								copyLabel: "1234-XA",
+								rentalPricePence: 300,
+								dueDate: "2026-10-22",
+							},
+						],
+						adjustment: { amountPence: 150, note },
+					},
+				}),
+			),
+		).rejects.toThrow("Say why in the adjustment's note.");
+		expect(
+			await shop.call(() => memberPage({ data: { memberNumber: 4411 } })),
+		).toMatchObject({
+			balance: { state: "owing", pence: 100 },
+			balanceEntries: [{ kind: "opening" }],
+			copiesOut: [],
+		});
+	});
+
+	test("of £0 records nothing, and needs no note", async () => {
+		const shop = await testShop();
+		const member = await shop.member({ member_number: 4411 });
+		await shop.balanceEntry(member, -100);
+
+		const confirmed = await shop.call(() =>
+			confirmVisit({
+				data: { memberNumber: 4411, adjustment: { amountPence: 0, note: "" } },
+			}),
+		);
+
+		expect(confirmed).toEqual({
+			confirmed: true,
+			balance: { state: "owing", pence: 100 },
+		});
+		expect(
+			(await shop.call(() => memberPage({ data: { memberNumber: 4411 } })))
+				?.balanceEntries,
+		).toMatchObject([{ kind: "opening" }]);
+	});
+});
+
+describe("a note Staff add about the Member", () => {
+	test("is on their page as typed, newest first, and nothing typed adds none", async () => {
+		const shop = await testShop();
+		const member = await shop.member({ member_number: 4411 });
+		await shop.note(
+			{ member },
+			{
+				text: "Prefers Blu-ray.",
+				created_at: new Date("2026-09-01T12:00:00+01:00"),
+			},
+		);
+
+		await shop.call(() =>
+			confirmVisit({
+				data: {
+					memberNumber: 4411,
+					memberNote: " Moving house in November: check the address. JB ",
+				},
+			}),
+		);
+		await shop.call(() =>
+			confirmVisit({ data: { memberNumber: 4411, memberNote: "  " } }),
+		);
+
+		expect(
+			(await shop.call(() => memberPage({ data: { memberNumber: 4411 } })))
+				?.notes,
+		).toEqual([
+			{
+				text: "Moving house in November: check the address. JB",
+				writtenDate: "2026-10-15",
+			},
+			{ text: "Prefers Blu-ray.", writtenDate: "2026-09-01" },
+		]);
+	});
+});
+
+describe("a visit with money and a note too", () => {
+	/** Member 4411 owing £2, with 1234-XA Out, three days Overdue today: £2 by the rule. */
+	async function withOverdueCopy() {
+		const shop = await testShop();
+		const member = await shop.member({ member_number: 4411 });
+		await shop.balanceEntry(member, -200);
+		await shop.rental(member, await shop.copy({ label: "1234-XA" }), {
+			out_at: new Date("2026-10-05T17:00:00+01:00"),
+			due_at: new Date("2026-10-12T17:00:00+01:00"),
+		});
+		await shop.copy({ label: "1234-XB" });
+		return shop;
+	}
+
+	const money = {
+		adjustment: {
+			amountPence: 100,
+			note: "Goodwill for the scratched disc. JB",
+		},
+		payment: { amountPence: 600 },
+		memberNote: "Asked us to look out for the director's cut. JB",
+	};
+
+	test("records it all together: returns, Rentals, then the adjustment, then the payment, and the note", async () => {
+		const shop = await withOverdueCopy();
+
+		const confirmed = await shop.call(() =>
+			confirmVisit({
+				data: {
+					memberNumber: 4411,
+					returns: [{ copyLabel: "1234-XA", returnedDate: "2026-10-15" }],
+					rentals: [
+						{
+							copyLabel: "1234-XB",
+							rentalPricePence: 300,
+							dueDate: "2026-10-22",
+						},
+					],
+					...money,
+				},
+			}),
+		);
+
+		expect(confirmed).toEqual({
+			confirmed: true,
+			balance: { state: "clear", pence: 0 },
+		});
+		expect(
+			await shop.call(() => memberPage({ data: { memberNumber: 4411 } })),
+		).toMatchObject({
+			balance: { state: "clear", pence: 0 },
+			balanceEntries: [
+				{ kind: "payment", amountPence: 600 },
+				{ kind: "adjustment", amountPence: 100 },
+				{ kind: "charge", amountPence: -300 },
+				{ kind: "charge", amountPence: -200 },
+				{ kind: "opening", amountPence: -200 },
+			],
+			copiesOut: [{ copyLabel: "1234-XB" }],
+			notes: [{ text: "Asked us to look out for the director's cut. JB" }],
+		});
+	});
+
+	test("with a Rental refused records none of it", async () => {
+		const shop = await withOverdueCopy();
+		await shop.copy({ label: "1234-XC", state: "damaged" });
+
+		const confirmed = await shop.call(() =>
+			confirmVisit({
+				data: {
+					memberNumber: 4411,
+					returns: [{ copyLabel: "1234-XA", returnedDate: "2026-10-15" }],
+					rentals: [
+						{
+							copyLabel: "1234-XB",
+							rentalPricePence: 300,
+							dueDate: "2026-10-22",
+						},
+						{
+							copyLabel: "1234-XC",
+							rentalPricePence: 300,
+							dueDate: "2026-10-22",
+						},
+					],
+					...money,
+				},
+			}),
+		);
+
+		expect(confirmed).toMatchObject({ confirmed: false });
+		expect(
+			await shop.call(() => memberPage({ data: { memberNumber: 4411 } })),
+		).toMatchObject({
+			balance: { state: "owing", pence: 200 },
+			balanceEntries: [{ kind: "opening" }],
+			copiesOut: [{ copyLabel: "1234-XA" }],
+			notes: [],
+		});
+	});
+});
+
 describe("a Copy label typed to return it", () => {
 	test("finds the Member it's Out to, typed as at the counter, so their page can open with it ready to book in", async () => {
 		const shop = await testShop();
