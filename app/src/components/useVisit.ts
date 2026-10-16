@@ -1,20 +1,42 @@
 import { useRouter } from "@tanstack/react-router";
 import { useReducer } from "react";
-import { parsePounds } from "#/lib/pounds";
-import { type LineChange, newVisit, summaryOf, visitAfter } from "#/lib/visit";
+import {
+	confirmationOf,
+	type LineChange,
+	newVisit,
+	type ReturnChange,
+	type Sent,
+	summaryOf,
+	visitAfter,
+} from "#/lib/visit";
 import { confirmVisit, findCopies } from "#/server/staff/counter";
+import type { CopyOut } from "#/server/staff/memberDirectory.server";
 import { useStaffFn } from "./useStaffFn";
 
 /**
- * A Member's visit to the counter, held in the browser until Staff confirm it: its lines, the
- * labels typed that no Copy has, where it stands, what its lines come to, and what Staff can do
- * to it. Confirming records all of it or, if any line is refused, none of it.
+ * A Member's visit to the counter, held in the browser until Staff confirm it: the Copies Out
+ * ticked back in, its lines, the labels typed that no Copy has, where it stands, what it comes to,
+ * and what Staff can do to it. Confirming records all of it or, if anything is refused, none of
+ * it. Returns are on `today` unless Staff set an earlier day, and it starts with `returning`
+ * ticked back in, if given.
  */
-export function useVisit(memberNumber: number) {
+export function useVisit(
+	memberNumber: number,
+	today: string,
+	returning: CopyOut | undefined,
+) {
 	const router = useRouter();
 	const find = useStaffFn(findCopies);
 	const record = useStaffFn(confirmVisit);
-	const [visit, dispatch] = useReducer(visitAfter, newVisit);
+	const [visit, dispatch] = useReducer(visitAfter, returning, (copy) =>
+		copy
+			? visitAfter(newVisit, {
+					type: "returnTicked",
+					copy,
+					returnedDate: today,
+				})
+			: newVisit,
+	);
 
 	/**
 	 * What a Staff function call gives, or undefined if it failed, when Staff are told what
@@ -35,7 +57,20 @@ export function useVisit(memberNumber: number) {
 
 	return {
 		...visit,
-		...summaryOf(visit.lines),
+		...summaryOf(visit),
+
+		/** Ticks a Copy Out back in, returned today unless Staff set an earlier day. */
+		tickReturn(copy: CopyOut) {
+			dispatch({ type: "returnTicked", copy, returnedDate: today });
+		},
+
+		untickReturn(copyLabel: string) {
+			dispatch({ type: "returnUnticked", copyLabel });
+		},
+
+		changeReturn(copyLabel: string, change: ReturnChange) {
+			dispatch({ type: "returnChanged", copyLabel, change });
+		},
 
 		/** Adds the Copies with the labels typed as lines, each once, and lists the labels no Copy has. */
 		async addCopies(labels: string) {
@@ -60,25 +95,23 @@ export function useVisit(memberNumber: number) {
 			dispatch({ type: "labelDismissed", copyLabel });
 		},
 
-		/** Records the visit, then has the page show the Member's Copies Out and Balance as they are. */
+		/**
+		 * Records the visit, then has the page show the Member's Copies Out and Balance as they are.
+		 * Nothing, if it can't be confirmed yet.
+		 */
 		async confirm() {
-			const rentals = visit.lines.flatMap((line) => {
-				const rentalPricePence = parsePounds(line.price);
-				return rentalPricePence === null
-					? []
-					: [
-							{
-								copyLabel: line.copy.copyLabel,
-								rentalPricePence,
-								dueDate: line.dueDate,
-							},
-						];
-			});
-			const sent = rentals.map((rental) => rental.copyLabel);
+			const confirmation = confirmationOf(visit);
+			if (!confirmation) {
+				return;
+			}
+			const sent: Sent = {
+				returns: confirmation.returns.map((ret) => ret.copyLabel),
+				rentals: confirmation.rentals.map((rental) => rental.copyLabel),
+			};
 			dispatch({ type: "confirming" });
 			const recorded = await telling(
 				"Couldn't confirm the visit, so nothing was recorded. Try again.",
-				() => record({ data: { memberNumber, rentals } }),
+				() => record({ data: { memberNumber, ...confirmation } }),
 			);
 			if (recorded === undefined) {
 				return;

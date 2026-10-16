@@ -7,7 +7,7 @@ import {
 	onDayInBristolAtTimeOf,
 } from "./days";
 import { type Balance, chargeForRental, memberBalance } from "./money.server";
-import { backCatalogueTerms } from "./rentalTerms";
+import { backCatalogueTerms, overdueOn } from "./rentalTerms";
 
 /** A Copy for a Member to rent, as a line of their visit for Staff to check with them. */
 export type RentalLine = {
@@ -238,28 +238,75 @@ function titleNumberOf(label: string): number | null {
 	return digits ? Number(digits[0]) : null;
 }
 
-/**
- * The Copy labels typed, separated by spaces, each once in the order typed and as Copy labels are
- * written: uppercased, with the hyphen after the Title number added if it was left out, so
- * "1234xa" is 1234-XA.
- */
+/** The Copy labels typed, separated by spaces, each once in the order typed, as written. */
 function copyLabelsTyped(typed: string): string[] {
 	const labels = typed
 		.split(/\s+/)
 		.filter((label) => label !== "")
-		.map((label) => label.toUpperCase().replace(/^(\d+)(?=[^\d-])/, "$1-"));
+		.map(copyLabelTyped);
 	return [...new Set(labels)];
+}
+
+/**
+ * A Copy label typed, as Copy labels are written: without spaces at either end, uppercased, with
+ * the hyphen after the Title number added if it was left out, so "1234xa" is 1234-XA.
+ */
+function copyLabelTyped(typed: string): string {
+	return typed
+		.trim()
+		.toUpperCase()
+		.replace(/^(\d+)(?=[^\d-])/, "$1-");
+}
+
+/** What a Copy label typed to book its Copy in found. */
+export type CopyOutFound =
+	/** Its Copy, Out to the Member with this Member number. */
+	| { found: "out"; copyLabel: string; memberNumber: number }
+	/** Its Copy, which isn't Out, so there's nothing to book in. */
+	| { found: "notOut"; copyLabel: string }
+	/** No Copy has it. */
+	| { found: "none"; copyLabel: string };
+
+/** Who has the Copy with the label typed Out, for Staff to book it in on their page. */
+export async function findCopyOut(
+	db: ShopStaffDatabase,
+	typed: string,
+): Promise<CopyOutFound> {
+	const copyLabel = copyLabelTyped(typed);
+	const copy = await copiesLabelled(db, [copyLabel]).executeTakeFirst();
+	if (!copy) {
+		return { found: "none", copyLabel };
+	}
+	if (copy.out_member_number === null) {
+		return { found: "notOut", copyLabel };
+	}
+	return { found: "out", copyLabel, memberNumber: copy.out_member_number };
 }
 
 /** A visit to the counter, as Staff confirm it. */
 export type Visit = {
 	memberNumber: number;
+	/** The Copies the Member brought back, each Out to them. */
+	returns: {
+		copyLabel: string;
+		/** The day it came back, in Bristol as YYYY-MM-DD. */
+		returnedDate: string;
+		/**
+		 * The Overdue fee Staff agreed, in pence, if they changed the one the rule gives on the day it
+		 * came back: 0 waives it.
+		 */
+		overdueFeePence?: number | undefined;
+		/** What Staff wrote about how it came back, such as "scratched on return", if anything. */
+		note?: string | undefined;
+	}[];
 	/** The Copies the Member rents, each with the price and Due date Staff agreed with them. */
 	rentals: {
 		copyLabel: string;
 		rentalPricePence: number;
 		/** In Bristol, as YYYY-MM-DD. */
 		dueDate: string;
+		/** What Staff wrote about how it went out, if anything. */
+		note?: string | undefined;
 	}[];
 };
 
@@ -270,16 +317,37 @@ export type VisitConfirmed =
 			/** The Member's Balance after it. */
 			balance: Balance;
 	  }
-	/** Nothing of it was recorded, since these lines were refused. */
-	| { confirmed: false; refusals: LineRefused[] };
+	/** Nothing of it was recorded, since these of its Rentals and returns were refused. */
+	| { confirmed: false; refusals: VisitRefusals };
+
+/** The Rentals and returns of a visit that were refused. */
+export type VisitRefusals = {
+	rentals: LineRefused[];
+	returns: ReturnRefused[];
+};
 
 /** A line of a visit that was refused, by its Copy label, and why. */
 export type LineRefused = { copyLabel: string; refusal: Refusal };
 
-/** Rolls a visit back, since lines of it were refused. */
+/** A return of a visit that was refused, by its Copy label, and why. */
+export type ReturnRefused = { copyLabel: string; refusal: ReturnRefusal };
+
+/** Why a Copy can't be booked in. */
+export type ReturnRefusal =
+	/**
+	 * It isn't Out to the Member: it was booked in already, or ended or rented to someone else
+	 * since, or no Copy has its label.
+	 */
+	| { refused: "notOut" }
+	/** Its return day is before the day its Rental went out. */
+	| { refused: "returnBeforeOut" }
+	/** Its return day is after today. */
+	| { refused: "returnAfterToday" };
+
+/** Rolls a visit back, since some of it was refused. */
 class VisitRefused extends Error {
-	constructor(readonly refusals: LineRefused[]) {
-		super("Lines of the visit were refused.");
+	constructor(readonly refusals: VisitRefusals) {
+		super("Some of the visit was refused.");
 	}
 }
 
@@ -304,14 +372,21 @@ export async function confirmVisit(
 			if (!member) {
 				return null;
 			}
-			const refusals: LineRefused[] = [];
+			const refusals: VisitRefusals = { rentals: [], returns: [] };
+			// Returns first, so a Copy brought back can go out again in the same visit.
+			for (const ret of visit.returns) {
+				const refusal = await bookIn(trx, member.id, ret, now);
+				if (refusal) {
+					refusals.returns.push({ copyLabel: ret.copyLabel, refusal });
+				}
+			}
 			for (const line of visit.rentals) {
 				const refusal = await rentOut(trx, member.id, line, now);
 				if (refusal) {
-					refusals.push({ copyLabel: line.copyLabel, refusal });
+					refusals.rentals.push({ copyLabel: line.copyLabel, refusal });
 				}
 			}
-			if (refusals.length > 0) {
+			if (refusals.rentals.length > 0 || refusals.returns.length > 0) {
 				throw new VisitRefused(refusals);
 			}
 			return {
@@ -328,6 +403,69 @@ export async function confirmVisit(
 }
 
 /**
+ * Books a Copy a Member brought back in, ending its Rental as returned on the day it came back,
+ * and charges its Overdue fee to their Balance at `now`: the fee Staff agreed, or else the one the
+ * rule gives on the day it came back, unless it's refused. In a transaction, which a refusal rolls
+ * back.
+ */
+async function bookIn(
+	trx: ShopStaffDatabase,
+	memberId: number,
+	ret: Visit["returns"][number],
+	now: Date,
+): Promise<ReturnRefusal | null> {
+	await lockCopy(trx, ret.copyLabel);
+	const rental = await trx
+		.selectFrom("shop.rental")
+		.innerJoin("copy", "copy.id", "shop.rental.copy_id")
+		.select([
+			"shop.rental.id",
+			dayInBristolOf("shop.rental.out_at").$castTo<string>().as("out_date"),
+			dayInBristolOf("shop.rental.due_at").as("due_date"),
+			"shop.rental.overdue_rate_pence",
+		])
+		.where("shop.rental.member_id", "=", memberId)
+		.where("shop.rental.ending", "is", null)
+		.where("copy.label", "=", ret.copyLabel)
+		.executeTakeFirst();
+	if (!rental) {
+		return { refused: "notOut" };
+	}
+	// Days as YYYY-MM-DD are in order as text.
+	if (ret.returnedDate < rental.out_date) {
+		return { refused: "returnBeforeOut" };
+	}
+	if (ret.returnedDate > dayInBristol(now)) {
+		return { refused: "returnAfterToday" };
+	}
+	await trx
+		.updateTable("shop.rental")
+		.set((eb) => ({
+			ending: "returned",
+			// At the time of day it is now, on the day it came back, so today's return is now. A
+			// Rental can't come back before it went out, so one returned on the day it went out is
+			// returned no earlier than that.
+			returned_at: eb.fn<Date>("greatest", [
+				eb.ref("out_at"),
+				onDayInBristolAtTimeOf(ret.returnedDate, now),
+			]),
+		}))
+		.where("id", "=", rental.id)
+		.execute();
+	const overdueFeePence =
+		ret.overdueFeePence ??
+		overdueOn(ret.returnedDate, {
+			dueDate: rental.due_date,
+			// Only pre-2001 Rentals have none, and they have no Copy, so are never Out.
+			overdueRatePence: rental.overdue_rate_pence ?? 0,
+		})?.feePence ??
+		0;
+	await chargeForRental(trx, { memberId, id: rental.id }, overdueFeePence, now);
+	await noteRental(trx, rental.id, ret.note, now);
+	return null;
+}
+
+/**
  * Rents a Copy out to a Member at `now`, at the price and Due date Staff agreed, charging the
  * price to their Balance, unless it's refused. Its overdue rate is its Release's, or that of
  * back-catalogue terms if it has none. In a transaction, which a refusal rolls back.
@@ -338,14 +476,7 @@ async function rentOut(
 	line: Visit["rentals"][number],
 	now: Date,
 ): Promise<Refusal | null> {
-	// Locked first, so nothing changes whether it can go out until the visit is recorded, and
-	// then read, so what's read includes whatever another visit recorded while waiting for it.
-	await trx
-		.selectFrom("copy")
-		.select("id")
-		.where("label", "=", line.copyLabel)
-		.forUpdate()
-		.execute();
+	await lockCopy(trx, line.copyLabel);
 	const copy = await copiesLabelled(trx, [line.copyLabel]).executeTakeFirst();
 	if (!copy) {
 		return { refused: "noSuchCopy" };
@@ -380,5 +511,37 @@ async function rentOut(
 		line.rentalPricePence,
 		now,
 	);
+	await noteRental(trx, rental.id, line.note, now);
 	return null;
+}
+
+/**
+ * Locks the Copy with this label, if any, until the visit is recorded. Each return and line locks
+ * its Copy before reading it, so nothing changes whether it can be booked in or go out meanwhile,
+ * and what's read includes whatever another visit recorded while waiting for it.
+ */
+async function lockCopy(trx: ShopStaffDatabase, label: string): Promise<void> {
+	await trx
+		.selectFrom("copy")
+		.select("id")
+		.where("label", "=", label)
+		.forUpdate()
+		.execute();
+}
+
+/** Adds what Staff wrote about a Rental at `now`, as typed: nothing, if they typed nothing. */
+async function noteRental(
+	trx: ShopStaffDatabase,
+	rentalId: number,
+	typed: string | undefined,
+	now: Date,
+): Promise<void> {
+	const text = typed?.trim();
+	if (!text) {
+		return;
+	}
+	await trx
+		.insertInto("shop.note")
+		.values({ rental_id: rentalId, text, created_at: now })
+		.execute();
 }

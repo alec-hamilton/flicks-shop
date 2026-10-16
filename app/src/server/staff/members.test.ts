@@ -383,7 +383,7 @@ describe("the Member page", () => {
 		expect(page?.balance).toEqual(balance);
 	});
 
-	test("lists each Copy the Member has Out with its Title, Copy label and Due date", async () => {
+	test("lists each Copy the Member has Out with its Title, Copy label, the day it went out, its Due date and its overdue rate", async () => {
 		const shop = await testShop();
 		const member = await shop.member({ member_number: 4411 });
 		const original = await shop.title({
@@ -401,10 +401,14 @@ describe("the Member page", () => {
 			format: "BLU",
 		});
 		await shop.rental(member, dueLater, {
+			out_at: new Date("2026-10-13T19:00:00+01:00"),
 			due_at: new Date("2026-10-20T19:00:00+01:00"),
+			overdue_rate_pence: 100,
 		});
 		await shop.rental(member, due, {
+			out_at: new Date("2026-10-14T12:00:00+01:00"),
 			due_at: new Date("2026-10-17T12:00:00+01:00"),
+			overdue_rate_pence: 200,
 		});
 
 		const page = await shop.call(() =>
@@ -416,17 +420,36 @@ describe("the Member page", () => {
 				titleNumber: 21789,
 				titleName: "Imaginary Picture",
 				copyLabel: "21789-XA",
+				outDate: "2026-10-14",
 				dueDate: "2026-10-17",
+				overdueRatePence: 200,
 				overdue: null,
 			},
 			{
 				titleNumber: 21790,
 				titleName: "Imaginary Picture II",
 				copyLabel: "21790-A",
+				outDate: "2026-10-13",
 				dueDate: "2026-10-20",
+				overdueRatePence: 100,
 				overdue: null,
 			},
 		]);
+	});
+
+	test.each([
+		["in the afternoon", "2026-10-15T14:30:00+01:00", "2026-10-15"],
+		["just after midnight", "2026-10-16T00:05:00+01:00", "2026-10-16"],
+	])("says which day it is in Bristol %s, the day each Copy Out is Overdue as of", async (_, now, today) => {
+		const shop = await testShop();
+		await shop.member({ member_number: 4411 });
+
+		const page = await shop.call(
+			() => memberPage({ data: { memberNumber: 4411 } }),
+			{ now: new Date(now) },
+		);
+
+		expect(page?.today).toBe(today);
 	});
 
 	test.each([
@@ -863,6 +886,7 @@ describe("adding a Member", () => {
 			email: "robin@example.com",
 			joinDate: "2026-10-15",
 			balance: { state: "clear", pence: 0 },
+			today: "2026-10-15",
 			balanceEntries: [],
 			copiesOut: [],
 			rentalHistory: [],
@@ -1087,6 +1111,7 @@ describe("updating a Member", () => {
 			email: "rjm@example.org",
 			joinDate: "1998-03-14",
 			balance: { state: "owing", pence: 350 },
+			today: "2026-10-15",
 			balanceEntries: [
 				{
 					kind: "opening",

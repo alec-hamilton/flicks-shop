@@ -4,49 +4,114 @@ import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
 import {
 	formatBalance,
+	formatDay,
 	formatPence,
 	formatShortDay,
 	memberName,
 } from "#/lib/format";
 import { parsePounds } from "#/lib/pounds";
 import { cn } from "#/lib/utils";
-import type { LabelNotFound, Line, LineChange } from "#/lib/visit";
-import type { Refusal } from "#/server/staff/counter.server";
+import {
+	copiesListed,
+	type LabelNotFound,
+	type Line,
+	type LineChange,
+	lineRefusal,
+	type Return,
+	type ReturnChange,
+	returnFee,
+} from "#/lib/visit";
+import type { Refusal, ReturnRefusal } from "#/server/staff/counter.server";
+import type { CopyOut } from "#/server/staff/memberDirectory.server";
+import type { Overdue } from "#/server/staff/rentalTerms";
 import { useVisit } from "./useVisit";
 
 /**
- * A Member's visit to the counter: Staff type Copy labels, check each line's price and Due date
- * with the Member, and confirm once (`useVisit`).
+ * A Member's visit to the counter: Staff tick the Copies they brought back, type the labels of
+ * those they're renting, check each return's day and Overdue fee and each line's price and Due
+ * date with them, and confirm once (`useVisit`).
  */
-export function Visit({ memberNumber }: { memberNumber: number }) {
-	const visit = useVisit(memberNumber);
+export function Visit({
+	memberNumber,
+	copiesOut,
+	today,
+	returning,
+}: {
+	memberNumber: number;
+	/** The Copies the Member has Out, as their page lists them. */
+	copiesOut: CopyOut[];
+	/** The day it is in Bristol, as YYYY-MM-DD, as their page has it. */
+	today: string;
+	/** A Copy Out to tick back in from the start, as when its label was typed on the home screen. */
+	returning: CopyOut | undefined;
+}) {
+	const visit = useVisit(memberNumber, today, returning);
+	const ticked = new Map(visit.returns.map((ret) => [ret.copy.copyLabel, ret]));
+	const listed = copiesListed(copiesOut, visit);
 
 	return (
-		<section className="space-y-4">
-			<h2 className="text-xl font-semibold">Rent out</h2>
-			<LabelBox onAdd={(labels) => void visit.addCopies(labels)} />
+		<div className="space-y-8">
+			<section>
+				<h2 className="mb-2 text-xl font-semibold">Out</h2>
+				{listed.length === 0 ? (
+					<p className="text-muted-foreground">Nothing Out.</p>
+				) : (
+					<table className="w-full text-left">
+						<thead className="text-sm text-muted-foreground">
+							<tr>
+								<th className="py-1 font-medium">Back</th>
+								<th className="py-1 font-medium">Title</th>
+								<th className="py-1 font-medium">Copy label</th>
+								<th className="py-1 font-medium">Due</th>
+								<th className="py-1 font-medium">Overdue today</th>
+							</tr>
+						</thead>
+						<tbody>
+							{listed.map((copy) => (
+								<CopyOutRow
+									key={copy.copyLabel}
+									copy={copy}
+									ret={ticked.get(copy.copyLabel)}
+									today={today}
+									onTick={(tick) =>
+										tick
+											? visit.tickReturn(copy)
+											: visit.untickReturn(copy.copyLabel)
+									}
+									onChange={(change) =>
+										visit.changeReturn(copy.copyLabel, change)
+									}
+								/>
+							))}
+						</tbody>
+					</table>
+				)}
+			</section>
 
-			{visit.status.is === "failed" ? (
-				<p role="alert" className="text-sm text-destructive">
-					{visit.status.problem}
-				</p>
-			) : null}
+			<section className="space-y-4">
+				<h2 className="text-xl font-semibold">Rent out</h2>
+				<LabelBox onAdd={(labels) => void visit.addCopies(labels)} />
 
-			{visit.notFound.map((label) => (
-				<UnknownLabel
-					key={label.copyLabel}
-					label={label}
-					onPick={(copyLabel) => {
-						visit.dismiss(label.copyLabel);
-						void visit.addCopies(copyLabel);
-					}}
-					onDismiss={() => visit.dismiss(label.copyLabel)}
-				/>
-			))}
+				{visit.status.is === "failed" ? (
+					<p role="alert" className="text-sm text-destructive">
+						{visit.status.problem}
+					</p>
+				) : null}
 
-			{visit.lines.length > 0 ? (
-				// Not a form, so Enter in a price or Due date box doesn't confirm the visit.
-				<div className="space-y-3">
+				{visit.notFound.map((label) => (
+					<UnknownLabel
+						key={label.copyLabel}
+						label={label}
+						onPick={(copyLabel) => {
+							visit.dismiss(label.copyLabel);
+							void visit.addCopies(copyLabel);
+						}}
+						onDismiss={() => visit.dismiss(label.copyLabel)}
+					/>
+				))}
+
+				{visit.lines.length > 0 ? (
+					// Not a form, so Enter in a price, Due date or note box doesn't confirm the visit.
 					<table className="w-full text-left">
 						<thead className="text-sm text-muted-foreground">
 							<tr>
@@ -54,6 +119,7 @@ export function Visit({ memberNumber }: { memberNumber: number }) {
 								<th className="py-1 font-medium">Format</th>
 								<th className="py-1 font-medium">Price (£)</th>
 								<th className="py-1 font-medium">Due</th>
+								<th className="py-1 font-medium">Note</th>
 								<th className="py-1">
 									<span className="sr-only">Remove</span>
 								</th>
@@ -64,6 +130,7 @@ export function Visit({ memberNumber }: { memberNumber: number }) {
 								<VisitLine
 									key={line.copy.copyLabel}
 									line={line}
+									refusal={lineRefusal(visit, line)}
 									memberNumber={memberNumber}
 									onChange={(change) =>
 										visit.changeLine(line.copy.copyLabel, change)
@@ -73,37 +140,228 @@ export function Visit({ memberNumber }: { memberNumber: number }) {
 							))}
 						</tbody>
 					</table>
-					<div className="flex items-center justify-between gap-4">
-						<p className="font-semibold">
-							Total {formatPence(visit.totalPence)}
-						</p>
-						<div className="flex items-center gap-3">
-							{visit.anyRefused ? (
-								<p className="text-sm text-muted-foreground">
-									Remove the refused lines to confirm.
-								</p>
-							) : null}
-							<Button
-								type="button"
-								disabled={!visit.ready || visit.status.is === "confirming"}
-								onClick={() => void visit.confirm()}
-							>
-								Confirm visit
-							</Button>
-						</div>
+				) : null}
+			</section>
+
+			{visit.returns.length > 0 || visit.lines.length > 0 ? (
+				<div className="flex items-center justify-between gap-4 border-t pt-4">
+					<p className="font-semibold">Total {formatPence(visit.totalPence)}</p>
+					<div className="flex items-center gap-3">
+						{visit.anyRefused ? (
+							<p className="text-sm text-muted-foreground">
+								Settle or remove what was refused to confirm.
+							</p>
+						) : null}
+						<Button
+							type="button"
+							disabled={!visit.ready || visit.status.is === "confirming"}
+							onClick={() => void visit.confirm()}
+						>
+							Confirm visit
+						</Button>
 					</div>
 				</div>
 			) : null}
 
 			{visit.status.is === "confirmed" ? (
 				<output className="block font-semibold">
-					{visit.status.rentals}{" "}
-					{visit.status.rentals === 1 ? "Rental" : "Rentals"} recorded.{" "}
+					{recorded(visit.status.returns, visit.status.rentals)}{" "}
 					{formatBalance(visit.status.balance)}.
 				</output>
 			) : null}
-		</section>
+		</div>
 	);
+}
+
+/** What a confirm recorded, as Staff read it: 1 return and 2 Rentals recorded. */
+function recorded(returns: number, rentals: number): string {
+	const counts = [
+		returns > 0 ? `${returns} ${returns === 1 ? "return" : "returns"}` : null,
+		rentals > 0 ? `${rentals} ${rentals === 1 ? "Rental" : "Rentals"}` : null,
+	].filter((count) => count !== null);
+	return `${counts.join(" and ")} recorded.`;
+}
+
+/**
+ * A Copy the Member has Out, with how Overdue it is today, and a tick box to book it back in.
+ * Ticked, it has its return day, Overdue fee and note for Staff to change.
+ */
+function CopyOutRow({
+	copy,
+	ret,
+	today,
+	onTick,
+	onChange,
+}: {
+	copy: CopyOut;
+	/** Its return, if it's ticked back in. */
+	ret: Return | undefined;
+	today: string;
+	onTick: (tick: boolean) => void;
+	onChange: (change: ReturnChange) => void;
+}) {
+	const id = `return-${copy.copyLabel}`;
+	return (
+		<>
+			<tr
+				className={cn(
+					"border-t",
+					copy.overdue && "bg-destructive/10",
+					ret?.refusal && "bg-destructive/10",
+				)}
+			>
+				<td className="py-2 pl-1">
+					<input
+						id={id}
+						type="checkbox"
+						checked={ret !== undefined}
+						onChange={(event) => onTick(event.target.checked)}
+						className="size-4 accent-primary"
+					/>
+					<Label htmlFor={id} className="sr-only">
+						Book {copy.copyLabel} back in
+					</Label>
+				</td>
+				<td className="py-2">{copy.titleName}</td>
+				<td className="py-2 font-mono">{copy.copyLabel}</td>
+				<td className="py-2">
+					{copy.dueDate ? formatDay(copy.dueDate) : "No due date"}
+				</td>
+				<td className="py-2 pr-1">
+					{copy.overdue && <OverdueSoFar overdue={copy.overdue} />}
+				</td>
+			</tr>
+			{ret ? (
+				<tr className={cn(ret.refusal && "bg-destructive/10")}>
+					<td />
+					<td colSpan={4} className="pb-3">
+						<ReturnDetails
+							id={id}
+							ret={ret}
+							today={today}
+							onChange={onChange}
+						/>
+					</td>
+				</tr>
+			) : null}
+		</>
+	);
+}
+
+/** A Copy ticked back in: the day it came back, its Overdue fee on that day, and a note. */
+function ReturnDetails({
+	id,
+	ret,
+	today,
+	onChange,
+}: {
+	id: string;
+	ret: Return;
+	today: string;
+	onChange: (change: ReturnChange) => void;
+}) {
+	const { overdue, fee, feePence } = returnFee(ret);
+	const { copy } = ret;
+	return (
+		<div className="space-y-2">
+			<div className="flex flex-wrap items-end gap-4">
+				<div className="space-y-1">
+					<Label htmlFor={`${id}-day`}>Came back</Label>
+					<Input
+						id={`${id}-day`}
+						type="date"
+						required
+						min={copy.outDate}
+						max={today}
+						value={ret.returnedDate}
+						aria-invalid={ret.returnedDate === ""}
+						onChange={(event) => onChange({ returnedDate: event.target.value })}
+						className="w-40"
+					/>
+				</div>
+				{overdue || ret.fee !== null ? (
+					<div className="space-y-1">
+						<Label htmlFor={`${id}-fee`}>
+							Overdue fee (£)
+							{overdue ? (
+								<span className="font-normal text-muted-foreground">
+									{" "}
+									{overdue.days} {overdue.days === 1 ? "day" : "days"} Overdue
+								</span>
+							) : null}
+						</Label>
+						<div className="flex gap-2">
+							<Input
+								id={`${id}-fee`}
+								autoComplete="off"
+								inputMode="decimal"
+								value={fee}
+								aria-invalid={feePence === null}
+								onChange={(event) => onChange({ fee: event.target.value })}
+								className="w-24 tabular-nums"
+							/>
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								disabled={feePence === 0}
+								onClick={() => onChange({ fee: "0.00" })}
+							>
+								Waive
+							</Button>
+						</div>
+					</div>
+				) : (
+					<p className="pb-2 text-sm text-muted-foreground">
+						On time: no Overdue fee.
+					</p>
+				)}
+				<div className="min-w-48 flex-1 space-y-1">
+					<Label htmlFor={`${id}-note`}>Note</Label>
+					<Input
+						id={`${id}-note`}
+						autoComplete="off"
+						placeholder="Such as “Scratched on return”, with your initials"
+						value={ret.note}
+						onChange={(event) => onChange({ note: event.target.value })}
+					/>
+				</div>
+			</div>
+			{ret.refusal ? (
+				<p className="text-sm text-destructive">
+					{returnRefusalText(ret.refusal, copy)}
+				</p>
+			) : feePence === null ? (
+				<p className="text-sm text-destructive">
+					Type a fee in pounds, such as 2.00, or waive it.
+				</p>
+			) : null}
+		</div>
+	);
+}
+
+/** How Overdue a Copy Out is today, and its Overdue fee so far. */
+function OverdueSoFar({ overdue }: { overdue: Overdue }) {
+	return (
+		<span className="font-semibold text-destructive">
+			{overdue.days} {overdue.days === 1 ? "day" : "days"},{" "}
+			{overdue.feePence === 0
+				? "no fee yet"
+				: `${formatPence(overdue.feePence)} so far`}
+		</span>
+	);
+}
+
+/** Why a Copy can't be booked in, as Staff read it. */
+function returnRefusalText(refusal: ReturnRefusal, copy: CopyOut): string {
+	switch (refusal.refused) {
+		case "notOut":
+			return "Not Out to this Member any more: it was booked in or ended since. Untick it.";
+		case "returnBeforeOut":
+			return `Before it went out on ${formatShortDay(copy.outDate)}: pick that day or later.`;
+		case "returnAfterToday":
+			return "After today: pick today or an earlier day.";
+	}
 }
 
 /** The label box: one Copy label or several, for the visit to look up. */
@@ -163,17 +421,20 @@ function LabelBox({ onAdd }: { onAdd: (labels: string) => void }) {
 /** One line of the visit: its Copy, with its price and Due date for Staff to change. */
 function VisitLine({
 	line,
+	refusal,
 	memberNumber,
 	onChange,
 	onRemove,
 }: {
 	line: Line;
+	/** Why it can't go out, or null if it can (`lineRefusal`). */
+	refusal: Refusal | null;
 	/** The Member visiting. */
 	memberNumber: number;
 	onChange: (change: LineChange) => void;
 	onRemove: () => void;
 }) {
-	const { copy, refusal } = line;
+	const { copy } = line;
 	const priceValid = parsePounds(line.price) !== null;
 	const id = `line-${copy.copyLabel}`;
 	return (
@@ -214,6 +475,17 @@ function VisitLine({
 						className="w-40"
 					/>
 				</td>
+				<td className="py-2">
+					<Label htmlFor={`${id}-note`} className="sr-only">
+						Note about {copy.copyLabel}
+					</Label>
+					<Input
+						id={`${id}-note`}
+						autoComplete="off"
+						value={line.note}
+						onChange={(event) => onChange({ note: event.target.value })}
+					/>
+				</td>
 				<td className="py-2 pr-1 text-right">
 					<Button type="button" variant="ghost" size="sm" onClick={onRemove}>
 						Remove
@@ -222,7 +494,7 @@ function VisitLine({
 			</tr>
 			{refusal || !priceValid ? (
 				<tr className={cn(refusal && "bg-destructive/10")}>
-					<td colSpan={5} className="pb-2 pl-1 text-sm text-destructive">
+					<td colSpan={6} className="pb-2 pl-1 text-sm text-destructive">
 						{refusal
 							? refusalText(refusal, memberNumber)
 							: "Type a price in pounds, such as 3.00, or 0 for free."}
@@ -239,7 +511,7 @@ function refusalText(refusal: Refusal, memberNumber: number): string {
 		case "out": {
 			const since = formatShortDay(refusal.outDate);
 			return refusal.member.memberNumber === memberNumber
-				? `Already Out to this Member, since ${since}.`
+				? `Already Out to this Member, since ${since}: tick it back in above to rent it again.`
 				: `Out to ${memberName(refusal.member)} (Member ${refusal.member.memberNumber}) since ${since}.`;
 		}
 		case "notInStock":
