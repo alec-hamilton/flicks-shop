@@ -336,6 +336,10 @@ export interface ShopStaff {
 
 export interface Title {
   /**
+   * When Staff added the Title in the admin. Null for a Title imported from the old system.
+   */
+  added_at: Timestamp | null;
+  /**
    * How many times the Title has been rented, on any Copy, since the shop's records began in 1997. A count only: it says nothing about who rented it.
    */
   all_time_rental_count: Generated<number>;
@@ -349,6 +353,9 @@ export interface Title {
   name: string;
   rating: number | null;
   second_title: string | null;
+  /**
+   * Its name as lists sort it, with a leading article moved to the end: The Third Man sorts as Third Man, The. The admin works it out from the name each time Staff save a Title.
+   */
   sort_title: string | null;
   /**
    * The shop's permanent number for the Title, unchanged from legacy. Part of every Copy label.

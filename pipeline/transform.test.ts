@@ -163,6 +163,8 @@ describe("transform", () => {
           tmdb_poster_path: null,
           tmdb_media_type: null,
           tmdb_id: null,
+          // Only a Title Staff add in the admin says when.
+          added_at: null,
         },
       ]);
     });

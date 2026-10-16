@@ -45,16 +45,43 @@ export type TestRental = {
 	id: number;
 };
 
+/** What an imported Title is spoken in, in and made in, by the codes of each. */
+export type TestTitleLinks = {
+	mainLanguage?: string;
+	otherLanguages?: string[];
+	/** In order. */
+	categories?: string[];
+	countries?: string[];
+};
+
 export type TestShop = {
 	/** Adds a Member, with made-up details for every field not given. */
 	member(fields?: Partial<Insertable<DB["shop.member"]>>): Promise<TestMember>;
-	/** Adds a Title, with a made-up name unless given one. */
-	title(fields?: Partial<Insertable<DB["title"]>>): Promise<TestTitle>;
+	/**
+	 * Adds a Title, with a made-up name unless given one, imported unless given an added-at time,
+	 * spoken in, in and made in the Languages, Categories and Countries given. Adds any of those
+	 * missing, and its Certification if that's missing.
+	 */
+	title(
+		fields?: Partial<Insertable<DB["title"]>>,
+		links?: TestTitleLinks,
+	): Promise<TestTitle>;
+	/** Records that the Title that had this Title number was merged into another, as its duplicate. */
+	mergedTitle(oldTitleNumber: number, into: TestTitle): Promise<void>;
+	/** Adds a Certification, described by its code unless given a description, unless it's there. */
+	certification(code: string, description?: string | null): Promise<void>;
+	/** Adds a Language, described by its code unless given a description, unless it's there. */
+	language(code: string, description?: string | null): Promise<void>;
+	/** Adds a Category, described by its code unless given a description, unless it's there. */
+	category(code: string, description?: string | null): Promise<void>;
+	/** Adds a Country, described by its code unless given a description, unless it's there. */
+	country(code: string, description?: string | null): Promise<void>;
 	/**
 	 * Adds a Copy of the Title's Release in the Format, adding either if missing. A new Title
 	 * unless given one, a DVD unless given another Format, the Title's next DVD Copy label unless
-	 * given one, and in stock unless given another Copy state. A Release it adds rents for £3 for
-	 * 7 days, then £1 a day overdue, unless given other terms.
+	 * given one, in stock unless given another Copy state, and bought on 1 Jan 2026 unless given
+	 * another day. A Release it adds rents for £3 for 7 days, then £1 a day overdue, unless given
+	 * other terms.
 	 */
 	copy(options?: {
 		title?: TestTitle;
@@ -62,6 +89,8 @@ export type TestShop = {
 		label?: string;
 		/** The Copy state's code: in_stock, damaged, missing, stolen or retired. */
 		state?: string;
+		/** As YYYY-MM-DD. */
+		boughtDate?: string;
 		terms?: Partial<Insertable<DB["release"]>>;
 	}): Promise<TestCopy>;
 	/** Changes the terms of the Copy's Release, as Staff will on its Title's page. */
@@ -179,8 +208,19 @@ export async function testShop(): Promise<TestShop> {
 			return { id: member.id, memberNumber: member.member_number };
 		},
 
-		async title(fields = {}) {
+		async title(
+			fields = {},
+			{
+				mainLanguage,
+				otherLanguages = [],
+				categories = [],
+				countries = [],
+			} = {},
+		) {
 			const n = next();
+			if (fields.certification_code) {
+				await shop.certification(fields.certification_code);
+			}
 			const title = await db
 				.insertInto("title")
 				.values({
@@ -197,11 +237,94 @@ export async function testShop(): Promise<TestShop> {
 					tmdb_id: null,
 					tmdb_media_type: null,
 					tmdb_poster_path: null,
+					added_at: null,
 					...fields,
 				})
 				.returning("title_number")
 				.executeTakeFirstOrThrow();
-			return { titleNumber: title.title_number };
+			const titleNumber = title.title_number;
+			for (const [code, isMain] of [
+				...(mainLanguage ? [[mainLanguage, true] as const] : []),
+				...otherLanguages.map((code) => [code, false] as const),
+			]) {
+				await shop.language(code);
+				await db
+					.insertInto("title_language")
+					.values({
+						title_number: titleNumber,
+						language_code: code,
+						is_main: isMain,
+					})
+					.execute();
+			}
+			for (const [index, code] of categories.entries()) {
+				await shop.category(code);
+				await db
+					.insertInto("title_category")
+					.values({
+						title_number: titleNumber,
+						category_code: code,
+						position: index + 1,
+					})
+					.execute();
+			}
+			for (const code of countries) {
+				await shop.country(code);
+				await db
+					.insertInto("title_country")
+					.values({ title_number: titleNumber, country_code: code })
+					.execute();
+			}
+			return { titleNumber };
+		},
+
+		async mergedTitle(oldTitleNumber, into) {
+			await db
+				.insertInto("title_merge")
+				.values({
+					old_title_number: oldTitleNumber,
+					surviving_title_number: into.titleNumber,
+				})
+				.execute();
+		},
+
+		async certification(code, description = code) {
+			await db
+				.insertInto("certification")
+				.values({ code, description })
+				.onConflict((conflict) => conflict.doNothing())
+				.execute();
+		},
+
+		async language(code, description = code) {
+			await db
+				.insertInto("language")
+				.values({ code, description, iso_639_1_code: null })
+				.onConflict((conflict) => conflict.doNothing())
+				.execute();
+		},
+
+		async category(code, description = code) {
+			await db
+				.insertInto("category")
+				.values({
+					code,
+					description,
+					shown_in_browse: true,
+					staff_favourite: false,
+					adult: false,
+					placeholder: false,
+				})
+				.onConflict((conflict) => conflict.doNothing())
+				.execute();
+		},
+
+		async country(code, description = code) {
+			await db
+				.insertInto("country")
+				.values({ code, description, iso_3166_1_code: null })
+				.onConflict((conflict) => conflict.doNothing())
+				.execute();
 		},
 
 		async copy({
@@ -209,6 +332,7 @@ export async function testShop(): Promise<TestShop> {
 			format = "DVD",
 			label,
 			state = "in_stock",
+			boughtDate = "2026-01-01",
 			terms = {},
 		} = {}) {
 			const { titleNumber } = title ?? (await shop.title());
@@ -264,7 +388,7 @@ export async function testShop(): Promise<TestShop> {
 						`${titleNumber}-X${String.fromCharCode(65 + Number(copies))}`,
 					release_id: release.id,
 					copy_state_code: state,
-					bought_date: "2026-01-01",
+					bought_date: boughtDate,
 					bought_price_pence: null,
 					supplier_invoice_reference: null,
 					screen_ratio: null,
