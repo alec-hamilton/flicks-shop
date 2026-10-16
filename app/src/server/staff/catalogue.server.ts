@@ -1,10 +1,11 @@
 import { sql, type Transaction } from "kysely";
 import type { TmdbMatch, TmdbMediaType } from "#/lib/titleDetails";
-import { parseTitleNumber } from "#/lib/titleNumber";
+import { newFilmRun, parseTitleNumber } from "#/lib/titleNumber";
 import type { DB } from "../database.gen";
 import type { TmdbClient } from "../tmdb";
 import type { ShopStaffDatabase } from "./connection.server";
 import { dayInBristolOf } from "./days";
+import { type TitleRelease, titleReleases } from "./releases.server";
 import { contains, searchWords } from "./search";
 import {
 	creditFromTmdb,
@@ -139,6 +140,8 @@ export type TitlePage = {
 	posterPath: string | null;
 	/** Who's credited on it, by Role, in the order the old system numbered the Roles. */
 	credits: RoleCredits[];
+	/** Its Releases, by their Formats' descriptions, each with its Copies. */
+	releases: TitleRelease[];
 };
 
 /** Those credited on a Title in one Role. */
@@ -252,6 +255,7 @@ export async function titlePage(
 				.orderBy("person.id")
 				.execute(),
 		),
+		releases: await titleReleases(db, titleNumber),
 	};
 }
 
@@ -280,9 +284,6 @@ function byRole(
 function choiceFrom(row: { code: string; description: string | null }): Choice {
 	return { code: row.code, description: row.description };
 }
-
-/** The Title numbers new films take, one after another. Older films fill gaps below. */
-const newFilmRun = { first: 20_000, last: 29_999 };
 
 /**
  * The Title number to suggest for a new Title: one more than the Title number of the newest

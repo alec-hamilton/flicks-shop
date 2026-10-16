@@ -1,4 +1,5 @@
 import type { Balance } from "#/lib/balance";
+import type { ReleaseTerms } from "#/lib/releaseTerms";
 
 const pounds = new Intl.NumberFormat("en-GB", {
 	style: "currency",
@@ -8,6 +9,13 @@ const pounds = new Intl.NumberFormat("en-GB", {
 /** An amount of money in pence, as Staff read it: £3.50. */
 export function formatPence(pence: number): string {
 	return pounds.format(pence / 100);
+}
+
+/** A Release's terms as Staff read them: £3.00 for 7 days, then £1.00 a day overdue. */
+export function formatTerms(terms: ReleaseTerms): string {
+	const days =
+		terms.loanPeriodDays === 1 ? "1 day" : `${terms.loanPeriodDays} days`;
+	return `${formatPence(terms.rentalPricePence)} for ${days}, then ${formatPence(terms.overdueRatePence)} a day overdue`;
 }
 
 /** A Balance as Staff read it: Owes £3.50, In credit £2.00 or Nothing owing. */

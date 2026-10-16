@@ -1,0 +1,245 @@
+import type { ReleaseTerms } from "#/lib/releaseTerms";
+import type { Choice } from "./catalogue.server";
+import type { ShopStaffDatabase } from "./connection.server";
+import { dayInBristolOf } from "./days";
+import { backCatalogueTerms, startingTerms } from "./rentalTerms";
+
+/** A Title on one Format, as its Title's page shows it. */
+export type TitleRelease = {
+	format: Choice;
+	/**
+	 * What a Rental of it starts on. Back-catalogue terms stand in for a rental price or overdue
+	 * rate it has none of, as some imported ones haven't, as they do at the counter.
+	 */
+	terms: ReleaseTerms;
+	/** By Copy label, Retired ones too. */
+	copies: ReleaseCopy[];
+};
+
+/** One of a Release's Copies, as its Title's page shows it. */
+export type ReleaseCopy = {
+	copyLabel: string;
+	/** Its Copy state, as Staff read it: in stock while it's Out, as every Copy Out is. */
+	copyState: string;
+	/** Its Rental while it's Out, or null if it isn't Out. */
+	out: CopyOutTo | null;
+};
+
+/** Who has a Copy Out, and when it's due back. */
+export type CopyOutTo = {
+	member: {
+		memberNumber: number;
+		forenames: string | null;
+		surname: string | null;
+	};
+	/** The day it's due back in Bristol, as YYYY-MM-DD. Imported Rentals may have none. */
+	dueDate: string | null;
+};
+
+/** The Title's Releases, by their Formats' descriptions, then those with none, each with its Copies. */
+export async function titleReleases(
+	db: ShopStaffDatabase,
+	titleNumber: number,
+): Promise<TitleRelease[]> {
+	const releases = await db
+		.selectFrom("release")
+		.innerJoin("format", "format.code", "release.format_code")
+		.select([
+			"release.id",
+			"format.code",
+			"format.description",
+			"release.rental_price_pence",
+			"release.loan_period_days",
+			"release.overdue_rate_pence",
+		])
+		.where("release.title_number", "=", titleNumber)
+		.orderBy("format.description", (order) => order.asc().nullsLast())
+		.orderBy("format.code")
+		.execute();
+	const copies = await db
+		.selectFrom("copy")
+		.innerJoin("release", "release.id", "copy.release_id")
+		.innerJoin("copy_state", "copy_state.code", "copy.copy_state_code")
+		.leftJoin("shop.rental as out", (join) =>
+			join.onRef("out.copy_id", "=", "copy.id").on("out.ending", "is", null),
+		)
+		.leftJoin("shop.member as out_member", "out_member.id", "out.member_id")
+		.select([
+			"copy.release_id",
+			"copy.label",
+			"copy_state.description as copy_state",
+			"out_member.member_number as out_member_number",
+			"out_member.forenames as out_member_forenames",
+			"out_member.surname as out_member_surname",
+			// Due dates are days in Bristol, whatever time of day the Rental is due.
+			dayInBristolOf("out.due_at").as("out_due_date"),
+		])
+		.where("release.title_number", "=", titleNumber)
+		.orderBy("copy.label")
+		.execute();
+	return releases.map((release) => ({
+		format: { code: release.code, description: release.description },
+		terms: {
+			rentalPricePence:
+				release.rental_price_pence ?? backCatalogueTerms.rentalPricePence,
+			loanPeriodDays: release.loan_period_days,
+			overdueRatePence:
+				release.overdue_rate_pence ?? backCatalogueTerms.overdueRatePence,
+		},
+		copies: copies
+			.filter((copy) => copy.release_id === release.id)
+			.map((copy) => ({
+				copyLabel: copy.label,
+				copyState: copy.copy_state,
+				out:
+					copy.out_member_number === null
+						? null
+						: {
+								member: {
+									memberNumber: copy.out_member_number,
+									forenames: copy.out_member_forenames,
+									surname: copy.out_member_surname,
+								},
+								dueDate: copy.out_due_date,
+							},
+			})),
+	}));
+}
+
+/** What Staff choose from to add a Release to a Title. */
+export type NewReleaseChoices = {
+	/** The Formats it has no Release in, by description, then those with none. */
+	formats: Choice[];
+	/** The terms a new Release of it starts on. */
+	terms: ReleaseTerms;
+};
+
+/**
+ * What Staff choose from to add a Release to the Title with this Title number, or null if no
+ * Title has it: the Formats it has no Release in, and the terms a new one starts on.
+ */
+export async function newReleaseChoices(
+	db: ShopStaffDatabase,
+	titleNumber: number,
+): Promise<NewReleaseChoices | null> {
+	if (!(await titleExists(db, titleNumber))) {
+		return null;
+	}
+	const formats = await db
+		.selectFrom("format")
+		.select(["code", "description"])
+		.where(({ not, exists, selectFrom }) =>
+			not(
+				exists(
+					selectFrom("release")
+						.select("release.id")
+						.whereRef("release.format_code", "=", "format.code")
+						.where("release.title_number", "=", titleNumber),
+				),
+			),
+		)
+		.orderBy("description", (order) => order.asc().nullsLast())
+		.orderBy("code")
+		.execute();
+	return {
+		formats: formats.map(({ code, description }) => ({ code, description })),
+		terms: startingTerms(titleNumber),
+	};
+}
+
+/** What adding a Release did. */
+export type ReleaseAdded =
+	| { added: true }
+	/** The Title has a Release in the Format already, so nothing was added. */
+	| { added: false; reason: "formatTaken" }
+	/** No Title has the Title number. */
+	| { added: false; reason: "noSuchTitle" }
+	/** The shop has no such Format. */
+	| { added: false; reason: "noSuchFormat" };
+
+/**
+ * Adds a Release of the Title in the Format, on the terms a new one starts on: new-film terms in
+ * the new-film run, back-catalogue terms otherwise. Refused if the Title has a Release in the
+ * Format already, as a Title has at most one per Format.
+ */
+export async function addRelease(
+	db: ShopStaffDatabase,
+	{ titleNumber, formatCode }: { titleNumber: number; formatCode: string },
+): Promise<ReleaseAdded> {
+	if (!(await titleExists(db, titleNumber))) {
+		return { added: false, reason: "noSuchTitle" };
+	}
+	const format = await db
+		.selectFrom("format")
+		.select("code")
+		.where("code", "=", formatCode)
+		.executeTakeFirst();
+	if (!format) {
+		return { added: false, reason: "noSuchFormat" };
+	}
+	const release = await db
+		.insertInto("release")
+		.values({
+			title_number: titleNumber,
+			format_code: formatCode,
+			...termColumns(startingTerms(titleNumber)),
+		})
+		.onConflict((conflict) =>
+			conflict.columns(["title_number", "format_code"]).doNothing(),
+		)
+		.returning("id")
+		.executeTakeFirst();
+	return release ? { added: true } : { added: false, reason: "formatTaken" };
+}
+
+/** What changing a Release's terms did. */
+export type ReleaseTermsUpdated =
+	| { updated: true }
+	/** The Title has no Release in the Format, or no Title has the Title number. */
+	| { updated: false; reason: "noSuchRelease" };
+
+/**
+ * Changes the rental price, loan period and overdue rate of the Title's Release in the Format.
+ * Rentals of it already Out keep the terms they went out with.
+ */
+export async function updateReleaseTerms(
+	db: ShopStaffDatabase,
+	{
+		titleNumber,
+		formatCode,
+		...terms
+	}: ReleaseTerms & { titleNumber: number; formatCode: string },
+): Promise<ReleaseTermsUpdated> {
+	const release = await db
+		.updateTable("release")
+		.set(termColumns(terms))
+		.where("title_number", "=", titleNumber)
+		.where("format_code", "=", formatCode)
+		.returning("id")
+		.executeTakeFirst();
+	return release
+		? { updated: true }
+		: { updated: false, reason: "noSuchRelease" };
+}
+
+/** Whether a Title has this Title number. */
+async function titleExists(
+	db: ShopStaffDatabase,
+	titleNumber: number,
+): Promise<boolean> {
+	const title = await db
+		.selectFrom("title")
+		.select("title_number")
+		.where("title_number", "=", titleNumber)
+		.executeTakeFirst();
+	return title !== undefined;
+}
+
+/** A Release's terms as its columns hold them. */
+function termColumns(terms: ReleaseTerms) {
+	return {
+		rental_price_pence: terms.rentalPricePence,
+		loan_period_days: terms.loanPeriodDays,
+		overdue_rate_pence: terms.overdueRatePence,
+	};
+}
