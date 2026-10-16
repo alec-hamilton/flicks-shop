@@ -15,6 +15,9 @@ import {
 	draftOf,
 	type Line,
 	lineRefusal,
+	type NeverReturnedEnding,
+	neverReturnedDraftOf,
+	neverReturnedFrom,
 	newVisit,
 	type Return,
 	type ReturnChange,
@@ -91,6 +94,11 @@ function ticked(copy: CopyOut, returnedDate = today): VisitEvent {
 /** The Copy labels of a visit's returns, in order. */
 function returnLabels(visit: Visit): string[] {
 	return visit.returns.map((ret) => ret.copy.copyLabel);
+}
+
+/** The Copy labels of a visit's Never returned endings, in order. */
+function neverReturnedLabels(visit: Visit): string[] {
+	return visit.neverReturned.map((ending) => ending.copy.copyLabel);
 }
 
 /** The Copy labels of a visit's lines, in order. */
@@ -201,9 +209,10 @@ describe("a line", () => {
 		{ type: "confirming" },
 		{
 			type: "refused",
-			sent: { returns: [], rentals: ["1234-XA"] },
+			sent: { returns: [], neverReturned: [], rentals: ["1234-XA"] },
 			refusals: {
 				returns: [],
+				neverReturned: [],
 				rentals: [
 					{ copyLabel: "1234-XA", refusal: { refused: "dueBeforeToday" } },
 				],
@@ -284,6 +293,79 @@ describe("a Copy Out ticked back in", () => {
 		);
 
 		expect(returnLabels(visit)).toEqual(["1234-XA", "1234-XC"]);
+	});
+});
+
+/**
+ * Ends a Copy Out's Rental as Never returned: its Copy Retired, with nothing charged, unless given
+ * otherwise.
+ */
+function endedAsNeverReturned(
+	copy: CopyOut,
+	ending: Partial<NeverReturnedEnding> = {},
+): VisitEvent {
+	return {
+		type: "endedAsNeverReturned",
+		copy,
+		ending: { chargePence: 0, note: "", copyState: "retired", ...ending },
+	};
+}
+
+describe("a Copy Out whose Rental is ended as Never returned", () => {
+	test("is sent with what Staff chose, even with nothing else to confirm, until Staff undo it", () => {
+		const copy = copyOut("1234-XA");
+		const ending: NeverReturnedEnding = {
+			chargePence: 1_500,
+			note: "Replacement. JB",
+			copyState: "missing",
+		};
+
+		const ended = visitAfterAll(endedAsNeverReturned(copy, ending));
+		const undone = visitAfter(ended, {
+			type: "neverReturnedUndone",
+			copyLabel: "1234-XA",
+		});
+
+		expect(ended.neverReturned).toEqual([{ copy, ...ending, refusal: null }]);
+		expect(confirmationOf(ended)).toEqual({
+			returns: [],
+			neverReturned: [{ copyLabel: "1234-XA", ...ending }],
+			rentals: [],
+		});
+		expect(undone.neverReturned).toEqual([]);
+		expect(summaryOf(undone).ready).toBe(false);
+	});
+
+	test("takes the place of the Copy's return, as a return ticked takes its place", () => {
+		const ended = visitAfterAll(
+			ticked(copyOut("1234-XA")),
+			ticked(copyOut("1234-XB")),
+			endedAsNeverReturned(copyOut("1234-XA")),
+		);
+		const back = visitAfter(ended, ticked(copyOut("1234-XA")));
+
+		expect(returnLabels(ended)).toEqual(["1234-XB"]);
+		expect(neverReturnedLabels(ended)).toEqual(["1234-XA"]);
+		expect(returnLabels(back)).toEqual(["1234-XB", "1234-XA"]);
+		expect(neverReturnedLabels(back)).toEqual([]);
+	});
+
+	test("ended again, as when Staff change how, stays where it was, as they chose last", () => {
+		const visit = visitAfterAll(
+			endedAsNeverReturned(copyOut("1234-XA")),
+			endedAsNeverReturned(copyOut("1234-XB")),
+			endedAsNeverReturned(copyOut("1234-XA"), { chargePence: 500 }),
+		);
+
+		expect(
+			visit.neverReturned.map((ending) => [
+				ending.copy.copyLabel,
+				ending.chargePence,
+			]),
+		).toEqual([
+			["1234-XA", 500],
+			["1234-XB", 0],
+		]);
 	});
 });
 
@@ -371,9 +453,14 @@ describe("confirming", () => {
 			found(copy("1234-XC", { refusal: damaged })),
 			{
 				type: "refused",
-				sent: { returns: [], rentals: ["1234-XA", "1234-XB"] },
+				sent: {
+					returns: [],
+					neverReturned: [],
+					rentals: ["1234-XA", "1234-XB"],
+				},
 				refusals: {
 					returns: [],
+					neverReturned: [],
 					rentals: [{ copyLabel: "1234-XB", refusal: outToSomeoneElse }],
 				},
 			},
@@ -397,7 +484,11 @@ describe("confirming", () => {
 			found(copy("1234-XC")),
 			{
 				type: "confirmed",
-				sent: { returns: [], rentals: ["1234-XA", "1234-XB"] },
+				sent: {
+					returns: [],
+					neverReturned: [],
+					rentals: ["1234-XA", "1234-XB"],
+				},
 			},
 		);
 
@@ -415,9 +506,14 @@ describe("confirming returns", () => {
 			{ type: "confirming" },
 			{
 				type: "refused",
-				sent: { returns: ["1234-XA", "1234-XB"], rentals: [] },
+				sent: {
+					returns: ["1234-XA", "1234-XB"],
+					neverReturned: [],
+					rentals: [],
+				},
 				refusals: {
 					returns: [{ copyLabel: "1234-XA", refusal: { refused: "notOut" } }],
+					neverReturned: [],
 					rentals: [],
 				},
 			},
@@ -431,11 +527,16 @@ describe("confirming returns", () => {
 			ticked(copyOut("1234-XC")),
 			{
 				type: "refused",
-				sent: { returns: ["1234-XA", "1234-XB"], rentals: [] },
+				sent: {
+					returns: ["1234-XA", "1234-XB"],
+					neverReturned: [],
+					rentals: [],
+				},
 				refusals: {
 					returns: [
 						{ copyLabel: "1234-XB", refusal: { refused: "returnBeforeOut" } },
 					],
+					neverReturned: [],
 					rentals: [],
 				},
 			},
@@ -460,7 +561,11 @@ describe("confirming returns", () => {
 			ticked(copyOut("1234-XC")),
 			{
 				type: "confirmed",
-				sent: { returns: ["1234-XA", "1234-XB"], rentals: ["1234-XD"] },
+				sent: {
+					returns: ["1234-XA", "1234-XB"],
+					neverReturned: [],
+					rentals: ["1234-XD"],
+				},
 			},
 		);
 
@@ -500,13 +605,129 @@ describe("confirming returns", () => {
 			{ type: "confirming" },
 			{
 				type: "refused",
-				sent: { returns: ["1234-XA"], rentals: [] },
-				refusals: { returns: [{ copyLabel: "1234-XA", refusal }], rentals: [] },
+				sent: { returns: ["1234-XA"], neverReturned: [], rentals: [] },
+				refusals: {
+					returns: [{ copyLabel: "1234-XA", refusal }],
+					neverReturned: [],
+					rentals: [],
+				},
 			},
 			{ type: "returnChanged", copyLabel: "1234-XA", change },
 		);
 
 		expect(visit.returns[0]?.refusal).toEqual(after);
+	});
+});
+
+describe("a Never returned ending typed in its dialog", () => {
+	test.each([
+		["a charge, with its note", "15", "Replacement. JB", 1_500],
+		["a charge with no note", "£2.50", "", 250],
+		["nothing to charge", "", "", 0],
+		["a charge of £0", "0", "", 0],
+	])("with %s is one, in pence", (_, charge, note, chargePence) => {
+		expect(neverReturnedFrom({ charge, note, copyState: "stolen" })).toEqual({
+			ending: { chargePence, note, copyState: "stolen" },
+			problem: null,
+		});
+	});
+
+	test.each([
+		["a charge that isn't an amount", "fifteen", "", "notAnAmount"],
+		["a negative charge", "-15", "", "notAnAmount"],
+		[
+			"a note but nothing to charge",
+			"",
+			"No charge, agreed with Dave. JB",
+			"noAmount",
+		],
+		[
+			"a note but a charge of £0",
+			"0",
+			"No charge, agreed with Dave. JB",
+			"noAmount",
+		],
+	])("with %s isn't one, and says why", (_, charge, note, problem) => {
+		expect(neverReturnedFrom({ charge, note, copyState: "retired" })).toEqual({
+			ending: null,
+			problem,
+		});
+	});
+
+	test("starts Retired with nothing typed, or as the ending it changes", () => {
+		expect(neverReturnedDraftOf(null)).toEqual({
+			charge: "",
+			note: "",
+			copyState: "retired",
+		});
+		expect(
+			neverReturnedDraftOf({
+				chargePence: 1_500,
+				note: "Replacement. JB",
+				copyState: "missing",
+			}),
+		).toEqual({
+			charge: "15.00",
+			note: "Replacement. JB",
+			copyState: "missing",
+		});
+		expect(
+			neverReturnedDraftOf({ chargePence: 0, note: "", copyState: "stolen" }),
+		).toEqual({ charge: "", note: "", copyState: "stolen" });
+	});
+});
+
+describe("confirming Never returned endings", () => {
+	test("refused, says why on each ending sent that was refused, even once Staff change how it ends, and leaves those ended since as they were", () => {
+		const visit = visitAfterAll(
+			endedAsNeverReturned(copyOut("1234-XA")),
+			endedAsNeverReturned(copyOut("1234-XB")),
+			{ type: "confirming" },
+			// Ended while the confirm was under way.
+			endedAsNeverReturned(copyOut("1234-XC")),
+			{
+				type: "refused",
+				sent: {
+					returns: [],
+					neverReturned: ["1234-XA", "1234-XB"],
+					rentals: [],
+				},
+				refusals: {
+					returns: [],
+					neverReturned: [
+						{ copyLabel: "1234-XA", refusal: { refused: "notOut" } },
+					],
+					rentals: [],
+				},
+			},
+			endedAsNeverReturned(copyOut("1234-XA"), { chargePence: 500 }),
+		);
+
+		expect(
+			visit.neverReturned.map((ending) => [
+				ending.copy.copyLabel,
+				ending.refusal,
+			]),
+		).toEqual([
+			["1234-XA", { refused: "notOut" }],
+			["1234-XB", null],
+			["1234-XC", null],
+		]);
+		expect(summaryOf(visit)).toMatchObject({ anyRefused: true, ready: false });
+	});
+
+	test("recorded, takes the endings sent off, and keeps those ended since for the next confirm", () => {
+		const visit = visitAfterAll(
+			endedAsNeverReturned(copyOut("1234-XA")),
+			{ type: "confirming" },
+			endedAsNeverReturned(copyOut("1234-XB")),
+			{
+				type: "confirmed",
+				sent: { returns: [], neverReturned: ["1234-XA"], rentals: [] },
+			},
+		);
+
+		expect(neverReturnedLabels(visit)).toEqual(["1234-XB"]);
 	});
 });
 
@@ -521,7 +742,10 @@ describe("the visit's status", () => {
 			[
 				found(copy("1234-XA")),
 				{ type: "confirming" },
-				{ type: "confirmed", sent: { returns: [], rentals: ["1234-XA"] } },
+				{
+					type: "confirmed",
+					sent: { returns: [], neverReturned: [], rentals: ["1234-XA"] },
+				},
 			],
 			{ is: "open" },
 		],
@@ -581,9 +805,10 @@ describe("what a visit comes to", () => {
 		{ type: "confirming" },
 		{
 			type: "refused",
-			sent: { returns: ["1234-XH"], rentals: [] },
+			sent: { returns: ["1234-XH"], neverReturned: [], rentals: [] },
 			refusals: {
 				returns: [{ copyLabel: "1234-XH", refusal: { refused: "notOut" } }],
+				neverReturned: [],
 				rentals: [],
 			},
 		},
@@ -606,6 +831,33 @@ describe("what a visit comes to", () => {
 			feesPence: 550,
 			pricesPence: 750,
 			totalPence: 550 + 750,
+		});
+	});
+
+	test("adds the charges for the Rentals ended as Never returned that can be ended", () => {
+		const visit = visitAfterAll(
+			endedAsNeverReturned(copyOut("1234-XA"), { chargePence: 1_500 }),
+			endedAsNeverReturned(copyOut("1234-XB"), { chargePence: 700 }),
+			{ type: "confirming" },
+			{
+				type: "refused",
+				sent: { returns: [], neverReturned: ["1234-XB"], rentals: [] },
+				refusals: {
+					returns: [],
+					neverReturned: [
+						{ copyLabel: "1234-XB", refusal: { refused: "notOut" } },
+					],
+					rentals: [],
+				},
+			},
+			// £4.00 by the rule, and £3.00.
+			ticked(copyOut("1234-XC")),
+			found(copy("1234-XD")),
+		);
+
+		expect(summaryOf(visit)).toMatchObject({
+			neverReturnedPence: 1_500,
+			totalPence: 400 + 1_500 + 300,
 		});
 	});
 
@@ -674,6 +926,17 @@ describe("a line for a Copy the Member has Out", () => {
 		});
 	});
 
+	test("stays refused when its Rental is ended as Never returned instead, as that retires the Copy", () => {
+		const visit = visitAfterAll(
+			found(copy("1234-XA", { refusal: outToThisMember })),
+			endedAsNeverReturned(copyOut("1234-XA")),
+		);
+
+		expect(visit.lines.map((line) => lineRefusal(visit, line))).toEqual([
+			outToThisMember,
+		]);
+	});
+
 	test("Out to someone else stays refused, whatever's ticked back in", () => {
 		const visit = visitAfterAll(
 			found(copy("1234-XA", { refusal: outToSomeoneElse })),
@@ -698,6 +961,20 @@ describe("the Copies listed as Out", () => {
 				(copy) => copy.copyLabel,
 			),
 		).toEqual(["1234-XA", "1234-XB", "1234-XC"]);
+	});
+
+	test("include any whose Rentals are ended as Never returned that have left that list since, as returns do", () => {
+		const visit = visitAfterAll(
+			endedAsNeverReturned(copyOut("1234-XC")),
+			endedAsNeverReturned(copyOut("1234-XA")),
+			ticked(copyOut("1234-XD")),
+		);
+
+		expect(
+			copiesListed([copyOut("1234-XA"), copyOut("1234-XB")], visit).map(
+				(copy) => copy.copyLabel,
+			),
+		).toEqual(["1234-XA", "1234-XB", "1234-XD", "1234-XC"]);
 	});
 });
 
@@ -742,6 +1019,7 @@ describe("what confirming a visit sends", () => {
 					note: "",
 				},
 			],
+			neverReturned: [],
 			rentals: [
 				{
 					copyLabel: "1234-XD",
@@ -775,6 +1053,7 @@ describe("a payment", () => {
 
 		expect(confirmationOf(visit)).toEqual({
 			returns: [],
+			neverReturned: [],
 			rentals: [],
 			payment: { amountPence: 500, note: "Online top-up, 14 Oct. JB" },
 		});
@@ -939,6 +1218,7 @@ describe("an adjustment added to the visit", () => {
 
 		expect(confirmationOf(added)).toEqual({
 			returns: [],
+			neverReturned: [],
 			rentals: [],
 			adjustment,
 		});
@@ -960,6 +1240,7 @@ describe("a note about the Member", () => {
 
 		expect(confirmationOf(visit)).toEqual({
 			returns: [],
+			neverReturned: [],
 			rentals: [],
 			memberNote: "Moving house in November: check the address. JB",
 		});
@@ -991,7 +1272,7 @@ describe("confirming money and a note", () => {
 	test("recorded, clears the payment, adjustment and note, which it sent", () => {
 		const visit = visitAfter(typed, {
 			type: "confirmed",
-			sent: { returns: [], rentals: ["1234-XA"] },
+			sent: { returns: [], neverReturned: [], rentals: ["1234-XA"] },
 		});
 
 		expect(visit).toMatchObject({
@@ -1013,9 +1294,10 @@ describe("confirming money and a note", () => {
 	test("refused, keeps them as they were, for the next confirm", () => {
 		const visit = visitAfter(typed, {
 			type: "refused",
-			sent: { returns: [], rentals: ["1234-XA"] },
+			sent: { returns: [], neverReturned: [], rentals: ["1234-XA"] },
 			refusals: {
 				returns: [],
+				neverReturned: [],
 				rentals: [{ copyLabel: "1234-XA", refusal: damaged }],
 			},
 		});
@@ -1091,6 +1373,15 @@ describe("the amount to pay", () => {
 			850,
 		],
 		[
+			"is raised by the charge for a Rental ended as Never returned",
+			{ state: "clear", pence: 0 },
+			[
+				...charges,
+				endedAsNeverReturned(copyOut("1234-XC"), { chargePence: 1_500 }),
+			],
+			2_200,
+		],
+		[
 			"leaves out a line that's refused",
 			{ state: "clear", pence: 0 },
 			[...charges, found(copy("1234-XC", { refusal: damaged }))],
@@ -1126,6 +1417,12 @@ describe("the Balance after the visit", () => {
 			{ state: "owing", pence: 200 },
 			charges,
 			{ state: "owing", pence: 900 },
+		],
+		[
+			"adds the charge for a Rental ended as Never returned",
+			{ state: "owing", pence: 200 },
+			[endedAsNeverReturned(copyOut("1234-XC"), { chargePence: 1_500 })],
+			{ state: "owing", pence: 1_700 },
 		],
 		[
 			"is clear after paying the amount to pay",

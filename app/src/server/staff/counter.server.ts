@@ -305,6 +305,16 @@ export type Visit = {
 		/** What Staff wrote about how it came back, such as "scratched on return", if anything. */
 		note?: string | undefined;
 	}[];
+	/** The Copies Out to the Member that the shop has stopped expecting back. */
+	neverReturned: {
+		copyLabel: string;
+		/** What Staff chose to charge for it, in pence, if anything: 0 charges nothing. */
+		chargePence?: number | undefined;
+		/** What Staff wrote about the charge, such as that it's for a replacement, if anything. */
+		note?: string | undefined;
+		/** What its Copy's Copy state becomes: Retired unless Staff chose missing or stolen. */
+		copyState?: NeverReturnedCopyState | undefined;
+	}[];
 	/** The Copies the Member rents, each with the price and Due date Staff agreed with them. */
 	rentals: {
 		copyLabel: string;
@@ -336,6 +346,9 @@ export type Visit = {
 	memberNote?: string | undefined;
 };
 
+/** The Copy states Staff can give the Copy of a Rental they end as Never returned. */
+export type NeverReturnedCopyState = "retired" | "missing" | "stolen";
+
 /** What confirming a visit did. */
 export type VisitConfirmed =
 	| {
@@ -343,13 +356,17 @@ export type VisitConfirmed =
 			/** The Member's Balance after it. */
 			balance: Balance;
 	  }
-	/** Nothing of it was recorded, since these of its Rentals and returns were refused. */
+	/**
+	 * Nothing of it was recorded, since these of its Rentals, returns and Never returned endings
+	 * were refused.
+	 */
 	| { confirmed: false; refusals: VisitRefusals };
 
-/** The Rentals and returns of a visit that were refused. */
+/** The Rentals, returns and Never returned endings of a visit that were refused. */
 export type VisitRefusals = {
 	rentals: LineRefused[];
 	returns: ReturnRefused[];
+	neverReturned: NeverReturnedRefused[];
 };
 
 /** A line of a visit that was refused, by its Copy label, and why. */
@@ -370,6 +387,20 @@ export type ReturnRefusal =
 	/** Its return day is after today. */
 	| { refused: "returnAfterToday" };
 
+/** A Never returned ending of a visit that was refused, by its Copy label, and why. */
+export type NeverReturnedRefused = {
+	copyLabel: string;
+	refusal: NeverReturnedRefusal;
+};
+
+/** Why a Rental can't be ended as Never returned. */
+export type NeverReturnedRefusal =
+	/**
+	 * Its Copy isn't Out to the Member: it was booked in or ended already, or rented to someone
+	 * else, or no Copy has its label.
+	 */
+	{ refused: "notOut" };
+
 /** Rolls a visit back, since some of it was refused. */
 class VisitRefused extends Error {
 	constructor(readonly refusals: VisitRefusals) {
@@ -378,10 +409,12 @@ class VisitRefused extends Error {
 }
 
 /**
- * Records a visit, at `now`, all of it or none of it: each Rental Out from now, with the price
- * and Due date Staff agreed and its Release's overdue rate as it is now, and its price charged to
- * the Member's Balance. If any line is refused, nothing is recorded, and each refused line says
- * why. Null, recording nothing, if no Member has the Member number.
+ * Records a visit, at `now`, all of it or none of it: each return, with its Overdue fee; each
+ * Never returned ending, with its charge; each Rental Out from now, with the price and Due date
+ * Staff agreed and its Release's overdue rate as it is now, and its price charged to the Member's
+ * Balance; then the adjustment, the payment and the note about the Member. If any return, ending
+ * or line is refused, nothing is recorded, and each refused one says why. Null, recording nothing,
+ * if no Member has the Member number.
  */
 export async function confirmVisit(
 	db: ShopStaffDatabase,
@@ -398,12 +431,22 @@ export async function confirmVisit(
 			if (!member) {
 				return null;
 			}
-			const refusals: VisitRefusals = { rentals: [], returns: [] };
+			const refusals: VisitRefusals = {
+				rentals: [],
+				returns: [],
+				neverReturned: [],
+			};
 			// Returns first, so a Copy brought back can go out again in the same visit.
 			for (const ret of visit.returns) {
 				const refusal = await bookIn(trx, member.id, ret, now);
 				if (refusal) {
 					refusals.returns.push({ copyLabel: ret.copyLabel, refusal });
+				}
+			}
+			for (const ending of visit.neverReturned) {
+				const refusal = await endAsNeverReturned(trx, member.id, ending, now);
+				if (refusal) {
+					refusals.neverReturned.push({ copyLabel: ending.copyLabel, refusal });
 				}
 			}
 			for (const line of visit.rentals) {
@@ -412,7 +455,11 @@ export async function confirmVisit(
 					refusals.rentals.push({ copyLabel: line.copyLabel, refusal });
 				}
 			}
-			if (refusals.rentals.length > 0 || refusals.returns.length > 0) {
+			if (
+				refusals.rentals.length > 0 ||
+				refusals.returns.length > 0 ||
+				refusals.neverReturned.length > 0
+			) {
 				throw new VisitRefused(refusals);
 			}
 			if (visit.adjustment) {
@@ -448,18 +495,13 @@ async function bookIn(
 	now: Date,
 ): Promise<ReturnRefusal | null> {
 	await lockCopy(trx, ret.copyLabel);
-	const rental = await trx
-		.selectFrom("shop.rental")
-		.innerJoin("copy", "copy.id", "shop.rental.copy_id")
+	const rental = await rentalOut(trx, memberId, ret.copyLabel)
 		.select([
 			"shop.rental.id",
 			dayInBristolOf("shop.rental.out_at").$castTo<string>().as("out_date"),
 			dayInBristolOf("shop.rental.due_at").as("due_date"),
 			"shop.rental.overdue_rate_pence",
 		])
-		.where("shop.rental.member_id", "=", memberId)
-		.where("shop.rental.ending", "is", null)
-		.where("copy.label", "=", ret.copyLabel)
 		.executeTakeFirst();
 	if (!rental) {
 		return { refused: "notOut" };
@@ -496,6 +538,60 @@ async function bookIn(
 	await chargeForRental(trx, { memberId, id: rental.id }, overdueFeePence, now);
 	await addNote(trx, { rental_id: rental.id }, ret.note, now);
 	return null;
+}
+
+/**
+ * Ends a Member's Rental of a Copy the shop has stopped expecting back as Never returned, with
+ * no return time, and charges what Staff chose to their Balance at `now`, with their note. It
+ * retires the Copy, or marks it missing or stolen if Staff chose, so it leaves the shelf and the
+ * website but keeps its history, unless it's refused. In a transaction, which a refusal rolls
+ * back.
+ */
+async function endAsNeverReturned(
+	trx: ShopStaffDatabase,
+	memberId: number,
+	ending: Visit["neverReturned"][number],
+	now: Date,
+): Promise<NeverReturnedRefusal | null> {
+	await lockCopy(trx, ending.copyLabel);
+	const rental = await rentalOut(trx, memberId, ending.copyLabel)
+		.select(["shop.rental.id", "copy.id as copy_id"])
+		.executeTakeFirst();
+	if (!rental) {
+		return { refused: "notOut" };
+	}
+	await trx
+		.updateTable("shop.rental")
+		.set({ ending: "never_returned" })
+		.where("id", "=", rental.id)
+		.execute();
+	await trx
+		.updateTable("copy")
+		.set({ copy_state_code: ending.copyState ?? "retired" })
+		.where("id", "=", rental.copy_id)
+		.execute();
+	await chargeForRental(
+		trx,
+		{ memberId, id: rental.id },
+		ending.chargePence ?? 0,
+		now,
+		ending.note,
+	);
+	return null;
+}
+
+/** The Member's Rental Out of the Copy with this label, if any, to select what's needed of it. */
+function rentalOut(
+	trx: ShopStaffDatabase,
+	memberId: number,
+	copyLabel: string,
+) {
+	return trx
+		.selectFrom("shop.rental")
+		.innerJoin("copy", "copy.id", "shop.rental.copy_id")
+		.where("shop.rental.member_id", "=", memberId)
+		.where("shop.rental.ending", "is", null)
+		.where("copy.label", "=", copyLabel);
 }
 
 /**
@@ -549,9 +645,10 @@ async function rentOut(
 }
 
 /**
- * Locks the Copy with this label, if any, until the visit is recorded. Each return and line locks
- * its Copy before reading it, so nothing changes whether it can be booked in or go out meanwhile,
- * and what's read includes whatever another visit recorded while waiting for it.
+ * Locks the Copy with this label, if any, until the visit is recorded. Each return, Never returned
+ * ending and line locks its Copy before reading it, so nothing changes whether it can be booked in,
+ * ended or go out meanwhile, and what's read includes whatever another visit recorded while
+ * waiting for it.
  */
 async function lockCopy(trx: ShopStaffDatabase, label: string): Promise<void> {
 	await trx
