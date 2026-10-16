@@ -4,6 +4,7 @@ import {
 	Outlet,
 	redirect,
 } from "@tanstack/react-router";
+import { Toaster } from "#/components/ui/sonner";
 import { currentStaff } from "#/server/staff/currentStaff";
 import { isStaffRefusal } from "#/server/staff/refusal";
 
@@ -40,6 +41,7 @@ function StaffLayout() {
 			<main>
 				<Outlet />
 			</main>
+			<Toaster position="bottom-right" closeButton />
 		</div>
 	);
 }

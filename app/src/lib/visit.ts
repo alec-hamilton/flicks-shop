@@ -4,11 +4,14 @@
 import { parsePounds, penceAsPounds } from "#/lib/pounds";
 import type {
 	LabelFound,
-	LineRefused,
 	Refusal,
 	RentalLine,
+	ReturnRefusal,
+	VisitRefusals,
+	Visit as VisitToConfirm,
 } from "#/server/staff/counter.server";
-import type { Balance } from "#/server/staff/money.server";
+import type { CopyOut } from "#/server/staff/memberDirectory.server";
+import { type Overdue, overdueOn } from "#/server/staff/rentalTerms";
 
 /** A line of the visit as Staff have it: the Copy found, and the price and Due date agreed. */
 export type Line = {
@@ -17,12 +20,32 @@ export type Line = {
 	price: string;
 	/** As YYYY-MM-DD. */
 	dueDate: string;
+	/** What Staff wrote about how it went out. */
+	note: string;
 	/** Why it can't go out, from finding it or from confirming the visit. */
 	refusal: Refusal | null;
 };
 
 /** What Staff can change on a line. */
-export type LineChange = Partial<Pick<Line, "price" | "dueDate">>;
+export type LineChange = Partial<Pick<Line, "price" | "dueDate" | "note">>;
+
+/** A Copy the Member has Out, ticked back in, with the day it came back and its Overdue fee. */
+export type Return = {
+	copy: CopyOut;
+	/** As YYYY-MM-DD: today, unless Staff set an earlier day. */
+	returnedDate: string;
+	/** The Overdue fee as typed, in pounds, or null while it's the one the rule gives. */
+	fee: string | null;
+	/** What Staff wrote about how it came back. */
+	note: string;
+	/** Why it can't be booked in, from confirming the visit. */
+	refusal: ReturnRefusal | null;
+};
+
+/** What Staff can change on a return. */
+export type ReturnChange = Partial<
+	Pick<Return, "returnedDate" | "fee" | "note">
+>;
 
 /** A label typed that no Copy has. */
 export type LabelNotFound = Extract<LabelFound, { found: "none" }>;
@@ -31,33 +54,41 @@ export type LabelNotFound = Extract<LabelFound, { found: "none" }>;
 export type VisitStatus =
 	| { is: "open" }
 	| { is: "confirming" }
-	/** Recorded: how many Rentals, and the Member's Balance after them. */
-	| { is: "confirmed"; rentals: number; balance: Balance }
 	/** Looking labels up or confirming failed, and why, as Staff read it. */
 	| { is: "failed"; problem: string };
 
 export type Visit = {
+	/** The Copies Out the Member brought back, in the order ticked. */
+	returns: Return[];
 	lines: Line[];
 	/** The labels typed that no Copy has, each with its Title's Copies to pick from. */
 	notFound: LabelNotFound[];
 	status: VisitStatus;
 };
 
+/** The returns and lines a confirm sent, by Copy label. */
+export type Sent = { returns: string[]; rentals: string[] };
+
 /** What happens to a visit. */
 export type VisitEvent =
+	/** A Copy Out ticked back in, on a day: today. */
+	| { type: "returnTicked"; copy: CopyOut; returnedDate: string }
+	| { type: "returnUnticked"; copyLabel: string }
+	| { type: "returnChanged"; copyLabel: string; change: ReturnChange }
 	| { type: "found"; labels: LabelFound[] }
 	| { type: "lineChanged"; copyLabel: string; change: LineChange }
 	| { type: "lineRemoved"; copyLabel: string }
 	| { type: "labelDismissed"; copyLabel: string }
 	| { type: "confirming" }
-	/** Confirming recorded nothing, since some of the lines sent, by Copy label, were refused. */
-	| { type: "refused"; sent: string[]; refusals: LineRefused[] }
-	/** Confirming recorded the lines sent, by Copy label. */
-	| { type: "confirmed"; sent: string[]; balance: Balance }
+	/** Confirming recorded nothing, since some of what it sent was refused. */
+	| { type: "refused"; sent: Sent; refusals: VisitRefusals }
+	/** Confirming recorded what it sent: the page tells Staff so, apart from the visit. */
+	| { type: "confirmed"; sent: Sent }
 	| { type: "failed"; problem: string };
 
 /** A visit before anything is typed. */
 export const newVisit: Visit = {
+	returns: [],
 	lines: [],
 	notFound: [],
 	status: { is: "open" },
@@ -66,6 +97,49 @@ export const newVisit: Visit = {
 /** The visit after something happens to it. */
 export function visitAfter(visit: Visit, event: VisitEvent): Visit {
 	switch (event.type) {
+		case "returnTicked":
+			return visit.returns.some(
+				(ret) => ret.copy.copyLabel === event.copy.copyLabel,
+			)
+				? visit
+				: {
+						...visit,
+						returns: [
+							...visit.returns,
+							{
+								copy: event.copy,
+								returnedDate: event.returnedDate,
+								fee: null,
+								note: "",
+								refusal: null,
+							},
+						],
+					};
+		case "returnUnticked":
+			return {
+				...visit,
+				returns: visit.returns.filter(
+					(ret) => ret.copy.copyLabel !== event.copyLabel,
+				),
+			};
+		case "returnChanged":
+			return {
+				...visit,
+				returns: visit.returns.map((ret) =>
+					ret.copy.copyLabel === event.copyLabel
+						? {
+								...ret,
+								...event.change,
+								// Confirming checks a new return day again.
+								refusal:
+									event.change.returnedDate !== undefined &&
+									ret.refusal?.refused !== "notOut"
+										? null
+										: ret.refusal,
+							}
+						: ret,
+				),
+			};
 		case "found": {
 			const added = new Set(visit.lines.map((line) => line.copy.copyLabel));
 			const typedAgain = new Set(
@@ -74,6 +148,7 @@ export function visitAfter(visit: Visit, event: VisitEvent): Visit {
 				),
 			);
 			return {
+				...visit,
 				lines: [
 					...visit.lines,
 					...event.labels.flatMap((label) =>
@@ -126,18 +201,28 @@ export function visitAfter(visit: Visit, event: VisitEvent): Visit {
 		case "confirming":
 			return { ...visit, status: { is: "confirming" } };
 		case "refused": {
-			const sent = new Set(event.sent);
+			const returnsSent = new Set(event.sent.returns);
+			const rentalsSent = new Set(event.sent.rentals);
 			return {
 				...visit,
-				// Lines added while it was confirmed weren't sent, so keep what was found of them.
+				// Returns ticked and lines added while it was confirmed weren't sent, so keep them as
+				// they were.
+				returns: visit.returns.map((ret) =>
+					returnsSent.has(ret.copy.copyLabel)
+						? {
+								...ret,
+								refusal: refusalFor(ret.copy.copyLabel, event.refusals.returns),
+							}
+						: ret,
+				),
 				lines: visit.lines.map((line) =>
-					sent.has(line.copy.copyLabel)
+					rentalsSent.has(line.copy.copyLabel)
 						? {
 								...line,
-								refusal:
-									event.refusals.find(
-										(refused) => refused.copyLabel === line.copy.copyLabel,
-									)?.refusal ?? null,
+								refusal: refusalFor(
+									line.copy.copyLabel,
+									event.refusals.rentals,
+								),
 							}
 						: line,
 				),
@@ -145,21 +230,32 @@ export function visitAfter(visit: Visit, event: VisitEvent): Visit {
 			};
 		}
 		case "confirmed": {
-			const sent = new Set(event.sent);
+			const returnsSent = new Set(event.sent.returns);
+			const rentalsSent = new Set(event.sent.rentals);
 			return {
-				// Lines added while it was confirmed stay, for the next confirm.
-				lines: visit.lines.filter((line) => !sent.has(line.copy.copyLabel)),
+				...visit,
+				// Returns ticked and lines added while it was confirmed stay, for the next confirm.
+				returns: visit.returns.filter(
+					(ret) => !returnsSent.has(ret.copy.copyLabel),
+				),
+				lines: visit.lines.filter(
+					(line) => !rentalsSent.has(line.copy.copyLabel),
+				),
 				notFound: [],
-				status: {
-					is: "confirmed",
-					rentals: event.sent.length,
-					balance: event.balance,
-				},
+				status: { is: "open" },
 			};
 		}
 		case "failed":
 			return { ...visit, status: { is: "failed", problem: event.problem } };
 	}
+}
+
+/** Why confirming refused the return or line for a Copy, by its label, or null if it didn't. */
+function refusalFor<R>(
+	copyLabel: string,
+	refused: { copyLabel: string; refusal: R }[],
+): R | null {
+	return refused.find((line) => line.copyLabel === copyLabel)?.refusal ?? null;
 }
 
 /** A line for a Copy found, at the price and Due date it starts with. */
@@ -168,29 +264,123 @@ function lineFound(copy: RentalLine): Line {
 		copy,
 		price: penceAsPounds(copy.rentalPricePence),
 		dueDate: copy.dueDate,
+		note: "",
 		refusal: copy.refusal,
 	};
 }
 
-/** What a visit's lines come to, and whether it can be confirmed. */
-export function summaryOf(lines: Line[]) {
-	const canGoOut = lines.filter((line) => line.refusal === null);
+/**
+ * How Overdue a return is on its return day, and its Overdue fee: as Staff typed it, or the one
+ * the rule gives on that day.
+ */
+export function returnFee(ret: Return): {
+	/** How Overdue it is on its return day, or null if it isn't or it has none. */
+	overdue: Overdue | null;
+	/** The fee as its box shows it, in pounds. */
+	fee: string;
+	/** The fee in pence, or null if what's typed isn't an amount. */
+	feePence: number | null;
+} {
+	const overdue =
+		ret.returnedDate === "" ? null : overdueOn(ret.returnedDate, ret.copy);
+	const fee = ret.fee ?? penceAsPounds(overdue?.feePence ?? 0);
+	return { overdue, fee, feePence: parsePounds(fee) };
+}
+
+/**
+ * Why a line can't go out: what finding it or confirming the visit said, unless that's that it's
+ * Out to the Member and this visit books it back in, which settles it, as returns are booked in
+ * before Rentals go out.
+ */
+export function lineRefusal(visit: Visit, line: Line): Refusal | null {
+	return line.refusal?.refused === "out" &&
+		visit.returns.some((ret) => ret.copy.copyLabel === line.copy.copyLabel)
+		? null
+		: line.refusal;
+}
+
+/** What a visit's returns and lines come to, and whether it can be confirmed. */
+export function summaryOf(visit: Visit) {
+	const canBookIn = visit.returns.filter((ret) => ret.refusal === null);
+	const canGoOut = visit.lines.filter(
+		(line) => lineRefusal(visit, line) === null,
+	);
+	const feesPence = canBookIn.reduce(
+		(total, ret) => total + (returnFee(ret).feePence ?? 0),
+		0,
+	);
+	const pricesPence = canGoOut.reduce(
+		(total, line) => total + (parsePounds(line.price) ?? 0),
+		0,
+	);
 	return {
-		/** What the lines that can go out come to, in pence. */
-		totalPence: canGoOut.reduce(
-			(total, line) => total + (parsePounds(line.price) ?? 0),
-			0,
-		),
-		/** Whether any line was refused. */
-		anyRefused: canGoOut.length < lines.length,
-		/** Whether it can be confirmed: it has lines, and each can go out at a price on a day. */
+		/** What the Overdue fees of the returns that can be booked in come to, in pence. */
+		feesPence,
+		/** What the prices typed of the lines that can go out come to, in pence. */
+		pricesPence,
+		/** What the visit comes to, in pence: those fees and prices. */
+		totalPence: feesPence + pricesPence,
+		/** Whether any return or line was refused. */
+		anyRefused:
+			canBookIn.length < visit.returns.length ||
+			canGoOut.length < visit.lines.length,
+		/**
+		 * Whether it can be confirmed: it has returns or lines, each return can be booked in on a day
+		 * for a fee, and each line can go out at a price on a day.
+		 */
 		ready:
-			lines.length > 0 &&
-			lines.every(
-				(line) =>
-					line.refusal === null &&
-					parsePounds(line.price) !== null &&
-					line.dueDate !== "",
+			canBookIn.length + canGoOut.length > 0 &&
+			canBookIn.length === visit.returns.length &&
+			canGoOut.length === visit.lines.length &&
+			canBookIn.every(
+				(ret) => ret.returnedDate !== "" && returnFee(ret).feePence !== null,
+			) &&
+			canGoOut.every(
+				(line) => parsePounds(line.price) !== null && line.dueDate !== "",
 			),
+	};
+}
+
+/**
+ * The Copies to list as Out: those the Member has Out, as their page lists them, then any ticked
+ * back in that have left that list since, so what confirming says of them shows.
+ */
+export function copiesListed(copiesOut: CopyOut[], visit: Visit): CopyOut[] {
+	const listed = new Set(copiesOut.map((copy) => copy.copyLabel));
+	return [
+		...copiesOut,
+		...visit.returns
+			.map((ret) => ret.copy)
+			.filter((copy) => !listed.has(copy.copyLabel)),
+	];
+}
+
+/**
+ * What confirming a visit sends: each return and line as Staff agreed it, or null if it can't be
+ * confirmed yet (`summaryOf`). A return's Overdue fee is sent only if Staff typed one, so the rule
+ * gives it otherwise.
+ */
+export function confirmationOf(
+	visit: Visit,
+): Omit<VisitToConfirm, "memberNumber"> | null {
+	if (!summaryOf(visit).ready) {
+		return null;
+	}
+	// Ready, so every fee and price typed is an amount.
+	return {
+		returns: visit.returns.map((ret) => ({
+			copyLabel: ret.copy.copyLabel,
+			returnedDate: ret.returnedDate,
+			...(ret.fee === null
+				? {}
+				: { overdueFeePence: parsePounds(ret.fee) ?? 0 }),
+			note: ret.note,
+		})),
+		rentals: visit.lines.map((line) => ({
+			copyLabel: line.copy.copyLabel,
+			rentalPricePence: parsePounds(line.price) ?? 0,
+			dueDate: line.dueDate,
+			note: line.note,
+		})),
 	};
 }

@@ -6,6 +6,8 @@ import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
 import { useStaffFn } from "#/components/useStaffFn";
 import { memberName } from "#/lib/format";
+import { findCopyOut } from "#/server/staff/counter";
+import type { CopyOutFound } from "#/server/staff/counter.server";
 import type {
 	MemberMatch,
 	MemberSearch,
@@ -14,7 +16,8 @@ import { findMember } from "#/server/staff/members";
 
 /**
  * The home screen: find a Member by Member number, or by words of their name, address, email or
- * phone number. One match opens that Member; several are listed to pick from.
+ * phone number. One match opens that Member; several are listed to pick from. Or type a Copy
+ * label to book it in: its Member's page opens with it ticked back in.
  */
 export const Route = createFileRoute("/admin/_staff/")({ component: Home });
 
@@ -113,7 +116,122 @@ function Home() {
 					Add a Member
 				</Link>
 			</p>
+			<BookIn />
 		</div>
+	);
+}
+
+/**
+ * A Copy label typed to book its Copy in: opens the page of the Member it's Out to with it ticked
+ * back in, so any Overdue fee is dealt with while they're there, or says why it can't.
+ */
+function BookIn() {
+	const navigate = useNavigate();
+	const find = useStaffFn(findCopyOut);
+	const [notOut, setNotOut] = useState<Exclude<
+		CopyOutFound,
+		{ found: "out" }
+	> | null>(null);
+	const form = useForm({
+		defaultValues: { label: "" },
+		onSubmit: async ({ value }) => {
+			setNotOut(null);
+			const found = await find({ data: { label: value.label } });
+			if (found === undefined) {
+				return;
+			}
+			if (found.found === "out") {
+				await navigate({
+					to: "/admin/members/$memberNumber",
+					params: { memberNumber: String(found.memberNumber) },
+					search: { return: found.copyLabel },
+				});
+			} else {
+				setNotOut(found);
+			}
+		},
+	});
+
+	return (
+		<form
+			onSubmit={(event) => {
+				event.preventDefault();
+				void form.handleSubmit();
+			}}
+			className="max-w-md space-y-3 border-t pt-6"
+		>
+			<form.Field
+				name="label"
+				validators={{
+					onSubmit: ({ value }) =>
+						value.trim() === ""
+							? "Type the Copy label of a Copy that's come back."
+							: undefined,
+				}}
+			>
+				{(field) => (
+					<>
+						<Label htmlFor={field.name}>Book a Copy in</Label>
+						<div className="flex gap-2">
+							<Input
+								id={field.name}
+								name={field.name}
+								autoComplete="off"
+								aria-describedby={`${field.name}-hint`}
+								value={field.state.value}
+								onBlur={field.handleBlur}
+								onChange={(event) => field.handleChange(event.target.value)}
+								aria-invalid={field.state.meta.errors.length > 0}
+								className="font-mono"
+							/>
+							<form.Subscribe selector={(state) => state.isSubmitting}>
+								{(isSubmitting) => (
+									<Button
+										type="submit"
+										variant="outline"
+										disabled={isSubmitting}
+									>
+										Book in
+									</Button>
+								)}
+							</form.Subscribe>
+						</div>
+						<p
+							id={`${field.name}-hint`}
+							className="text-sm text-muted-foreground"
+						>
+							Its Copy label: opens the page of the Member who has it, ready to
+							book it in.
+						</p>
+						{field.state.meta.errors.map((error) => (
+							<p key={error} className="text-sm text-destructive">
+								{error}
+							</p>
+						))}
+					</>
+				)}
+			</form.Field>
+			{notOut ? (
+				<output className="block text-sm">
+					{notOut.found === "notOut" ? (
+						<>
+							<span className="font-mono font-semibold">
+								{notOut.copyLabel}
+							</span>{" "}
+							isn't Out, so there's nothing to book in.
+						</>
+					) : (
+						<>
+							No Copy has label{" "}
+							<span className="font-mono font-semibold">
+								{notOut.copyLabel}
+							</span>
+							.
+						</>
+					)}
+				</output>
+			) : null}
+		</form>
 	);
 }
 

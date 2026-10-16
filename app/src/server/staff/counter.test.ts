@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { type TestShop, testShop } from "#/testing/shop";
-import { confirmVisit, findCopies } from "./counter";
+import { type TestMember, type TestShop, testShop } from "#/testing/shop";
+import { confirmVisit, findCopies, findCopyOut } from "./counter";
 import { memberPage } from "./members";
 
 describe("the label box", () => {
@@ -251,14 +251,18 @@ describe("confirming a visit", () => {
 				titleNumber: 21789,
 				titleName: "Imaginary Picture",
 				copyLabel: "21789-XA",
+				outDate: "2026-10-15",
 				dueDate: "2026-10-22",
+				overdueRatePence: 100,
 				overdue: null,
 			},
 			{
 				titleNumber: 21789,
 				titleName: "Imaginary Picture",
 				copyLabel: "21789-A",
+				outDate: "2026-10-15",
 				dueDate: "2026-10-29",
+				overdueRatePence: 100,
 				overdue: null,
 			},
 		]);
@@ -440,7 +444,10 @@ describe("a visit nothing can be recorded for", () => {
 
 		expect(confirmed).toEqual({
 			confirmed: false,
-			refusals: [{ copyLabel: "1234-XQ", refusal: { refused: "noSuchCopy" } }],
+			refusals: {
+				rentals: [{ copyLabel: "1234-XQ", refusal: { refused: "noSuchCopy" } }],
+				returns: [],
+			},
 		});
 	});
 
@@ -490,7 +497,9 @@ describe("a visit nothing can be recorded for", () => {
 
 		expect(confirmed).toMatchObject({
 			confirmed: false,
-			refusals: [{ copyLabel: "1234-XA", refusal: { refused: "out" } }],
+			refusals: {
+				rentals: [{ copyLabel: "1234-XA", refusal: { refused: "out" } }],
+			},
 		});
 		expect(
 			await shop.call(() => memberPage({ data: { memberNumber: 4411 } })),
@@ -563,9 +572,12 @@ describe("a line's Due date", () => {
 
 		expect(confirmed).toEqual({
 			confirmed: false,
-			refusals: [
-				{ copyLabel: "1234-XA", refusal: { refused: "dueBeforeToday" } },
-			],
+			refusals: {
+				rentals: [
+					{ copyLabel: "1234-XA", refusal: { refused: "dueBeforeToday" } },
+				],
+				returns: [],
+			},
 		});
 	});
 });
@@ -703,7 +715,7 @@ describe("a visit with a line refused", () => {
 
 		expect(confirmed).toEqual({
 			confirmed: false,
-			refusals: [{ copyLabel: "1234-XB", refusal }],
+			refusals: { rentals: [{ copyLabel: "1234-XB", refusal }], returns: [] },
 		});
 		expect(
 			await shop.call(() => memberPage({ data: { memberNumber: 4411 } })),
@@ -718,5 +730,669 @@ describe("a visit with a line refused", () => {
 				findCopies({ data: { labels: "1234-XA 1234-XC" } }),
 			),
 		).toMatchObject([{ line: { refusal: null } }, { line: { refusal: null } }]);
+	});
+});
+
+describe("returning a Copy", () => {
+	test("ends its Rental as returned today, so the Copy is no longer Out and can go out again", async () => {
+		const shop = await testShop();
+		const member = await shop.member({ member_number: 4411 });
+		const copy = await shop.copy({ label: "1234-XA" });
+		await shop.rental(member, copy, {
+			out_at: new Date("2026-10-12T17:00:00+01:00"),
+			due_at: new Date("2026-10-19T17:00:00+01:00"),
+		});
+
+		const confirmed = await shop.call(() =>
+			confirmVisit({
+				data: {
+					memberNumber: 4411,
+					returns: [{ copyLabel: "1234-XA", returnedDate: "2026-10-15" }],
+				},
+			}),
+		);
+
+		expect(confirmed).toEqual({
+			confirmed: true,
+			balance: { state: "clear", pence: 0 },
+		});
+		expect(
+			await shop.call(() => memberPage({ data: { memberNumber: 4411 } })),
+		).toMatchObject({
+			copiesOut: [],
+			rentalHistory: [
+				{
+					copyLabel: "1234-XA",
+					outDate: "2026-10-12",
+					returnedDate: "2026-10-15",
+					ending: "returned",
+				},
+			],
+			balanceEntries: [],
+		});
+		expect(
+			await shop.call(() => findCopies({ data: { labels: "1234-XA" } })),
+		).toMatchObject([{ line: { refusal: null } }]);
+	});
+
+	test.each([
+		[
+			"on its Due date, charges no Overdue fee",
+			"2026-10-08T16:00:00+01:00",
+			null,
+		],
+		[
+			"one day Overdue, charges nothing for that first day",
+			"2026-10-09T16:00:00+01:00",
+			null,
+		],
+		[
+			"two days Overdue, charges its overdue rate for the second",
+			"2026-10-10T16:00:00+01:00",
+			200,
+		],
+		[
+			"five days Overdue, charges its overdue rate for each day after the first",
+			"2026-10-13T16:00:00+01:00",
+			800,
+		],
+		["well past the £50 cap, charges £50", "2026-11-20T12:00:00Z", 5_000],
+	])("returned %s", async (_, now, feePence) => {
+		const shop = await testShop();
+		const member = await shop.member({ member_number: 4411 });
+		const copy = await shop.copy({
+			title: await shop.title({
+				title_number: 1234,
+				name: "Imaginary Picture",
+			}),
+			label: "1234-XA",
+		});
+		await shop.rental(member, copy, {
+			out_at: new Date("2026-10-05T11:00:00+01:00"),
+			due_at: new Date("2026-10-08T11:00:00+01:00"),
+			overdue_rate_pence: 200,
+		});
+		const returnedDate = now.slice(0, 10);
+
+		const confirmed = await shop.call(
+			() =>
+				confirmVisit({
+					data: {
+						memberNumber: 4411,
+						returns: [{ copyLabel: "1234-XA", returnedDate }],
+					},
+				}),
+			{ now: new Date(now) },
+		);
+
+		const page = await shop.call(
+			() => memberPage({ data: { memberNumber: 4411 } }),
+			{ now: new Date(now) },
+		);
+		if (feePence === null) {
+			expect(confirmed).toMatchObject({ balance: { state: "clear" } });
+			expect(page?.balanceEntries).toEqual([]);
+		} else {
+			expect(confirmed).toMatchObject({
+				balance: { state: "owing", pence: feePence },
+			});
+			expect(page?.balanceEntries).toEqual([
+				{
+					kind: "charge",
+					amountPence: -feePence,
+					date: returnedDate,
+					note: null,
+					rental: {
+						titleNumber: 1234,
+						titleName: "Imaginary Picture",
+						copyLabel: "1234-XA",
+					},
+					balanceAfter: { state: "owing", pence: feePence },
+				},
+			]);
+		}
+		expect(page?.rentalHistory).toMatchObject([
+			{ returnedDate: returnedDate, ending: "returned" },
+		]);
+	});
+
+	test("on an earlier day, as when it was left through the door overnight, is returned that day and charged for that day", async () => {
+		const shop = await testShop();
+		const member = await shop.member({ member_number: 4411 });
+		const copy = await shop.copy({ label: "1234-XA" });
+		await shop.rental(member, copy, {
+			out_at: new Date("2026-10-05T11:00:00+01:00"),
+			due_at: new Date("2026-10-08T11:00:00+01:00"),
+			overdue_rate_pence: 200,
+		});
+
+		const confirmed = await shop.call(
+			() =>
+				confirmVisit({
+					data: {
+						memberNumber: 4411,
+						// Today it's three days Overdue, £4; it was left two days Overdue, £2.
+						returns: [{ copyLabel: "1234-XA", returnedDate: "2026-10-10" }],
+					},
+				}),
+			{ now: new Date("2026-10-11T09:30:00+01:00") },
+		);
+
+		expect(confirmed).toMatchObject({
+			balance: { state: "owing", pence: 200 },
+		});
+		expect(
+			await shop.call(() => memberPage({ data: { memberNumber: 4411 } })),
+		).toMatchObject({
+			balanceEntries: [
+				{ kind: "charge", amountPence: -200, date: "2026-10-11" },
+			],
+			rentalHistory: [{ returnedDate: "2026-10-10", ending: "returned" }],
+		});
+	});
+
+	test("on the day it went out, earlier than today, is returned that day, however late in the day it went out", async () => {
+		const shop = await testShop();
+		const member = await shop.member({ member_number: 4411 });
+		const copy = await shop.copy({ label: "1234-XA" });
+		await shop.rental(member, copy, {
+			out_at: new Date("2026-10-14T18:00:00+01:00"),
+			due_at: new Date("2026-10-21T18:00:00+01:00"),
+		});
+
+		const confirmed = await shop.call(
+			() =>
+				confirmVisit({
+					data: {
+						memberNumber: 4411,
+						returns: [{ copyLabel: "1234-XA", returnedDate: "2026-10-14" }],
+					},
+				}),
+			{ now: new Date("2026-10-15T09:30:00+01:00") },
+		);
+
+		expect(confirmed).toMatchObject({ confirmed: true });
+		expect(
+			(await shop.call(() => memberPage({ data: { memberNumber: 4411 } })))
+				?.rentalHistory,
+		).toMatchObject([
+			{ outDate: "2026-10-14", returnedDate: "2026-10-14", ending: "returned" },
+		]);
+	});
+
+	/** Five days Overdue today, £4 by the rule. */
+	const overdue = "2026-10-10T11:00:00+01:00";
+	/** Due today. */
+	const onTime = "2026-10-15T11:00:00+01:00";
+
+	test.each([
+		["changed is charged as typed", overdue, 150, -150],
+		[
+			"changed for a return that isn't Overdue is charged as typed",
+			onTime,
+			150,
+			-150,
+		],
+		["waived writes no Balance entry", overdue, 0, null],
+	])("with its Overdue fee %s", async (_, dueAt, overdueFeePence, amountPence) => {
+		const shop = await testShop();
+		const member = await shop.member({ member_number: 4411 });
+		const copy = await shop.copy({ label: "1234-XA" });
+		await shop.rental(member, copy, {
+			out_at: new Date("2026-10-05T11:00:00+01:00"),
+			due_at: new Date(dueAt),
+		});
+
+		await shop.call(() =>
+			confirmVisit({
+				data: {
+					memberNumber: 4411,
+					returns: [
+						{
+							copyLabel: "1234-XA",
+							returnedDate: "2026-10-15",
+							overdueFeePence,
+						},
+					],
+				},
+			}),
+		);
+
+		expect(
+			(await shop.call(() => memberPage({ data: { memberNumber: 4411 } })))
+				?.balanceEntries,
+		).toMatchObject(
+			amountPence === null ? [] : [{ kind: "charge", amountPence }],
+		);
+	});
+});
+
+describe("an imported Rental Out with no Due date", () => {
+	test("comes back with no Overdue fee", async () => {
+		const shop = await testShop();
+		const member = await shop.member({ member_number: 4411 });
+		await shop.rental(member, await shop.copy({ label: "1234-XA" }), {
+			out_at: new Date("2025-03-02T15:00:00Z"),
+			due_at: null,
+			provenance: "legacy_2001_onwards",
+		});
+
+		const confirmed = await shop.call(() =>
+			confirmVisit({
+				data: {
+					memberNumber: 4411,
+					returns: [{ copyLabel: "1234-XA", returnedDate: "2026-10-15" }],
+				},
+			}),
+		);
+
+		expect(confirmed).toEqual({
+			confirmed: true,
+			balance: { state: "clear", pence: 0 },
+		});
+	});
+});
+
+describe("a visit with a return refused", () => {
+	/** Member 4411 with 1234-XA and 1234-XB Out, both out on 12 October and due on the 19th. */
+	async function twoCopiesOut(): Promise<{
+		shop: TestShop;
+		member: TestMember;
+	}> {
+		const shop = await testShop();
+		const member = await shop.member({ member_number: 4411 });
+		for (const label of ["1234-XA", "1234-XB"]) {
+			await shop.rental(member, await shop.copy({ label }), {
+				out_at: new Date("2026-10-12T17:00:00+01:00"),
+				due_at: new Date("2026-10-19T17:00:00+01:00"),
+			});
+		}
+		return { shop, member };
+	}
+
+	test.each([
+		[
+			"before the day it went out",
+			"2026-10-11",
+			{ refused: "returnBeforeOut" },
+		],
+		["after today", "2026-10-16", { refused: "returnAfterToday" }],
+	] as const)("for a day %s records nothing, and says why on that return", async (_, returnedDate, refusal) => {
+		const { shop } = await twoCopiesOut();
+
+		const confirmed = await shop.call(() =>
+			confirmVisit({
+				data: {
+					memberNumber: 4411,
+					returns: [
+						{ copyLabel: "1234-XA", returnedDate },
+						{ copyLabel: "1234-XB", returnedDate: "2026-10-15" },
+					],
+				},
+			}),
+		);
+
+		expect(confirmed).toEqual({
+			confirmed: false,
+			refusals: { rentals: [], returns: [{ copyLabel: "1234-XA", refusal }] },
+		});
+		expect(
+			await shop.call(() => memberPage({ data: { memberNumber: 4411 } })),
+		).toMatchObject({
+			copiesOut: [{ copyLabel: "1234-XA" }, { copyLabel: "1234-XB" }],
+			rentalHistory: [{ ending: null }, { ending: null }],
+			balanceEntries: [],
+		});
+	});
+
+	test.each([
+		[
+			"isn't Out",
+			async (shop: TestShop) => {
+				await shop.copy({ label: "1234-XC" });
+			},
+		],
+		[
+			"was returned already",
+			async (shop: TestShop, member: TestMember) => {
+				await shop.rental(member, await shop.copy({ label: "1234-XC" }), {
+					returned_at: new Date("2026-10-14T10:00:00+01:00"),
+					ending: "returned",
+				});
+			},
+		],
+		[
+			"is Out to another Member",
+			async (shop: TestShop) => {
+				await shop.rental(
+					await shop.member({ member_number: 4412 }),
+					await shop.copy({ label: "1234-XC" }),
+				);
+			},
+		],
+		["no Copy has", async () => {}],
+	])("of a Copy that %s is refused, as not Out to the Member", async (_, setUp) => {
+		const { shop, member } = await twoCopiesOut();
+		await setUp(shop, member);
+
+		const confirmed = await shop.call(() =>
+			confirmVisit({
+				data: {
+					memberNumber: 4411,
+					returns: ["1234-XA", "1234-XC"].map((copyLabel) => ({
+						copyLabel,
+						returnedDate: "2026-10-15",
+					})),
+				},
+			}),
+		);
+
+		expect(confirmed).toEqual({
+			confirmed: false,
+			refusals: {
+				rentals: [],
+				returns: [{ copyLabel: "1234-XC", refusal: { refused: "notOut" } }],
+			},
+		});
+		expect(
+			(await shop.call(() => memberPage({ data: { memberNumber: 4411 } })))
+				?.copiesOut,
+		).toMatchObject([{ copyLabel: "1234-XA" }, { copyLabel: "1234-XB" }]);
+	});
+
+	test("of the same Copy twice refuses it the second time", async () => {
+		const { shop } = await twoCopiesOut();
+
+		const confirmed = await shop.call(() =>
+			confirmVisit({
+				data: {
+					memberNumber: 4411,
+					returns: ["1234-XA", "1234-XA"].map((copyLabel) => ({
+						copyLabel,
+						returnedDate: "2026-10-15",
+					})),
+				},
+			}),
+		);
+
+		expect(confirmed).toEqual({
+			confirmed: false,
+			refusals: {
+				rentals: [],
+				returns: [{ copyLabel: "1234-XA", refusal: { refused: "notOut" } }],
+			},
+		});
+	});
+});
+
+describe("a note Staff add to a Rental", () => {
+	test("as it goes out, or as it comes back, is on that Rental, as typed, and nothing typed adds none", async () => {
+		const shop = await testShop();
+		const member = await shop.member({ member_number: 4411 });
+		await shop.rental(member, await shop.copy({ label: "1234-XA" }), {
+			out_at: new Date("2026-10-12T17:00:00+01:00"),
+			due_at: new Date("2026-10-19T17:00:00+01:00"),
+		});
+		await shop.rental(member, await shop.copy({ label: "1234-XB" }), {
+			out_at: new Date("2026-10-12T17:00:00+01:00"),
+			due_at: new Date("2026-10-19T17:00:00+01:00"),
+		});
+		await shop.copy({ label: "1234-XC" });
+		await shop.copy({ label: "1234-XD" });
+
+		await shop.call(() =>
+			confirmVisit({
+				data: {
+					memberNumber: 4411,
+					returns: [
+						{
+							copyLabel: "1234-XA",
+							returnedDate: "2026-10-15",
+							note: " Scratched on return. JB ",
+						},
+						{ copyLabel: "1234-XB", returnedDate: "2026-10-15", note: "  " },
+					],
+					rentals: [
+						{
+							copyLabel: "1234-XC",
+							rentalPricePence: 300,
+							dueDate: "2026-10-22",
+							note: "Case cracked when it went out. JB",
+						},
+						{
+							copyLabel: "1234-XD",
+							rentalPricePence: 300,
+							dueDate: "2026-10-22",
+						},
+					],
+				},
+			}),
+		);
+
+		const page = await shop.call(() =>
+			memberPage({ data: { memberNumber: 4411 } }),
+		);
+		expect(
+			page?.rentalHistory.map((rental) => [rental.copyLabel, rental.notes]),
+		).toEqual([
+			["1234-XD", []],
+			[
+				"1234-XC",
+				[
+					{
+						text: "Case cracked when it went out. JB",
+						writtenDate: "2026-10-15",
+					},
+				],
+			],
+			["1234-XB", []],
+			[
+				"1234-XA",
+				[{ text: "Scratched on return. JB", writtenDate: "2026-10-15" }],
+			],
+		]);
+		expect(page?.notes).toEqual([]);
+	});
+});
+
+describe("a visit with returns and Rentals", () => {
+	/** Member 4411 owing £2, with 1234-XA Out, three days Overdue today: £2 by the rule. */
+	async function withOverdueCopy() {
+		const shop = await testShop();
+		const member = await shop.member({ member_number: 4411 });
+		await shop.balanceEntry(member, -200);
+		await shop.rental(member, await shop.copy({ label: "1234-XA" }), {
+			out_at: new Date("2026-10-05T17:00:00+01:00"),
+			due_at: new Date("2026-10-12T17:00:00+01:00"),
+		});
+		await shop.copy({ label: "1234-XB" });
+		return shop;
+	}
+
+	test("records them together: each return with its Overdue fee, and each Rental with its price", async () => {
+		const shop = await withOverdueCopy();
+
+		const confirmed = await shop.call(() =>
+			confirmVisit({
+				data: {
+					memberNumber: 4411,
+					returns: [{ copyLabel: "1234-XA", returnedDate: "2026-10-15" }],
+					rentals: [
+						{
+							copyLabel: "1234-XB",
+							rentalPricePence: 300,
+							dueDate: "2026-10-22",
+						},
+					],
+				},
+			}),
+		);
+
+		expect(confirmed).toEqual({
+			confirmed: true,
+			balance: { state: "owing", pence: 700 },
+		});
+		expect(
+			await shop.call(() => memberPage({ data: { memberNumber: 4411 } })),
+		).toMatchObject({
+			copiesOut: [{ copyLabel: "1234-XB" }],
+			rentalHistory: [
+				{ copyLabel: "1234-XB", ending: null },
+				{ copyLabel: "1234-XA", ending: "returned" },
+			],
+		});
+	});
+
+	test("can rent a Copy brought back out again", async () => {
+		const shop = await withOverdueCopy();
+
+		const confirmed = await shop.call(() =>
+			confirmVisit({
+				data: {
+					memberNumber: 4411,
+					returns: [{ copyLabel: "1234-XA", returnedDate: "2026-10-15" }],
+					rentals: [
+						{
+							copyLabel: "1234-XA",
+							rentalPricePence: 300,
+							dueDate: "2026-10-22",
+						},
+					],
+				},
+			}),
+		);
+
+		expect(confirmed).toMatchObject({ confirmed: true });
+		expect(
+			await shop.call(() => memberPage({ data: { memberNumber: 4411 } })),
+		).toMatchObject({
+			copiesOut: [{ copyLabel: "1234-XA", dueDate: "2026-10-22" }],
+			rentalHistory: [
+				{ copyLabel: "1234-XA", ending: null },
+				{ copyLabel: "1234-XA", ending: "returned" },
+			],
+		});
+	});
+
+	test.each([
+		[
+			"a Rental",
+			{
+				returns: [{ copyLabel: "1234-XA", returnedDate: "2026-10-15" }],
+				rentals: [
+					{
+						copyLabel: "1234-XB",
+						rentalPricePence: 300,
+						dueDate: "2026-10-22",
+					},
+					{
+						copyLabel: "1234-XQ",
+						rentalPricePence: 300,
+						dueDate: "2026-10-22",
+					},
+				],
+			},
+		],
+		[
+			"a return",
+			{
+				returns: [{ copyLabel: "1234-XA", returnedDate: "2026-10-04" }],
+				rentals: [
+					{
+						copyLabel: "1234-XB",
+						rentalPricePence: 300,
+						dueDate: "2026-10-22",
+					},
+				],
+			},
+		],
+	])("with %s refused records nothing", async (_, visit) => {
+		const shop = await withOverdueCopy();
+
+		const confirmed = await shop.call(() =>
+			confirmVisit({ data: { memberNumber: 4411, ...visit } }),
+		);
+
+		expect(confirmed).toMatchObject({ confirmed: false });
+		expect(
+			await shop.call(() => memberPage({ data: { memberNumber: 4411 } })),
+		).toMatchObject({
+			balance: { state: "owing", pence: 200 },
+			balanceEntries: [{ kind: "opening" }],
+			copiesOut: [{ copyLabel: "1234-XA" }],
+			rentalHistory: [{ copyLabel: "1234-XA", ending: null }],
+		});
+	});
+});
+
+describe("a Copy label typed to return it", () => {
+	test("finds the Member it's Out to, typed as at the counter, so their page can open with it ready to book in", async () => {
+		const shop = await testShop();
+		const someone = await shop.member({ member_number: 4411 });
+		const copy = await shop.copy({ label: "1234-XA" });
+		await shop.rental(await shop.member(), copy, {
+			out_at: new Date("2026-09-01T18:00:00+01:00"),
+			returned_at: new Date("2026-09-05T10:00:00+01:00"),
+			ending: "returned",
+		});
+		await shop.rental(someone, copy);
+
+		const found = await shop.call(() =>
+			findCopyOut({ data: { label: " 1234xa " } }),
+		);
+
+		expect(found).toEqual({
+			found: "out",
+			copyLabel: "1234-XA",
+			memberNumber: 4411,
+		});
+	});
+
+	test.each([
+		[
+			"was never rented",
+			async (shop: TestShop) => {
+				await shop.copy({ label: "1234-XA" });
+			},
+		],
+		[
+			"was returned",
+			async (shop: TestShop) => {
+				await shop.rental(
+					await shop.member(),
+					await shop.copy({ label: "1234-XA" }),
+					{
+						returned_at: new Date("2026-10-14T10:00:00+01:00"),
+						ending: "returned",
+					},
+				);
+			},
+		],
+		[
+			"was Never returned",
+			async (shop: TestShop) => {
+				await shop.rental(
+					await shop.member(),
+					await shop.copy({ label: "1234-XA", state: "retired" }),
+					{ ending: "never_returned" },
+				);
+			},
+		],
+	])("says a Copy that %s isn't Out, so it isn't booked in twice", async (_, setUp) => {
+		const shop = await testShop();
+		await setUp(shop);
+
+		expect(
+			await shop.call(() => findCopyOut({ data: { label: "1234-XA" } })),
+		).toEqual({ found: "notOut", copyLabel: "1234-XA" });
+	});
+
+	test("says no Copy has a label no Copy has", async () => {
+		const shop = await testShop();
+		await shop.copy({ label: "1234-XA" });
+
+		expect(
+			await shop.call(() => findCopyOut({ data: { label: "1234-XQ" } })),
+		).toEqual({ found: "none", copyLabel: "1234-XQ" });
 	});
 });

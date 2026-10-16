@@ -1,9 +1,9 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { z } from "zod";
 import { Visit } from "#/components/visit";
 import {
 	formatBalance,
 	formatDay,
-	formatPence,
 	formatPenceChange,
 	formatShortDay,
 	memberName,
@@ -11,20 +11,20 @@ import {
 import { parseMemberNumber } from "#/lib/memberNumber";
 import { cn } from "#/lib/utils";
 import type {
-	CopyOut,
 	MemberPage as MemberPageData,
 	Note,
 	Rental,
 } from "#/server/staff/memberDirectory.server";
 import { memberPage } from "#/server/staff/members";
 import type { Balance, BalanceEntry } from "#/server/staff/money.server";
-import type { Overdue } from "#/server/staff/rentalTerms";
 
 /**
- * A Member's page: their Balance, their visit to the counter, the Copies they have Out, the notes
- * about them, their details, their Balance entries and their whole rental history.
+ * A Member's page: their Balance, their visit to the counter with the Copies they have Out, the
+ * notes about them, their details, their Balance entries and their whole rental history. With
+ * `?return=<Copy label>`, as the home screen opens it, that Copy Out is ticked back in.
  */
 export const Route = createFileRoute("/admin/_staff/members/$memberNumber")({
+	validateSearch: z.object({ return: z.string().optional() }),
 	loader: async ({ params }) => {
 		const memberNumber = parseMemberNumber(params.memberNumber);
 		if (memberNumber === null) {
@@ -47,6 +47,7 @@ function NoSuchMember() {
 
 function MemberPage() {
 	const member = Route.useLoaderData();
+	const { return: returning } = Route.useSearch();
 
 	return (
 		<article className="space-y-8">
@@ -60,9 +61,16 @@ function MemberPage() {
 			</section>
 
 			{/* Keyed by the Member, so one Member's visit never carries over to another's page. */}
-			<Visit key={member.memberNumber} memberNumber={member.memberNumber} />
+			<Visit
+				key={member.memberNumber}
+				memberNumber={member.memberNumber}
+				copiesOut={member.copiesOut}
+				today={member.today}
+				returning={member.copiesOut.find(
+					(copy) => copy.copyLabel === returning,
+				)}
+			/>
 
-			<CopiesOut copies={member.copiesOut} />
 			<MemberNotes notes={member.notes} />
 			<Details member={member} />
 			<BalanceEntries entries={member.balanceEntries} />
@@ -82,59 +90,6 @@ function BalanceLine({ balance }: { balance: Balance }) {
 		>
 			{formatBalance(balance)}
 		</p>
-	);
-}
-
-function CopiesOut({ copies }: { copies: CopyOut[] }) {
-	return (
-		<section>
-			<h2 className="mb-2 text-xl font-semibold">Out</h2>
-			{copies.length === 0 ? (
-				<p className="text-muted-foreground">Nothing Out.</p>
-			) : (
-				<table className="w-full text-left">
-					<thead className="text-sm text-muted-foreground">
-						<tr>
-							<th className="py-1 font-medium">Title</th>
-							<th className="py-1 font-medium">Copy label</th>
-							<th className="py-1 font-medium">Due</th>
-							<th className="py-1 font-medium">Overdue</th>
-						</tr>
-					</thead>
-					<tbody>
-						{copies.map((copy) => (
-							<tr
-								key={copy.copyLabel}
-								className={
-									copy.overdue ? "border-t bg-destructive/10" : "border-t"
-								}
-							>
-								<td className="py-2 pl-1">{copy.titleName}</td>
-								<td className="py-2 font-mono">{copy.copyLabel}</td>
-								<td className="py-2">
-									{copy.dueDate ? formatDay(copy.dueDate) : "No due date"}
-								</td>
-								<td className="py-2 pr-1">
-									{copy.overdue && <OverdueSoFar overdue={copy.overdue} />}
-								</td>
-							</tr>
-						))}
-					</tbody>
-				</table>
-			)}
-		</section>
-	);
-}
-
-/** How Overdue a Copy Out is, and its Overdue fee so far. */
-function OverdueSoFar({ overdue }: { overdue: Overdue }) {
-	return (
-		<span className="font-semibold text-destructive">
-			{overdue.days} {overdue.days === 1 ? "day" : "days"},{" "}
-			{overdue.feePence === 0
-				? "no fee yet"
-				: `${formatPence(overdue.feePence)} so far`}
-		</span>
 	);
 }
 

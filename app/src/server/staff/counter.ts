@@ -9,22 +9,42 @@ export const findCopies = staffFn({ method: "GET" })
 		counter.findCopies(context.db, data.labels, context.now()),
 	);
 
+/** Who has the Copy with the label typed Out, for Staff to book it in on their page. */
+export const findCopyOut = staffFn({ method: "GET" })
+	.validator(z.object({ label: z.string() }))
+	.handler(({ data, context }) => counter.findCopyOut(context.db, data.label));
+
 /**
- * Records a visit to the counter in one go: the Rentals Staff checked with the Member, each
- * Out from now and charged to their Balance.
+ * Records a visit to the counter in one go: the Copies the Member brought back, each ended as
+ * returned, and the Rentals Staff checked with them, each Out from now and charged to their
+ * Balance.
  */
 export const confirmVisit = staffFn({ method: "POST" })
 	.validator(
 		z.object({
 			memberNumber: z.int32(),
-			rentals: z.array(
-				z.object({
-					copyLabel: z.string(),
-					// Staff may set any price from £0 up, so a free rental is typed as £0.
-					rentalPricePence: z.int32().min(0),
-					dueDate: z.iso.date(),
-				}),
-			),
+			returns: z
+				.array(
+					z.object({
+						copyLabel: z.string(),
+						returnedDate: z.iso.date(),
+						// Staff may change the Overdue fee to any amount from £0 up, so a waived fee is £0.
+						overdueFeePence: z.int32().min(0).optional(),
+						note: z.string().optional(),
+					}),
+				)
+				.default([]),
+			rentals: z
+				.array(
+					z.object({
+						copyLabel: z.string(),
+						// Staff may set any price from £0 up, so a free rental is typed as £0.
+						rentalPricePence: z.int32().min(0),
+						dueDate: z.iso.date(),
+						note: z.string().optional(),
+					}),
+				)
+				.default([]),
 		}),
 	)
 	.handler(({ data, context }) =>

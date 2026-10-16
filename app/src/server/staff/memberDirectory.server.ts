@@ -24,6 +24,8 @@ export type MemberPage = {
 	/** The day they joined, as YYYY-MM-DD. */
 	joinDate: string | null;
 	balance: Balance;
+	/** The day it is in Bristol, as YYYY-MM-DD: the day the page is as of. */
+	today: string;
 	/** Each change to their Balance, newest first. */
 	balanceEntries: BalanceEntry[];
 	/** Each Copy they have Out, soonest due first. */
@@ -42,8 +44,12 @@ export type CopyOut = {
 	titleNumber: number;
 	titleName: string;
 	copyLabel: string;
+	/** The day it went out in Bristol, as YYYY-MM-DD. */
+	outDate: string;
 	/** The day it's due back in Bristol, as YYYY-MM-DD. Imported Rentals may have none. */
 	dueDate: string | null;
+	/** What each day it's Overdue adds to its Overdue fee, in pence, as it went out with. */
+	overdueRatePence: number;
 	/** How Overdue it is today, or null if it isn't. */
 	overdue: Overdue | null;
 };
@@ -255,6 +261,7 @@ export async function memberPage(
 	if (!member) {
 		return null;
 	}
+	const today = dayInBristol(now);
 	return {
 		memberNumber: member.member_number,
 		forenames: member.forenames,
@@ -266,8 +273,9 @@ export async function memberPage(
 		email: member.email,
 		joinDate: member.join_date,
 		balance: await memberBalance(db, member.id),
+		today,
 		balanceEntries: await balanceEntries(db, member.id),
-		copiesOut: await copiesOut(db, member.id, dayInBristol(now)),
+		copiesOut: await copiesOut(db, member.id, today),
 		rentalHistory: await rentalHistory(db, member.id),
 		notes: await memberNotes(db, member.id),
 	};
@@ -287,6 +295,7 @@ async function copiesOut(
 			"title.title_number",
 			"title.name",
 			"copy.label",
+			dayInBristolOf("shop.rental.out_at").$castTo<string>().as("out_date"),
 			// Due dates are days in Bristol, whatever time of day the Rental is due.
 			dayInBristolOf("shop.rental.due_at").as("due_date"),
 			"shop.rental.overdue_rate_pence",
@@ -296,17 +305,19 @@ async function copiesOut(
 		.orderBy("due_date", sql`asc nulls last`)
 		.orderBy("copy.label")
 		.execute();
-	return copies.map((copy) => ({
-		titleNumber: copy.title_number,
-		titleName: copy.name,
-		copyLabel: copy.label,
-		dueDate: copy.due_date,
-		overdue: overdueOn(today, {
+	return copies.map((copy) => {
+		// Only pre-2001 Rentals have none, and they have no Copy, so are never Out.
+		const overdueRatePence = copy.overdue_rate_pence ?? 0;
+		return {
+			titleNumber: copy.title_number,
+			titleName: copy.name,
+			copyLabel: copy.label,
+			outDate: copy.out_date,
 			dueDate: copy.due_date,
-			// Only pre-2001 Rentals have none, and they have no Copy, so are never Out.
-			overdueRatePence: copy.overdue_rate_pence ?? 0,
-		}),
-	}));
+			overdueRatePence,
+			overdue: overdueOn(today, { dueDate: copy.due_date, overdueRatePence }),
+		};
+	});
 }
 
 /** Every Rental a Member has had, newest first, each with its notes. */
