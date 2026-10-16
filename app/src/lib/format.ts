@@ -86,3 +86,23 @@ export function choiceName(choice: {
 export function formatStars(stars: number): string {
 	return stars === 1 ? "1 star" : `${stars} stars`;
 }
+
+/**
+ * How often a Copy has been rented, as Staff read it: Never, Once, on 10 Mar 2006, or 136 times,
+ * last on 10 Mar 2006, by the day it last went out, given as YYYY-MM-DD.
+ */
+export function formatRented({
+	rentalCount,
+	lastRentedDate,
+}: {
+	rentalCount: number;
+	lastRentedDate: string | null;
+}): string {
+	if (lastRentedDate === null) {
+		return "Never";
+	}
+	const last = formatShortDay(lastRentedDate);
+	return rentalCount === 1
+		? `Once, on ${last}`
+		: `${rentalCount.toLocaleString("en-GB")} times, last on ${last}`;
+}

@@ -1,6 +1,7 @@
 import { useForm } from "@tanstack/react-form";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { OpenCopy } from "#/components/openCopy";
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
@@ -10,7 +11,7 @@ import { findTitle } from "#/server/staff/titles";
 
 /**
  * Finding a Title by Title number or words of its name, to open it. One match opens that Title;
- * several are listed to pick from. Or add a new one.
+ * several are listed to pick from. Or add a new one, or open a Copy by its Copy label.
  */
 export const Route = createFileRoute("/admin/_staff/titles/")({
 	component: Titles,
@@ -111,6 +112,9 @@ function Titles() {
 					Add a Title
 				</Link>
 			</p>
+			<div className="border-t pt-6">
+				<OpenCopy />
+			</div>
 		</div>
 	);
 }

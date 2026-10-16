@@ -2,7 +2,12 @@ import { describe, expect, test } from "vitest";
 import { testShop } from "#/testing/shop";
 import { findCopies } from "./counter";
 import { memberPage } from "./members";
-import { addRelease, newReleaseChoices, updateReleaseTerms } from "./releases";
+import {
+	addRelease,
+	newReleaseChoices,
+	removeRelease,
+	updateReleaseTerms,
+} from "./releases";
 import { titlePage } from "./titles";
 
 /** £4 for 3 days, then £2 a day overdue. */
@@ -482,5 +487,74 @@ describe("editing a Release's terms", () => {
 				terms: backCatalogueTerms,
 			}),
 		]);
+	});
+});
+
+describe("removing a Release", () => {
+	test("removes a Release with no Copies, so its Format can be picked for a new one", async () => {
+		const shop = await testShop();
+		const title = await shop.title({ title_number: 1866 });
+		await shop.copy({ title, format: "DVD" });
+		await shop.release(title, "BR");
+
+		const removed = await shop.call(() =>
+			removeRelease({ data: { titleNumber: 1866, formatCode: "BR" } }),
+		);
+
+		expect(removed).toEqual({ removed: true });
+		expect(
+			(
+				await shop.call(() => titlePage({ data: { titleNumber: 1866 } }))
+			)?.releases.map((release) => release.format.code),
+		).toEqual(["DVD"]);
+		expect(
+			(
+				await shop.call(() =>
+					newReleaseChoices({ data: { titleNumber: 1866 } }),
+				)
+			)?.formats,
+		).toEqual([{ code: "BR", description: "BR" }]);
+	});
+
+	test.each([
+		["in stock", "in_stock"],
+		["Retired", "retired"],
+	])("keeps a Release with a Copy %s", async (_, state) => {
+		const shop = await testShop();
+		const title = await shop.title({ title_number: 1866 });
+		await shop.copy({ title, format: "BR", label: "1866-A", state });
+
+		const removed = await shop.call(() =>
+			removeRelease({ data: { titleNumber: 1866, formatCode: "BR" } }),
+		);
+
+		expect(removed).toEqual({ removed: false, reason: "hasCopies" });
+		expect(
+			(await shop.call(() => titlePage({ data: { titleNumber: 1866 } })))
+				?.releases,
+		).toEqual([
+			expect.objectContaining({
+				format: { code: "BR", description: "BR" },
+				copies: [expect.objectContaining({ copyLabel: "1866-A" })],
+			}),
+		]);
+	});
+
+	test("removes nothing for a Format the Title has no Release in", async () => {
+		const shop = await testShop();
+		const title = await shop.title({ title_number: 1866 });
+		await shop.release(title, "DVD");
+		await shop.release(await shop.title(), "BR");
+
+		const removed = await shop.call(() =>
+			removeRelease({ data: { titleNumber: 1866, formatCode: "BR" } }),
+		);
+
+		expect(removed).toEqual({ removed: false, reason: "noSuchRelease" });
+		expect(
+			(
+				await shop.call(() => titlePage({ data: { titleNumber: 1866 } }))
+			)?.releases.map((release) => release.format.code),
+		).toEqual(["DVD"]);
 	});
 });

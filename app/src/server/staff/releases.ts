@@ -29,3 +29,11 @@ export const updateReleaseTerms = staffFn({ method: "POST" })
 	.handler(({ data, context }) =>
 		releases.updateReleaseTerms(context.db, data),
 	);
+
+/**
+ * Removes the Title's Release in the Format completely, as one added by mistake, unless it has
+ * Copies, Retired ones included.
+ */
+export const removeRelease = staffFn({ method: "POST" })
+	.validator(z.object({ titleNumber: z.int32(), formatCode: z.string() }))
+	.handler(({ data, context }) => releases.removeRelease(context.db, data));

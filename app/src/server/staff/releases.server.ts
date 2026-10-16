@@ -2,7 +2,7 @@ import type { ReleaseTerms } from "#/lib/releaseTerms";
 import type { Choice } from "./catalogue.server";
 import type { ShopStaffDatabase } from "./connection.server";
 import { dayInBristol, dayInBristolOf } from "./days";
-import { backCatalogueTerms, startingTerms } from "./rentalTerms";
+import { startingTerms, termsOf } from "./rentalTerms";
 
 /** A Title on one Format, as its Title's page shows it. */
 export type TitleRelease = {
@@ -52,6 +52,29 @@ export type CopyOutTo = {
 	/** The day it's due back in Bristol, as YYYY-MM-DD. Imported Rentals may have none. */
 	dueDate: string | null;
 };
+
+/**
+ * Who has a Copy Out and when it's due, from the columns of its Rental Out and that Rental's
+ * Member, or null if it isn't Out.
+ */
+export function copyOutTo(copy: {
+	out_member_number: number | null;
+	out_member_forenames: string | null;
+	out_member_surname: string | null;
+	out_due_date: string | null;
+}): CopyOutTo | null {
+	if (copy.out_member_number === null) {
+		return null;
+	}
+	return {
+		member: {
+			memberNumber: copy.out_member_number,
+			forenames: copy.out_member_forenames,
+			surname: copy.out_member_surname,
+		},
+		dueDate: copy.out_due_date,
+	};
+}
 
 /**
  * The Title's Releases, by their Formats' descriptions, then those with none, each with its Copies
@@ -115,13 +138,7 @@ export async function titleReleases(
 	const boughtDate = dayInBristol(now);
 	return releases.map((release) => ({
 		format: { code: release.code, description: release.description },
-		terms: {
-			rentalPricePence:
-				release.rental_price_pence ?? backCatalogueTerms.rentalPricePence,
-			loanPeriodDays: release.loan_period_days,
-			overdueRatePence:
-				release.overdue_rate_pence ?? backCatalogueTerms.overdueRatePence,
-		},
+		terms: termsOf(release),
 		copies: copies
 			.filter((copy) => copy.release_id === release.id)
 			.map((copy) => ({
@@ -129,17 +146,7 @@ export async function titleReleases(
 				copyState: copy.copy_state,
 				boughtDate: copy.bought_date,
 				screenRatio: copy.screen_ratio,
-				out:
-					copy.out_member_number === null
-						? null
-						: {
-								member: {
-									memberNumber: copy.out_member_number,
-									forenames: copy.out_member_forenames,
-									surname: copy.out_member_surname,
-								},
-								dueDate: copy.out_due_date,
-							},
+				out: copyOutTo(copy),
 			})),
 		newCopies: {
 			boughtDate,
@@ -264,6 +271,53 @@ export async function updateReleaseTerms(
 	return release
 		? { updated: true }
 		: { updated: false, reason: "noSuchRelease" };
+}
+
+/** What removing a Release did. */
+export type ReleaseRemoved =
+	| { removed: true }
+	/** It has Copies, Retired ones included, so it's kept. */
+	| { removed: false; reason: "hasCopies" }
+	/** The Title has no Release in the Format, or no Title has the Title number. */
+	| { removed: false; reason: "noSuchRelease" };
+
+/**
+ * Removes the Title's Release in the Format completely, as one added by mistake, unless it has
+ * Copies, Retired ones included.
+ */
+export async function removeRelease(
+	db: ShopStaffDatabase,
+	{ titleNumber, formatCode }: { titleNumber: number; formatCode: string },
+): Promise<ReleaseRemoved> {
+	return await db.transaction().execute(async (trx) => {
+		// Holds the Title, as adding Copies does, so Copies added to the Release at the same time
+		// either wait for it to go or are found here.
+		await trx
+			.selectFrom("title")
+			.select("title_number")
+			.where("title_number", "=", titleNumber)
+			.forNoKeyUpdate()
+			.execute();
+		const release = await trx
+			.selectFrom("release")
+			.select("id")
+			.where("title_number", "=", titleNumber)
+			.where("format_code", "=", formatCode)
+			.executeTakeFirst();
+		if (!release) {
+			return { removed: false, reason: "noSuchRelease" };
+		}
+		const copy = await trx
+			.selectFrom("copy")
+			.select("id")
+			.where("release_id", "=", release.id)
+			.executeTakeFirst();
+		if (copy) {
+			return { removed: false, reason: "hasCopies" };
+		}
+		await trx.deleteFrom("release").where("id", "=", release.id).execute();
+		return { removed: true };
+	});
 }
 
 /** Whether a Title has this Title number. */

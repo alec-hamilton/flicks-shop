@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminStaffRouteImport } from './routes/admin/_staff'
 import { Route as AdminSignedOutRouteImport } from './routes/admin/signed-out'
 import { Route as AdminStaffIndexRouteImport } from './routes/admin/_staff/index'
+import { Route as AdminStaffCopiesCopyLabelRouteImport } from './routes/admin/_staff/copies.$copyLabel'
 import { Route as AdminStaffMembersMemberNumberRouteImport } from './routes/admin/_staff/members.$memberNumber'
 import { Route as AdminStaffMembersNewRouteImport } from './routes/admin/_staff/members.new'
 import { Route as AdminStaffTitlesIndexRouteImport } from './routes/admin/_staff/titles.index'
@@ -41,6 +42,12 @@ const AdminStaffIndexRoute = AdminStaffIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AdminStaffRoute,
 } as any)
+const AdminStaffCopiesCopyLabelRoute =
+  AdminStaffCopiesCopyLabelRouteImport.update({
+    id: '/copies/$copyLabel',
+    path: '/copies/$copyLabel',
+    getParentRoute: () => AdminStaffRoute,
+  } as any)
 const AdminStaffMembersMemberNumberRoute =
   AdminStaffMembersMemberNumberRouteImport.update({
     id: '/members/$memberNumber',
@@ -86,6 +93,7 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AdminStaffRouteWithChildren
   '/admin/signed-out': typeof AdminSignedOutRoute
   '/admin/': typeof AdminStaffIndexRoute
+  '/admin/copies/$copyLabel': typeof AdminStaffCopiesCopyLabelRoute
   '/admin/members/$memberNumber': typeof AdminStaffMembersMemberNumberRoute
   '/admin/members/new': typeof AdminStaffMembersNewRoute
   '/admin/titles/$titleNumber': typeof AdminStaffTitlesTitleNumberRoute
@@ -98,6 +106,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin/signed-out': typeof AdminSignedOutRoute
   '/admin': typeof AdminStaffIndexRoute
+  '/admin/copies/$copyLabel': typeof AdminStaffCopiesCopyLabelRoute
   '/admin/members/$memberNumber': typeof AdminStaffMembersMemberNumberRoute
   '/admin/members/new': typeof AdminStaffMembersNewRoute
   '/admin/titles/$titleNumber': typeof AdminStaffTitlesTitleNumberRoute
@@ -112,6 +121,7 @@ export interface FileRoutesById {
   '/admin/_staff': typeof AdminStaffRouteWithChildren
   '/admin/signed-out': typeof AdminSignedOutRoute
   '/admin/_staff/': typeof AdminStaffIndexRoute
+  '/admin/_staff/copies/$copyLabel': typeof AdminStaffCopiesCopyLabelRoute
   '/admin/_staff/members/$memberNumber': typeof AdminStaffMembersMemberNumberRoute
   '/admin/_staff/members/new': typeof AdminStaffMembersNewRoute
   '/admin/_staff/titles/$titleNumber': typeof AdminStaffTitlesTitleNumberRoute
@@ -127,6 +137,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/admin/signed-out'
     | '/admin/'
+    | '/admin/copies/$copyLabel'
     | '/admin/members/$memberNumber'
     | '/admin/members/new'
     | '/admin/titles/$titleNumber'
@@ -139,6 +150,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin/signed-out'
     | '/admin'
+    | '/admin/copies/$copyLabel'
     | '/admin/members/$memberNumber'
     | '/admin/members/new'
     | '/admin/titles/$titleNumber'
@@ -152,6 +164,7 @@ export interface FileRouteTypes {
     | '/admin/_staff'
     | '/admin/signed-out'
     | '/admin/_staff/'
+    | '/admin/_staff/copies/$copyLabel'
     | '/admin/_staff/members/$memberNumber'
     | '/admin/_staff/members/new'
     | '/admin/_staff/titles/$titleNumber'
@@ -195,6 +208,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/admin/'
       preLoaderRoute: typeof AdminStaffIndexRouteImport
+      parentRoute: typeof AdminStaffRoute
+    }
+    '/admin/_staff/copies/$copyLabel': {
+      id: '/admin/_staff/copies/$copyLabel'
+      path: '/copies/$copyLabel'
+      fullPath: '/admin/copies/$copyLabel'
+      preLoaderRoute: typeof AdminStaffCopiesCopyLabelRouteImport
       parentRoute: typeof AdminStaffRoute
     }
     '/admin/_staff/members/$memberNumber': {
@@ -251,6 +271,7 @@ declare module '@tanstack/react-router' {
 
 interface AdminStaffRouteChildren {
   AdminStaffIndexRoute: typeof AdminStaffIndexRoute
+  AdminStaffCopiesCopyLabelRoute: typeof AdminStaffCopiesCopyLabelRoute
   AdminStaffMembersMemberNumberRoute: typeof AdminStaffMembersMemberNumberRoute
   AdminStaffMembersNewRoute: typeof AdminStaffMembersNewRoute
   AdminStaffTitlesTitleNumberRoute: typeof AdminStaffTitlesTitleNumberRoute
@@ -262,6 +283,7 @@ interface AdminStaffRouteChildren {
 
 const AdminStaffRouteChildren: AdminStaffRouteChildren = {
   AdminStaffIndexRoute: AdminStaffIndexRoute,
+  AdminStaffCopiesCopyLabelRoute: AdminStaffCopiesCopyLabelRoute,
   AdminStaffMembersMemberNumberRoute: AdminStaffMembersMemberNumberRoute,
   AdminStaffMembersNewRoute: AdminStaffMembersNewRoute,
   AdminStaffTitlesTitleNumberRoute: AdminStaffTitlesTitleNumberRoute,

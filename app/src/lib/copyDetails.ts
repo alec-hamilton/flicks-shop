@@ -17,6 +17,18 @@ export const copyCount = z
 	.min(1, copyCountProblem)
 	.max(mostCopiesAtOnce, copyCountProblem);
 
+/** A Copy state's code. Its options are in the order Staff pick from. */
+export const copyStateCode = z.enum([
+	"in_stock",
+	"damaged",
+	"missing",
+	"stolen",
+	"retired",
+]);
+
+/** A Copy state's code: in_stock, damaged, missing, stolen or retired. */
+export type CopyStateCode = z.infer<typeof copyStateCode>;
+
 /** The day a Copy was bought, as YYYY-MM-DD. */
 export const boughtDate = z.iso.date("Pick the day it was bought.");
 

@@ -8,6 +8,7 @@ import {
 	balanceEntries,
 	memberBalance,
 } from "./money.server";
+import { type Note, noteFrom, notesAbout } from "./notes.server";
 import { type Overdue, overdueOn } from "./rentalTerms";
 import { contains, searchWords } from "./search";
 
@@ -74,13 +75,6 @@ export type Rental = {
 	ending: "returned" | "neverReturned" | null;
 	/** What Staff wrote about it, in the order they wrote it. */
 	notes: Note[];
-};
-
-/** Something Staff wrote about a Member or a Rental. */
-export type Note = {
-	text: string;
-	/** The day it was written in Bristol, as YYYY-MM-DD, if known. */
-	writtenDate: string | null;
 };
 
 /** What a search for Members found. */
@@ -267,7 +261,7 @@ export async function memberPage(
 		balanceEntries: await balanceEntries(db, member.id),
 		copiesOut: await copiesOut(db, member.id, today),
 		rentalHistory: await rentalHistory(db, member.id),
-		notes: await memberNotes(db, member.id),
+		notes: await notesAbout(db, { member_id: member.id }),
 	};
 }
 
@@ -366,29 +360,6 @@ async function rentalHistory(
 			rental.ending === "never_returned" ? "neverReturned" : rental.ending,
 		notes: notes.get(rental.id) ?? [],
 	}));
-}
-
-/**
- * The notes about a Member, newest first, then imported notes whose date isn't known, which are
- * the oldest. Every note, whatever expiry date it was imported with.
- */
-async function memberNotes(
-	db: ShopStaffDatabase,
-	memberId: number,
-): Promise<Note[]> {
-	const notes = await db
-		.selectFrom("shop.note")
-		.select(["text", dayInBristolOf("created_at").as("written_date")])
-		.where("member_id", "=", memberId)
-		.orderBy("created_at", sql`desc nulls last`)
-		.orderBy("id", "desc")
-		.execute();
-	return notes.map(noteFrom);
-}
-
-/** A note as the page has it, from its text and the day it was written. */
-function noteFrom(note: { text: string; written_date: string | null }): Note {
-	return { text: note.text, writtenDate: note.written_date };
 }
 
 /**

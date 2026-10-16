@@ -1,5 +1,6 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { z } from "zod";
+import { Notes } from "#/components/notes";
 import { Visit } from "#/components/visit";
 import type { Balance } from "#/lib/balance";
 import {
@@ -13,7 +14,6 @@ import { parseMemberNumber } from "#/lib/memberNumber";
 import { cn } from "#/lib/utils";
 import type {
 	MemberPage as MemberPageData,
-	Note,
 	Rental,
 } from "#/server/staff/memberDirectory.server";
 import { memberPage } from "#/server/staff/members";
@@ -73,7 +73,7 @@ function MemberPage() {
 				balance={member.balance}
 			/>
 
-			<MemberNotes notes={member.notes} />
+			<Notes notes={member.notes} />
 			<Details member={member} />
 			<BalanceEntries entries={member.balanceEntries} />
 			<RentalHistory rentals={member.rentalHistory} />
@@ -92,32 +92,6 @@ function BalanceLine({ balance }: { balance: Balance }) {
 		>
 			{formatBalance(balance)}
 		</p>
-	);
-}
-
-function MemberNotes({ notes }: { notes: Note[] }) {
-	return (
-		<section>
-			<h2 className="mb-2 text-xl font-semibold">Notes</h2>
-			{notes.length === 0 ? (
-				<p className="text-muted-foreground">No notes.</p>
-			) : (
-				<ul className="space-y-2">
-					{notes.map((note, index) => (
-						// The notes never change order on the page, so their places are their keys.
-						// biome-ignore lint/suspicious/noArrayIndexKey: see above
-						<li key={index} className="border-l-2 pl-3">
-							<p className="whitespace-pre-line">{note.text}</p>
-							<p className="text-sm text-muted-foreground">
-								{note.writtenDate
-									? formatDay(note.writtenDate)
-									: "Date unknown"}
-							</p>
-						</li>
-					))}
-				</ul>
-			)}
-		</section>
 	);
 }
 

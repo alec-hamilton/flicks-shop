@@ -20,6 +20,25 @@ export const backCatalogueTerms = {
 	overdueRatePence: 100,
 } as const satisfies ReleaseTerms;
 
+/**
+ * What a Rental of a Release starts on, from its columns. Back-catalogue terms stand in for a
+ * rental price or overdue rate it has none of, as some imported ones haven't, as they do at the
+ * counter.
+ */
+export function termsOf(release: {
+	rental_price_pence: number | null;
+	loan_period_days: number;
+	overdue_rate_pence: number | null;
+}): ReleaseTerms {
+	return {
+		rentalPricePence:
+			release.rental_price_pence ?? backCatalogueTerms.rentalPricePence,
+		loanPeriodDays: release.loan_period_days,
+		overdueRatePence:
+			release.overdue_rate_pence ?? backCatalogueTerms.overdueRatePence,
+	};
+}
+
 /** New-film terms, which a new film's Release starts on: £4 for 3 days, then £2 a day overdue. */
 export const newFilmTerms = {
 	rentalPricePence: 400,
