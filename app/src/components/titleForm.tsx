@@ -27,7 +27,7 @@ import type {
 	TitleDetails,
 	TitleFormChoices,
 } from "#/server/staff/catalogue.server";
-import { tmdbCertificate } from "#/server/staff/titles";
+import { tmdbPickDetails } from "#/server/staff/titles";
 
 /** The fields picking a TMDB candidate fills in. */
 const pickedFields = [
@@ -36,6 +36,7 @@ const pickedFields = [
 	"certificationCode",
 	"review",
 	"mainLanguageCode",
+	"countryCode",
 ] as const satisfies (keyof PickedFields)[];
 
 /** A Title as the Title form saves it: its Title number and its details. */
@@ -46,7 +47,7 @@ type TitleFormProps = {
 	title: TitleFormTitle;
 	/** The Title's poster, shown with its TMDB match. */
 	posterPath: string | null;
-	/** What Staff pick the Title's Certification, main Language and Categories from. */
+	/** What Staff pick the Title's Certification, main Language, Country and Categories from. */
 	choices: TitleFormChoices;
 	/** Whether the form adds a Title. Only then can Staff change the Title number. */
 	adding: boolean;
@@ -60,8 +61,8 @@ type TitleFormProps = {
 
 /**
  * The Title form, the website admin's: the Title number when adding, then name, year made, TMDB
- * match, certificate, star rating, review, main Language and Categories in order. Only a name is
- * needed. A choice left blank is saved as none. Picking a TMDB match puts in TMDB's name and
+ * match, certificate, star rating, main Language, Country, review and Categories in order. Only a
+ * name is needed. A choice left blank is saved as none. Picking a TMDB match puts in TMDB's name and
  * year, fills in what else TMDB has that Staff left blank, and offers the rest.
  */
 export function TitleForm({
@@ -79,8 +80,13 @@ export function TitleForm({
 			? { tmdbMatch: title.tmdbMatch, name: null, year: null, posterPath }
 			: null,
 	);
-	const noOffers = { certification: null, review: null, mainLanguage: null };
-	const ukCertificate = useStaffFn(tmdbCertificate);
+	const noOffers = {
+		certification: null,
+		review: null,
+		mainLanguage: null,
+		country: null,
+	};
+	const pickDetails = useStaffFn(tmdbPickDetails);
 	const [offers, setOffers] = useState<Picked["offers"]>(noOffers);
 	const form = useForm({
 		defaultValues: {
@@ -91,6 +97,7 @@ export function TitleForm({
 			rating: title.rating === null ? "" : String(title.rating),
 			review: title.review,
 			mainLanguageCode: title.mainLanguageCode ?? "",
+			countryCode: title.countryCode ?? "",
 			categoryCodes: title.categoryCodes,
 			tmdbMatch: title.tmdbMatch,
 		},
@@ -110,6 +117,7 @@ export function TitleForm({
 						rating: value.rating === "" ? null : Number(value.rating),
 						review: value.review,
 						mainLanguageCode: value.mainLanguageCode || null,
+						countryCode: value.countryCode || null,
 						categoryCodes: value.categoryCodes,
 						tmdbMatch: value.tmdbMatch,
 					})) ?? null,
@@ -182,8 +190,8 @@ export function TitleForm({
 						: { name, yearMade };
 				}}
 				onPick={async (candidate) => {
-					// Picked without one if TMDB doesn't answer: the rest is in hand.
-					const certificate = await ukCertificate({
+					// Picked without them if TMDB doesn't answer: the rest is in hand.
+					const details = await pickDetails({
 						data: { tmdbMatch: candidate.tmdbMatch },
 					}).catch(() => undefined);
 					const picked = pickTmdbCandidate(
@@ -191,7 +199,9 @@ export function TitleForm({
 							pickedFields.map((name) => [name, form.getFieldValue(name)]),
 						) as PickedFields,
 						candidate,
-						certificate?.answered ? certificate.certification : null,
+						details?.answered
+							? details
+							: { certification: null, country: null },
 					);
 					form.setFieldValue("tmdbMatch", picked.tmdbMatch);
 					for (const name of pickedFields) {
@@ -240,6 +250,16 @@ export function TitleForm({
 						/>
 					)}
 				</form.Field>
+				<form.Field name="countryCode">
+					{(field) => (
+						<ChoiceField
+							field={field}
+							label="Country"
+							none="None"
+							choices={choices.countries}
+						/>
+					)}
+				</form.Field>
 			</div>
 			{offers.certification ? (
 				<TmdbOffer
@@ -265,6 +285,18 @@ export function TitleForm({
 							form.setFieldValue("mainLanguageCode", offers.mainLanguage.code);
 						}
 						setOffers({ ...offers, mainLanguage: null });
+					}}
+				/>
+			) : null}
+			{offers.country ? (
+				<TmdbOffer
+					offer={`TMDB's country of origin is ${choiceName(offers.country)}.`}
+					use={`Use ${choiceName(offers.country)}`}
+					onUse={() => {
+						if (offers.country) {
+							form.setFieldValue("countryCode", offers.country.code);
+						}
+						setOffers({ ...offers, country: null });
 					}}
 				/>
 			) : null}

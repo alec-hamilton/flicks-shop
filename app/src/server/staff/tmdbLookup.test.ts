@@ -17,7 +17,7 @@ import {
 	addTitle,
 	searchTmdb,
 	titlePage,
-	tmdbCertificate,
+	tmdbPickDetails,
 	updateTitle,
 } from "./titles";
 
@@ -30,6 +30,7 @@ const blankDetails = {
 	review: "",
 	mainLanguageCode: null,
 	categoryCodes: [],
+	countryCode: null,
 	tmdbMatch: null,
 };
 
@@ -717,7 +718,7 @@ describe("changing a Title's TMDB match", () => {
 	});
 });
 
-describe("the UK certificate a TMDB match offers", () => {
+describe("the UK certificate picking a TMDB match offers", () => {
 	/** The Certificates the shop has, as imported. */
 	async function shopCertificates(shop: TestShop) {
 		for (const code of ["U", "PG", "12", "15", "18"]) {
@@ -739,7 +740,7 @@ describe("the UK certificate a TMDB match offers", () => {
 		});
 		return await shop.call(
 			() =>
-				tmdbCertificate({
+				tmdbPickDetails({
 					data: { tmdbMatch: { mediaType: "movie", tmdbId: 155 } },
 				}),
 			{ tmdb: fakeTmdb({ filmDetails: [film] }) },
@@ -759,7 +760,7 @@ describe("the UK certificate a TMDB match offers", () => {
 			]),
 		]);
 
-		expect(certificate).toEqual({
+		expect(certificate).toMatchObject({
 			answered: true,
 			certification: { code: "15", description: "15" },
 		});
@@ -777,7 +778,7 @@ describe("the UK certificate a TMDB match offers", () => {
 			]),
 		]);
 
-		expect(certificate).toEqual({
+		expect(certificate).toMatchObject({
 			answered: true,
 			certification: { code: "12", description: "12" },
 		});
@@ -791,7 +792,7 @@ describe("the UK certificate a TMDB match offers", () => {
 			tmdbReleases("GB", [["Uc", 5, "2004-01-01"]]),
 		]);
 
-		expect(certificate).toEqual({
+		expect(certificate).toMatchObject({
 			answered: true,
 			certification: { code: "UC", description: "Uc" },
 		});
@@ -811,7 +812,7 @@ describe("the UK certificate a TMDB match offers", () => {
 		const shop = await testShop();
 		await shopCertificates(shop);
 
-		expect(await certificateOf(shop, releaseDates)).toEqual({
+		expect(await certificateOf(shop, releaseDates)).toMatchObject({
 			answered: true,
 			certification: null,
 		});
@@ -834,13 +835,13 @@ describe("the UK certificate a TMDB match offers", () => {
 
 		const certificate = await shop.call(
 			() =>
-				tmdbCertificate({
+				tmdbPickDetails({
 					data: { tmdbMatch: { mediaType: "tv", tmdbId: 1399 } },
 				}),
 			{ tmdb: fakeTmdb({ seriesDetails: [series] }) },
 		);
 
-		expect(certificate).toEqual({
+		expect(certificate).toMatchObject({
 			answered: true,
 			certification: { code: "18", description: "18" },
 		});
@@ -851,12 +852,94 @@ describe("the UK certificate a TMDB match offers", () => {
 
 		const certificate = await shop.call(
 			() =>
-				tmdbCertificate({
+				tmdbPickDetails({
 					data: { tmdbMatch: { mediaType: "movie", tmdbId: 155 } },
 				}),
 			{ tmdb: unansweringTmdb() },
 		);
 
 		expect(certificate).toEqual({ answered: false });
+	});
+});
+
+describe("the Country picking a TMDB match offers", () => {
+	/** The Country the shop has for this film's countries of origin, as Staff would be offered it. */
+	async function countryOf(shop: TestShop, originCountries: string[]) {
+		const film = tmdbFilmDetails({
+			id: 194,
+			title: "Amélie",
+			release_date: "2001-04-25",
+			origin_country: originCountries,
+		});
+		return await shop.call(
+			() =>
+				tmdbPickDetails({
+					data: { tmdbMatch: { mediaType: "movie", tmdbId: 194 } },
+				}),
+			{ tmdb: fakeTmdb({ filmDetails: [film] }) },
+		);
+	}
+
+	/** The Countries the shop has, as imported: some with ISO 3166-1 codes, some without. */
+	async function shopCountries(shop: TestShop) {
+		await shop.country("GB", "BRITAIN", "GB");
+		await shop.country("FR", "FRANCE", "FR");
+		await shop.country("GE", "GERMANY", "DE");
+		await shop.country("CY", "WALES", null);
+	}
+
+	test("is the shop's Country with its country of origin's ISO 3166-1 code", async () => {
+		const shop = await testShop();
+		await shopCountries(shop);
+
+		expect(await countryOf(shop, ["DE"])).toMatchObject({
+			answered: true,
+			country: { code: "GE", description: "GERMANY" },
+		});
+	});
+
+	test("is the first of its countries of origin the shop has a Country for", async () => {
+		const shop = await testShop();
+		await shopCountries(shop);
+
+		expect(await countryOf(shop, ["XK", "FR", "GB"])).toMatchObject({
+			country: { code: "FR", description: "FRANCE" },
+		});
+	});
+
+	test.each([
+		["no country of origin", []],
+		["a country of origin the shop has no Country for", ["XK"]],
+	])("is none for a film with %s", async (_, originCountries) => {
+		const shop = await testShop();
+		await shopCountries(shop);
+
+		expect(await countryOf(shop, originCountries)).toMatchObject({
+			answered: true,
+			country: null,
+		});
+	});
+
+	test("of a TV series is its country of origin's", async () => {
+		const shop = await testShop();
+		await shopCountries(shop);
+		const series = tmdbSeriesDetails({
+			id: 1399,
+			name: "Made-Up Series",
+			first_air_date: "2011-04-17",
+			origin_country: ["GB"],
+		});
+
+		const details = await shop.call(
+			() =>
+				tmdbPickDetails({
+					data: { tmdbMatch: { mediaType: "tv", tmdbId: 1399 } },
+				}),
+			{ tmdb: fakeTmdb({ seriesDetails: [series] }) },
+		);
+
+		expect(details).toMatchObject({
+			country: { code: "GB", description: "BRITAIN" },
+		});
 	});
 });

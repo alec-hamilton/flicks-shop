@@ -89,8 +89,15 @@ export type TestShop = {
 	): Promise<void>;
 	/** Adds a Category, described by its code unless given a description, unless it's there. */
 	category(code: string, description?: string | null): Promise<void>;
-	/** Adds a Country, described by its code unless given a description, unless it's there. */
-	country(code: string, description?: string | null): Promise<void>;
+	/**
+	 * Adds a Country, described by its code unless given a description, with no ISO 3166-1 code
+	 * unless given one, unless it's there.
+	 */
+	country(
+		code: string,
+		description?: string | null,
+		iso31661Code?: string | null,
+	): Promise<void>;
 	/** Adds a Person, as imported, with a made-up name in capitals unless given one. */
 	person(fields?: Partial<Insertable<DB["person"]>>): Promise<TestPerson>;
 	/**
@@ -345,10 +352,10 @@ export async function testShop(): Promise<TestShop> {
 				.execute();
 		},
 
-		async country(code, description = code) {
+		async country(code, description = code, iso31661Code = null) {
 			await db
 				.insertInto("country")
-				.values({ code, description, iso_3166_1_code: null })
+				.values({ code, description, iso_3166_1_code: iso31661Code })
 				.onConflict((conflict) => conflict.doNothing())
 				.execute();
 		},
