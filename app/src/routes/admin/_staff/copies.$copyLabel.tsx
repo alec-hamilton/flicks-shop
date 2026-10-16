@@ -28,6 +28,7 @@ import { copyLabelTyped } from "#/lib/copyLabel";
 import {
 	choiceName,
 	formatDay,
+	formatRented,
 	formatShortDay,
 	formatTerms,
 	memberName,
@@ -113,6 +114,8 @@ function CopyPage() {
 				</dd>
 				<dt className="text-muted-foreground">Screen ratio</dt>
 				<dd className="tabular-nums">{copy.screenRatio ?? "None"}</dd>
+				<dt className="text-muted-foreground">Rented</dt>
+				<dd>{formatRented(copy)}</dd>
 			</dl>
 
 			<Notes notes={copy.notes} />

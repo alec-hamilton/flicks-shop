@@ -24,6 +24,10 @@ export type CopyPage = {
 	copyState: CopyStateChoice;
 	/** Its Rental while it's Out, or null if it isn't Out. */
 	out: CopyOutTo | null;
+	/** How many times it's been rented, Out and ended alike, imported Rentals included. */
+	rentalCount: number;
+	/** The day it last went out in Bristol, as YYYY-MM-DD, or null if it's never been rented. */
+	lastRentedDate: string | null;
 	/** As YYYY-MM-DD, or null if the old system didn't record it. */
 	boughtDate: string | null;
 	/** Such as "1.85", or null if it has none. */
@@ -85,6 +89,14 @@ export async function copyPage(
 	if (!copy) {
 		return null;
 	}
+	const rentals = await db
+		.selectFrom("shop.rental")
+		.select((eb) => [
+			eb.fn.countAll<string>().as("count"),
+			eb.fn.max<string | null>(dayInBristolOf("out_at")).as("last_out_date"),
+		])
+		.where("copy_id", "=", copy.id)
+		.executeTakeFirstOrThrow();
 	const states = await db
 		.selectFrom("copy_state")
 		.select(["code", "description"])
@@ -102,6 +114,8 @@ export async function copyPage(
 			description: copy.copy_state,
 		},
 		out: copyOutTo(copy),
+		rentalCount: Number(rentals.count),
+		lastRentedDate: rentals.last_out_date,
 		boughtDate: copy.bought_date,
 		screenRatio: copy.screen_ratio,
 		notes: await notesAbout(db, { copy_id: copy.id }),

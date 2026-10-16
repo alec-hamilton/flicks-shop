@@ -82,6 +82,8 @@ describe("the Copy page", () => {
 			boughtDate: "2025-06-30",
 			screenRatio: "1.37",
 			out: null,
+			rentalCount: 0,
+			lastRentedDate: null,
 			notes: [],
 			removable: true,
 			copyStates,
@@ -140,6 +142,41 @@ describe("the Copy page", () => {
 					dueDate: "2026-10-17",
 				},
 			}),
+		);
+	});
+
+	test("shows how many times a Copy has been rented, Out and ended alike, and the day it last went out", async () => {
+		const shop = await testShop();
+		const title = await shop.title({ title_number: 1866 });
+		const copy = await shop.copy({ title, label: "1866-XA" });
+		const otherCopy = await shop.copy({ title, label: "1866-XB" });
+		const member = await shop.member();
+		await shop.rental(member, copy, {
+			out_at: new Date("2026-09-19T11:00:00+01:00"),
+			due_at: new Date("2026-09-26T11:00:00+01:00"),
+			returned_at: new Date("2026-09-25T16:00:00+01:00"),
+			ending: "returned",
+		});
+		await shop.rental(member, copy, {
+			out_at: new Date("2026-09-26T11:00:00+01:00"),
+			due_at: new Date("2026-10-03T11:00:00+01:00"),
+			returned_at: new Date("2026-10-03T16:00:00+01:00"),
+			ending: "returned",
+		});
+		await shop.rental(await shop.member(), copy, {
+			// Half past midnight on the 10th in Bristol.
+			out_at: new Date("2026-10-09T23:30:00Z"),
+			due_at: new Date("2026-10-16T23:30:00Z"),
+		});
+		await shop.rental(member, otherCopy, {
+			out_at: new Date("2026-10-14T11:00:00+01:00"),
+			due_at: new Date("2026-10-21T11:00:00+01:00"),
+		});
+
+		const page = await openCopy(shop, "1866-XA");
+
+		expect(page).toEqual(
+			expect.objectContaining({ rentalCount: 3, lastRentedDate: "2026-10-10" }),
 		);
 	});
 
