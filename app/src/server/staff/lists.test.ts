@@ -479,6 +479,28 @@ describe("the catalogue spreadsheet", () => {
 		expect(rows).toEqual(["21001,Imaginary Picture,1987,Blu-Ray,,"]);
 	});
 
+	test("has no row for a Release whose only in-stock Copies that aren't Hidden aren't for rent, as nobody can rent them", async () => {
+		const shop = await testShop();
+		const title = await shop.title({
+			title_number: 21001,
+			name: "Imaginary Picture",
+			year_made: 1987,
+		});
+		await shop.copy({ title, forRent: false });
+		await shop.copy({ title, hidden: true });
+		await shop.format("BR", "Blu-Ray");
+		await shop.copy({ title, format: "BR", forRent: false });
+		await shop.copy({ title, format: "BR" });
+		await shop.copy({
+			title: await shop.title({ title_number: 21002 }),
+			forRent: false,
+		});
+
+		const rows = await spreadsheetRows(shop);
+
+		expect(rows).toEqual(["21001,Imaginary Picture,1987,Blu-Ray,,"]);
+	});
+
 	test("lists the Releases by sort title, then Title number, then by Format", async () => {
 		const shop = await testShop();
 		const addTitleInStockOn = async (

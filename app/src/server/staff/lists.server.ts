@@ -145,9 +145,9 @@ export type CatalogueSpreadsheet = {
 };
 
 /**
- * The catalogue spreadsheet, as it is `now`: a row for each Release with an in-stock Copy that
- * isn't Hidden, by sort title, with its Title's number, name and year made, its Format, and its
- * Title's certificate and main Language.
+ * The catalogue spreadsheet, as it is `now`: a row for each Release with an in-stock Copy for rent
+ * that isn't Hidden, by sort title, with its Title's number, name and year made, its Format, and
+ * its Title's certificate and main Language.
  */
 export async function catalogueSpreadsheet(
 	db: ShopStaffDatabase,
@@ -175,14 +175,16 @@ export async function catalogueSpreadsheet(
 			"language.code as language_code",
 			"language.description as language_description",
 		])
-		// With an in-stock Copy that isn't Hidden, as the public catalogue counts a Title's.
+		// With a Copy anyone can rent: in stock and not Hidden, as the public catalogue counts a
+		// Title's, and for rent too, which the public catalogue doesn't ask.
 		.where(({ exists, selectFrom }) =>
 			exists(
 				selectFrom("copy")
 					.select("copy.id")
 					.whereRef("copy.release_id", "=", "release.id")
 					.where("copy.copy_state_code", "=", "in_stock")
-					.where("copy.hidden_from_public", "=", false),
+					.where("copy.hidden_from_public", "=", false)
+					.where("copy.for_rent", "=", true),
 			),
 		)
 		.orderBy(titleSortOrder)
