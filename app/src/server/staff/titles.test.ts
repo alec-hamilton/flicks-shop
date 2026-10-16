@@ -18,6 +18,7 @@ const blankDetails = {
 	review: "",
 	mainLanguageCode: null,
 	categoryCodes: [],
+	tmdbMatch: null,
 };
 
 describe("finding a Title", () => {
@@ -322,6 +323,7 @@ describe("adding a Title", () => {
 					review: "Holly Martins arrives in post-war Vienna.",
 					mainLanguageCode: "GB",
 					categoryCodes: ["THR", "NOIR", "BRIT"],
+					tmdbMatch: null,
 				},
 			}),
 		);
@@ -348,6 +350,9 @@ describe("adding a Title", () => {
 			countries: [],
 			keywords: null,
 			addedDate: "2026-10-15",
+			tmdbMatch: null,
+			posterPath: null,
+			credits: [],
 		});
 	});
 
@@ -370,7 +375,7 @@ describe("adding a Title", () => {
 			}),
 		);
 
-		expect(added).toEqual({ added: false });
+		expect(added).toEqual({ added: false, reason: "titleNumberInUse" });
 		expect(
 			await shop.call(() => titlePage({ data: { titleNumber: 21237 } })),
 		).toMatchObject({
@@ -389,7 +394,7 @@ describe("adding a Title", () => {
 			addTitle({ data: { ...blankDetails, titleNumber: 21237 } }),
 		);
 
-		expect(added).toEqual({ added: false });
+		expect(added).toEqual({ added: false, reason: "titleNumberInUse" });
 		expect(
 			await shop.call(() => titlePage({ data: { titleNumber: 21237 } })),
 		).toBeNull();
@@ -404,6 +409,15 @@ describe("adding a Title", () => {
 		["with no stars", { rating: 0 }],
 		["with more than 5 stars", { rating: 6 }],
 		["in a Category twice", { categoryCodes: ["THR", "NOIR", "THR"] }],
+		[
+			"matched on TMDB to neither a film nor a series",
+			// As a browser could send it, whatever the types say.
+			{ tmdbMatch: { mediaType: "person" as "movie", tmdbId: 1092 } },
+		],
+		[
+			"matched on TMDB to no ID",
+			{ tmdbMatch: { mediaType: "movie" as const, tmdbId: 0 } },
+		],
 	])("refuses a Title %s, saving nothing", async (_, refused) => {
 		const shop = await testShop();
 		await shop.category("THR");
@@ -533,6 +547,7 @@ describe("editing a Title", () => {
 					review: "Holly Martins arrives in post-war Vienna.",
 					mainLanguageCode: "GB",
 					categoryCodes: ["NOIR", "DRAMA"],
+					tmdbMatch: null,
 				},
 			}),
 		);
@@ -558,6 +573,9 @@ describe("editing a Title", () => {
 			countries: [{ code: "GB", description: "Britain" }],
 			keywords: "noir vienna",
 			addedDate: null,
+			tmdbMatch: null,
+			posterPath: null,
+			credits: [],
 		});
 	});
 

@@ -572,9 +572,9 @@ describe("transform", () => {
         "select * from public.credit order by title_number, person_id, role_id"
       );
       expect(credits).toEqual([
-        { title_number: 1234, person_id: 101, role_id: 2, billing_order: 2, character_name: "Harry Lime" },
-        { title_number: 1234, person_id: 102, role_id: 1, billing_order: 1, character_name: null },
-        { title_number: 1234, person_id: 103, role_id: 2, billing_order: 3, character_name: "Major Calloway" },
+        { title_number: 1234, person_id: 101, role_id: 2, billing_order: 2, character_name: "Harry Lime", from_tmdb: false },
+        { title_number: 1234, person_id: 102, role_id: 1, billing_order: 1, character_name: null, from_tmdb: false },
+        { title_number: 1234, person_id: 103, role_id: 2, billing_order: 3, character_name: "Major Calloway", from_tmdb: false },
       ]);
       // The credits the merge brings together are listed as duplicates.
       expect(

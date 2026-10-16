@@ -84,6 +84,10 @@ export interface Credit {
    * Who they played. Legacy Rolename.
    */
   character_name: string | null;
+  /**
+   * Whether the admin wrote it from the Title's TMDB match, so changing the match replaces it, rather than the shop recording it.
+   */
+  from_tmdb: Generated<boolean>;
   person_id: number;
   role_id: number;
   title_number: number;
