@@ -1,4 +1,4 @@
-import type { Balance } from "#/server/staff/money.server";
+import type { Balance } from "#/lib/balance";
 
 const pounds = new Intl.NumberFormat("en-GB", {
 	style: "currency",

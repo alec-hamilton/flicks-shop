@@ -1,9 +1,9 @@
 import { type RawBuilder, sql } from "kysely";
+import type { Balance } from "#/lib/balance";
 import { parseMemberNumber } from "#/lib/memberNumber";
 import type { ShopStaffDatabase } from "./connection.server";
 import { dayInBristol, dayInBristolOf } from "./days";
 import {
-	type Balance,
 	type BalanceEntry,
 	balanceEntries,
 	memberBalance,

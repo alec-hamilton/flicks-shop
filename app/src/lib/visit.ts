@@ -1,6 +1,7 @@
 // A Member's visit to the counter as the browser holds it until Staff confirm it, and what
 // happens to it: pure, so useVisit holds it and its tests run it without a page.
 
+import { type Balance, balanceOf, penceOf } from "#/lib/balance";
 import { parsePounds, parseSignedPounds, penceAsPounds } from "#/lib/pounds";
 import type {
 	LabelFound,
@@ -11,7 +12,6 @@ import type {
 	Visit as VisitToConfirm,
 } from "#/server/staff/counter.server";
 import type { CopyOut } from "#/server/staff/memberDirectory.server";
-import type { Balance } from "#/server/staff/money.server";
 import { type Overdue, overdueOn } from "#/server/staff/rentalTerms";
 
 /** A line of the visit as Staff have it: the Copy found, and the price and Due date agreed. */
@@ -67,26 +67,38 @@ export type Payment = {
 /** What Staff can change on the payment. */
 export type PaymentChange = Partial<Pick<Payment, "amount" | "note">>;
 
-/** A credit or a charge Staff add to the Member's Balance by hand, as Staff have it. */
+/** Why the payment as typed can't be sent. */
+export type PaymentProblem =
+	/** What's typed isn't an amount. */
+	| "notAnAmount"
+	/** It has a note but no amount, so the note would be lost. */
+	| "noAmount";
+
+/** A credit or a charge Staff add to the Member's Balance by hand, with why. */
 export type Adjustment = {
-	/** A credit raises the Member's Balance, and a charge lowers it. */
-	kind: "credit" | "charge";
-	/** The amount as typed, in pounds, or blank for none. */
-	amount: string;
+	/** In pence: positive for a credit, which raises their Balance, negative for a charge. */
+	amountPence: number;
 	/** Why, which every adjustment needs. */
 	note: string;
 };
 
-/** What Staff can change on the adjustment. */
-export type AdjustmentChange = Partial<Adjustment>;
+/** An adjustment as Staff type it in its dialog, before they add it to the visit. */
+export type AdjustmentDraft = {
+	/** A credit raises the Member's Balance, and a charge lowers it. */
+	kind: "credit" | "charge";
+	/** The amount as typed, in pounds. */
+	amount: string;
+	/** Why. */
+	note: string;
+};
 
-/** Why a payment or adjustment as typed can't be sent. */
-export type MoneyProblem =
+/** Why an adjustment as typed can't be added. */
+export type AdjustmentProblem =
 	/** What's typed isn't an amount. */
 	| "notAnAmount"
-	/** It has a note but no amount, so the note would be lost. */
+	/** Nothing, or £0, is typed. */
 	| "noAmount"
-	/** It's an adjustment with an amount but no note saying why. */
+	/** It has no note saying why. */
 	| "noNote";
 
 /** A label typed that no Copy has. */
@@ -106,7 +118,8 @@ export type Visit = {
 	/** The labels typed that no Copy has, each with its Title's Copies to pick from. */
 	notFound: LabelNotFound[];
 	payment: Payment;
-	adjustment: Adjustment;
+	/** The adjustment Staff added, if any. */
+	adjustment: Adjustment | null;
 	/** What Staff wrote about the Member, with their initials. */
 	memberNote: string;
 	status: VisitStatus;
@@ -128,7 +141,8 @@ export type VisitEvent =
 	| { type: "paymentChanged"; change: PaymentChange }
 	/** Staff said a large payment is right, or took that back. */
 	| { type: "paymentChecked"; checked: boolean }
-	| { type: "adjustmentChanged"; change: AdjustmentChange }
+	/** Staff added an adjustment, changed it, or removed it, as null. */
+	| { type: "adjusted"; adjustment: Adjustment | null }
 	| { type: "memberNoteChanged"; note: string }
 	| { type: "confirming" }
 	/** Confirming recorded nothing, since some of what it sent was refused. */
@@ -146,7 +160,7 @@ export const newVisit: Visit = {
 	lines: [],
 	notFound: [],
 	payment: { amount: "", note: "", checkedPence: null },
-	adjustment: { kind: "credit", amount: "", note: "" },
+	adjustment: null,
 	memberNote: "",
 	status: { is: "open" },
 };
@@ -158,7 +172,7 @@ export const newVisit: Visit = {
 const heldWhileConfirming = new Set<VisitEvent["type"]>([
 	"paymentChanged",
 	"paymentChecked",
-	"adjustmentChanged",
+	"adjusted",
 	"memberNoteChanged",
 ]);
 
@@ -281,11 +295,8 @@ export function visitAfter(visit: Visit, event: VisitEvent): Visit {
 						: null,
 				},
 			};
-		case "adjustmentChanged":
-			return {
-				...visit,
-				adjustment: { ...visit.adjustment, ...event.change },
-			};
+		case "adjusted":
+			return { ...visit, adjustment: event.adjustment };
 		case "memberNoteChanged":
 			return { ...visit, memberNote: event.note };
 		case "confirming":
@@ -410,21 +421,11 @@ export function summaryOf(visit: Visit) {
 	const paymentPence = amountPence(visit.payment.amount, parseSignedPounds);
 	const largePayment =
 		paymentPence !== null && Math.abs(paymentPence) > largePaymentPence;
-	const paymentProblem = moneyProblem(paymentPence, visit.payment.note);
+	const paymentProblem = paymentProblemOf(paymentPence, visit.payment.note);
 	// An amount changed since Staff said it was right needs saying again.
 	const largePaymentChecked =
 		largePayment && visit.payment.checkedPence === paymentPence;
-	// Its credit or charge gives its sign, so what's typed is never negative.
-	const adjustedPence = amountPence(visit.adjustment.amount, parsePounds);
-	const adjustmentPence =
-		adjustedPence !== null && visit.adjustment.kind === "charge"
-			? -adjustedPence
-			: adjustedPence;
-	const adjustmentProblem =
-		moneyProblem(adjustmentPence, visit.adjustment.note) ??
-		(adjustmentPence !== 0 && visit.adjustment.note.trim() === ""
-			? "noNote"
-			: null);
+	const adjustmentPence = visit.adjustment?.amountPence ?? 0;
 	return {
 		/** What the Overdue fees of the returns that can be booked in come to, in pence. */
 		feesPence,
@@ -443,13 +444,8 @@ export function summaryOf(visit: Visit) {
 		largePayment,
 		/** Whether Staff said the large payment, as it's typed now, is right. */
 		largePaymentChecked,
-		/**
-		 * The adjustment typed, in pence: negative for a charge, 0 for none, or null if what's typed
-		 * isn't an amount.
-		 */
+		/** The adjustment, in pence: negative for a charge, or 0 for none. */
 		adjustmentPence,
-		/** Why the adjustment as typed can't be sent, or null if it can. */
-		adjustmentProblem,
 		/** Whether any return or line was refused. */
 		anyRefused:
 			canBookIn.length < visit.returns.length ||
@@ -457,13 +453,12 @@ export function summaryOf(visit: Visit) {
 		/**
 		 * Whether it can be confirmed: it has returns, lines, a payment, an adjustment or a note about
 		 * the Member, each return can be booked in on a day for a fee, each line can go out at a
-		 * price on a day, and the payment and adjustment can be sent, the payment once Staff say
-		 * it's right if it's large.
+		 * price on a day, and the payment can be sent, once Staff say it's right if it's large.
 		 */
 		ready:
 			(canBookIn.length + canGoOut.length > 0 ||
 				paymentPence !== 0 ||
-				adjustmentPence !== 0 ||
+				visit.adjustment !== null ||
 				visit.memberNote.trim() !== "") &&
 			canBookIn.length === visit.returns.length &&
 			canGoOut.length === visit.lines.length &&
@@ -474,8 +469,7 @@ export function summaryOf(visit: Visit) {
 				(line) => parsePounds(line.price) !== null && line.dueDate !== "",
 			) &&
 			paymentProblem === null &&
-			(!largePayment || largePaymentChecked) &&
-			adjustmentProblem === null,
+			(!largePayment || largePaymentChecked),
 	};
 }
 
@@ -485,13 +479,66 @@ export function summaryOf(visit: Visit) {
  */
 export function amountToPay(visit: Visit, balance: Balance): number {
 	const { totalPence, adjustmentPence } = summaryOf(visit);
-	const balancePence =
-		balance.state === "owing" ? -balance.pence : balance.pence;
-	return Math.max(0, totalPence - (adjustmentPence ?? 0) - balancePence);
+	return Math.max(0, totalPence - adjustmentPence - penceOf(balance));
 }
 
-/** Why a payment or adjustment can't be sent, from its amount in pence and its note, or null. */
-function moneyProblem(pence: number | null, note: string): MoneyProblem | null {
+/**
+ * The Balance a visit leaves a Member with this Balance with, if it's confirmed as it is: after
+ * its charges, its adjustment and its payment, if that's an amount.
+ */
+export function balanceAfter(visit: Visit, balance: Balance): Balance {
+	const { totalPence, adjustmentPence, paymentPence } = summaryOf(visit);
+	return balanceOf(
+		penceOf(balance) - totalPence + adjustmentPence + (paymentPence ?? 0),
+	);
+}
+
+/** The adjustment an adjustment typed in its dialog makes, or why it can't be added. */
+export function adjustmentFrom(
+	draft: AdjustmentDraft,
+):
+	| { adjustment: Adjustment; problem: null }
+	| { adjustment: null; problem: AdjustmentProblem } {
+	// Its credit or charge gives its sign, so what's typed is never negative.
+	const pence = amountPence(draft.amount, parsePounds);
+	if (pence === null) {
+		return { adjustment: null, problem: "notAnAmount" };
+	}
+	if (pence === 0) {
+		return { adjustment: null, problem: "noAmount" };
+	}
+	if (draft.note.trim() === "") {
+		return { adjustment: null, problem: "noNote" };
+	}
+	return {
+		adjustment: {
+			amountPence: draft.kind === "charge" ? -pence : pence,
+			note: draft.note,
+		},
+		problem: null,
+	};
+}
+
+/**
+ * What the adjustment dialog starts with: the adjustment it changes, or a credit with nothing
+ * typed.
+ */
+export function draftOf(adjustment: Adjustment | null): AdjustmentDraft {
+	if (!adjustment) {
+		return { kind: "credit", amount: "", note: "" };
+	}
+	return {
+		kind: adjustment.amountPence < 0 ? "charge" : "credit",
+		amount: penceAsPounds(Math.abs(adjustment.amountPence)),
+		note: adjustment.note,
+	};
+}
+
+/** Why a payment can't be sent, from its amount in pence and its note, or null. */
+function paymentProblemOf(
+	pence: number | null,
+	note: string,
+): PaymentProblem | null {
 	if (pence === null) {
 		return "notAnAmount";
 	}
@@ -534,8 +581,8 @@ export function copiesListed(copiesOut: CopyOut[], visit: Visit): CopyOut[] {
 export function confirmationOf(
 	visit: Visit,
 ): Omit<VisitToConfirm, "memberNumber"> | null {
-	const { ready, paymentPence, adjustmentPence } = summaryOf(visit);
-	if (!ready || paymentPence === null || adjustmentPence === null) {
+	const { ready, paymentPence } = summaryOf(visit);
+	if (!ready || paymentPence === null) {
 		return null;
 	}
 	// Ready, so every fee and price typed is an amount.
@@ -557,14 +604,7 @@ export function confirmationOf(
 		...(paymentPence === 0
 			? {}
 			: { payment: { amountPence: paymentPence, note: visit.payment.note } }),
-		...(adjustmentPence === 0
-			? {}
-			: {
-					adjustment: {
-						amountPence: adjustmentPence,
-						note: visit.adjustment.note,
-					},
-				}),
+		...(visit.adjustment ? { adjustment: visit.adjustment } : {}),
 		...(visit.memberNote.trim() === "" ? {} : { memberNote: visit.memberNote }),
 	};
 }

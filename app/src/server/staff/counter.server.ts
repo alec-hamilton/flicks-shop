@@ -1,4 +1,5 @@
 import { type InferResult, sql } from "kysely";
+import type { Balance } from "#/lib/balance";
 import type { ShopStaffDatabase } from "./connection.server";
 import {
 	dayInBristol,
@@ -8,7 +9,6 @@ import {
 } from "./days";
 import {
 	adjustBalance,
-	type Balance,
 	chargeForRental,
 	memberBalance,
 	recordPayment,

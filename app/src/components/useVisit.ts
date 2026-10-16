@@ -1,10 +1,12 @@
 import { useRouter } from "@tanstack/react-router";
 import { useReducer } from "react";
 import { toast } from "sonner";
+import type { Balance } from "#/lib/balance";
 import { formatBalance, formatPence, formatPenceChange } from "#/lib/format";
 import {
-	type AdjustmentChange,
+	type Adjustment,
 	amountToPay,
+	balanceAfter,
 	confirmationOf,
 	type LineChange,
 	newVisit,
@@ -17,7 +19,6 @@ import {
 import { confirmVisit, findCopies } from "#/server/staff/counter";
 import type { Visit as VisitToConfirm } from "#/server/staff/counter.server";
 import type { CopyOut } from "#/server/staff/memberDirectory.server";
-import type { Balance } from "#/server/staff/money.server";
 import { useStaffFn } from "./useStaffFn";
 
 /**
@@ -69,6 +70,8 @@ export function useVisit(
 		...summaryOf(visit),
 		/** What the Member has to pay, in pence (`amountToPay`). */
 		amountToPayPence: amountToPay(visit, balance),
+		/** The Balance the visit leaves the Member with, if it's confirmed as it is (`balanceAfter`). */
+		balanceAfter: balanceAfter(visit, balance),
 
 		/** Ticks a Copy Out back in, returned today unless Staff set an earlier day. */
 		tickReturn(copy: CopyOut) {
@@ -115,8 +118,9 @@ export function useVisit(
 			dispatch({ type: "paymentChecked", checked });
 		},
 
-		changeAdjustment(change: AdjustmentChange) {
-			dispatch({ type: "adjustmentChanged", change });
+		/** Adds the adjustment, or puts it in place of the one added, or removes it, as null. */
+		adjust(adjustment: Adjustment | null) {
+			dispatch({ type: "adjusted", adjustment });
 		},
 
 		changeMemberNote(note: string) {

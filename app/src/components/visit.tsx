@@ -1,16 +1,22 @@
 import { useForm } from "@tanstack/react-form";
+import { useState } from "react";
 import { Button } from "#/components/ui/button";
+import {
+	Dialog,
+	DialogClose,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+	DialogTrigger,
+} from "#/components/ui/dialog";
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "#/components/ui/select";
 import { Textarea } from "#/components/ui/textarea";
+import type { Balance } from "#/lib/balance";
 import {
+	formatBalance,
 	formatDay,
 	formatPence,
 	formatPenceChange,
@@ -21,23 +27,25 @@ import { parsePounds, penceAsPounds } from "#/lib/pounds";
 import { cn } from "#/lib/utils";
 import {
 	type Adjustment,
-	type AdjustmentChange,
+	type AdjustmentDraft,
+	type AdjustmentProblem,
+	adjustmentFrom,
 	copiesListed,
+	draftOf,
 	type LabelNotFound,
 	type Line,
 	type LineChange,
 	largePaymentPence,
 	lineRefusal,
-	type MoneyProblem,
 	type Payment,
 	type PaymentChange,
+	type PaymentProblem,
 	type Return,
 	type ReturnChange,
 	returnFee,
 } from "#/lib/visit";
 import type { Refusal, ReturnRefusal } from "#/server/staff/counter.server";
 import type { CopyOut } from "#/server/staff/memberDirectory.server";
-import type { Balance } from "#/server/staff/money.server";
 import type { Overdue } from "#/server/staff/rentalTerms";
 import { useVisit } from "./useVisit";
 
@@ -181,7 +189,7 @@ export function Visit({
 								<span className="font-semibold">
 									{formatPence(visit.amountToPayPence)}
 								</span>
-								, to bring their Balance back to nothing owing.
+								.
 							</>
 						)}
 					</p>
@@ -211,12 +219,22 @@ export function Visit({
 					onChange={visit.changePayment}
 					onCheck={visit.checkPayment}
 				/>
-				<AdjustmentFields
+				<AdjustmentLine
 					adjustment={visit.adjustment}
-					problem={visit.adjustmentProblem}
 					disabled={confirming}
-					onChange={visit.changeAdjustment}
+					onAdjust={visit.adjust}
 				/>
+				<p>
+					Balance after this visit:{" "}
+					<span
+						className={cn(
+							"font-semibold",
+							visit.balanceAfter.state === "owing" && "text-destructive",
+						)}
+					>
+						{formatBalance(visit.balanceAfter)}
+					</span>
+				</p>
 			</section>
 
 			<section className="max-w-2xl space-y-2">
@@ -279,7 +297,7 @@ function toDo({
 	feesPence: number;
 	pricesPence: number;
 	paymentPence: number | null;
-	adjustmentPence: number | null;
+	adjustmentPence: number;
 	memberNote: string;
 }): string {
 	const fees = returns.length === 1 ? "Overdue fee" : "Overdue fees";
@@ -322,7 +340,7 @@ function PaymentFields({
 	payment: Payment;
 	/** Its amount in pence, or null if what's typed isn't one. */
 	paymentPence: number | null;
-	problem: MoneyProblem | null;
+	problem: PaymentProblem | null;
 	/** Whether it's large enough that Staff must say it's right. */
 	large: boolean;
 	/** Whether Staff said it's right. */
@@ -398,81 +416,192 @@ function PaymentFields({
 	);
 }
 
-/** The adjustment: a credit or a charge, its amount, and why. */
-function AdjustmentFields({
+/**
+ * The adjustment added, with ways to change or remove it, or a way to add one: a dialog, since
+ * most visits have none.
+ */
+function AdjustmentLine({
 	adjustment,
-	problem,
 	disabled,
-	onChange,
+	onAdjust,
 }: {
-	adjustment: Adjustment;
-	problem: MoneyProblem | null;
+	adjustment: Adjustment | null;
 	disabled: boolean;
-	onChange: (change: AdjustmentChange) => void;
+	/** Adds the adjustment, puts it in place of the one added, or removes it, as null. */
+	onAdjust: (adjustment: Adjustment | null) => void;
 }) {
+	const [open, setOpen] = useState(false);
 	return (
-		<div className="space-y-2">
-			<div className="flex flex-wrap items-end gap-4">
-				<div className="space-y-1">
-					<Label htmlFor="adjustment-kind">Adjustment</Label>
-					<Select
-						value={adjustment.kind}
+		<Dialog open={open} onOpenChange={setOpen}>
+			{adjustment ? (
+				<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+					<p>
+						Adjustment{" "}
+						<span className="font-semibold tabular-nums">
+							{formatPenceChange(adjustment.amountPence)}
+						</span>{" "}
+						<span className="text-muted-foreground">
+							({adjustment.amountPence < 0 ? "a charge" : "a credit"}):{" "}
+							{adjustment.note}
+						</span>
+					</p>
+					<DialogTrigger asChild>
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							disabled={disabled}
+						>
+							Change
+						</Button>
+					</DialogTrigger>
+					<Button
+						type="button"
+						variant="ghost"
+						size="sm"
 						disabled={disabled}
-						onValueChange={(kind) =>
-							onChange({ kind: kind as Adjustment["kind"] })
-						}
+						onClick={() => onAdjust(null)}
 					>
-						<SelectTrigger id="adjustment-kind" className="w-28">
-							<SelectValue />
-						</SelectTrigger>
-						<SelectContent>
-							<SelectItem value="credit">Credit</SelectItem>
-							<SelectItem value="charge">Charge</SelectItem>
-						</SelectContent>
-					</Select>
+						Remove
+					</Button>
 				</div>
-				<div className="space-y-1">
-					<Label htmlFor="adjustment-amount">Amount (£)</Label>
-					<Input
-						id="adjustment-amount"
-						autoComplete="off"
-						inputMode="decimal"
-						value={adjustment.amount}
-						aria-invalid={problem === "notAnAmount" || problem === "noAmount"}
-						disabled={disabled}
-						onChange={(event) => onChange({ amount: event.target.value })}
-						className="w-28 tabular-nums"
-					/>
-				</div>
-				<div className="min-w-48 max-w-xl flex-1 space-y-1">
-					<Label htmlFor="adjustment-note">Why</Label>
-					<Input
-						id="adjustment-note"
-						autoComplete="off"
-						placeholder="Such as “Goodwill for a scratched disc”, with your initials"
-						value={adjustment.note}
-						aria-invalid={problem === "noNote"}
-						disabled={disabled}
-						onChange={(event) => onChange({ note: event.target.value })}
-					/>
-				</div>
-			</div>
-			{problem ? (
-				<p className="text-sm text-destructive">
-					{adjustmentProblemText(problem)}
-				</p>
-			) : null}
-		</div>
+			) : (
+				<DialogTrigger asChild>
+					<Button type="button" variant="outline" size="sm" disabled={disabled}>
+						Adjust Balance…
+					</Button>
+				</DialogTrigger>
+			)}
+			<DialogContent>
+				<AdjustmentForm
+					adjustment={adjustment}
+					onAdd={(added) => {
+						onAdjust(added);
+						setOpen(false);
+					}}
+				/>
+			</DialogContent>
+		</Dialog>
 	);
 }
 
-/** Why the adjustment as typed can't be sent, as Staff read it. */
-function adjustmentProblemText(problem: MoneyProblem): string {
+/**
+ * The adjustment dialog's form: a credit or a charge, its amount, and why. It starts with the
+ * adjustment it changes, if any, and adds it to the visit only once it's whole.
+ */
+function AdjustmentForm({
+	adjustment,
+	onAdd,
+}: {
+	adjustment: Adjustment | null;
+	onAdd: (adjustment: Adjustment) => void;
+}) {
+	// The dialog's content goes when it closes, so each opening starts afresh, and says what it's
+	// for as it opened, not as the adjustment it added changes it while it fades out.
+	const [draft, setDraft] = useState(() => draftOf(adjustment));
+	const [changing] = useState(adjustment !== null);
+	const [tried, setTried] = useState(false);
+	const made = adjustmentFrom(draft);
+	const change = (typed: Partial<AdjustmentDraft>) =>
+		setDraft((before) => ({ ...before, ...typed }));
+
+	return (
+		<form
+			onSubmit={(event) => {
+				event.preventDefault();
+				if (made.adjustment) {
+					onAdd(made.adjustment);
+				} else {
+					setTried(true);
+				}
+			}}
+			className="space-y-4"
+		>
+			<DialogHeader>
+				<DialogTitle>Adjust the Balance</DialogTitle>
+				<DialogDescription>
+					A goodwill credit or a correction, saying why.
+				</DialogDescription>
+			</DialogHeader>
+			<fieldset className="space-y-2">
+				<legend className="sr-only">Credit or charge</legend>
+				{(
+					[
+						["credit", "Credit", "They owe less, or have more in credit."],
+						["charge", "Charge", "They owe more, or have less in credit."],
+					] as const
+				).map(([kind, name, effect]) => (
+					<div key={kind} className="flex items-baseline gap-2">
+						<input
+							id={`adjustment-${kind}`}
+							type="radio"
+							name="adjustment-kind"
+							checked={draft.kind === kind}
+							onChange={() => change({ kind })}
+							className="size-4 self-center accent-primary"
+						/>
+						<Label htmlFor={`adjustment-${kind}`}>
+							{name}
+							<span className="font-normal text-muted-foreground">
+								{effect}
+							</span>
+						</Label>
+					</div>
+				))}
+			</fieldset>
+			<div className="space-y-1">
+				<Label htmlFor="adjustment-amount">Amount (£)</Label>
+				<Input
+					id="adjustment-amount"
+					autoComplete="off"
+					autoFocus
+					inputMode="decimal"
+					value={draft.amount}
+					aria-invalid={
+						tried &&
+						(made.problem === "notAnAmount" || made.problem === "noAmount")
+					}
+					onChange={(event) => change({ amount: event.target.value })}
+					className="w-28 tabular-nums"
+				/>
+			</div>
+			<div className="space-y-1">
+				<Label htmlFor="adjustment-note">Why</Label>
+				<Input
+					id="adjustment-note"
+					autoComplete="off"
+					placeholder="Such as “Goodwill for a scratched disc”, with your initials"
+					value={draft.note}
+					aria-invalid={tried && made.problem === "noNote"}
+					onChange={(event) => change({ note: event.target.value })}
+				/>
+			</div>
+			{tried && made.problem ? (
+				<p role="alert" className="text-sm text-destructive">
+					{adjustmentProblemText(made.problem)}
+				</p>
+			) : null}
+			<DialogFooter>
+				<DialogClose asChild>
+					<Button type="button" variant="outline">
+						Cancel
+					</Button>
+				</DialogClose>
+				<Button type="submit">
+					{changing ? "Change adjustment" : "Add adjustment"}
+				</Button>
+			</DialogFooter>
+		</form>
+	);
+}
+
+/** Why the adjustment as typed can't be added, as Staff read it. */
+function adjustmentProblemText(problem: AdjustmentProblem): string {
 	switch (problem) {
 		case "notAnAmount":
 			return "Type an amount in pounds, such as 2.00: Credit or Charge says which way.";
 		case "noAmount":
-			return "Type the adjustment's amount, or clear why.";
+			return "Type the amount.";
 		case "noNote":
 			return "Say why, with your initials: every adjustment needs it.";
 	}

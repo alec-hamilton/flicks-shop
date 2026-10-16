@@ -1,13 +1,7 @@
 import { sql } from "kysely";
+import { type Balance, balanceOf } from "#/lib/balance";
 import type { ShopStaffDatabase } from "./connection.server";
 import { dayInBristolOf } from "./days";
-
-/** A Member's Balance as Staff read it: what they owe, what they hold in credit, or neither. */
-export type Balance = {
-	state: "owing" | "inCredit" | "clear";
-	/** How much they owe or hold in credit, in pence: never negative. */
-	pence: number;
-};
 
 /** One change to a Member's Balance. */
 export type BalanceEntry = {
@@ -172,12 +166,4 @@ async function addEntry(
 			note: entry.note?.trim() || null,
 		})
 		.execute();
-}
-
-/** A Balance from its signed sum, negative when the Member owes. */
-export function balanceOf(pence: number): Balance {
-	if (pence < 0) {
-		return { state: "owing", pence: -pence };
-	}
-	return { state: pence > 0 ? "inCredit" : "clear", pence };
 }
