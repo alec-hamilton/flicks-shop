@@ -52,44 +52,49 @@ export function Visit({
 	return (
 		<div className="space-y-8">
 			<section>
-				<h2 className="mb-2 text-xl font-semibold">Out</h2>
+				<h2 className="text-xl font-semibold">Coming back</h2>
 				{listed.length === 0 ? (
-					<p className="text-muted-foreground">Nothing Out.</p>
+					<p className="mt-2 text-muted-foreground">Nothing Out.</p>
 				) : (
-					<table className="w-full text-left">
-						<thead className="text-sm text-muted-foreground">
-							<tr>
-								<th className="py-1 font-medium">Back</th>
-								<th className="py-1 font-medium">Title</th>
-								<th className="py-1 font-medium">Copy label</th>
-								<th className="py-1 font-medium">Due</th>
-								<th className="py-1 font-medium">Overdue today</th>
-							</tr>
-						</thead>
-						<tbody>
-							{listed.map((copy) => (
-								<CopyOutRow
-									key={copy.copyLabel}
-									copy={copy}
-									ret={ticked.get(copy.copyLabel)}
-									today={today}
-									onTick={(tick) =>
-										tick
-											? visit.tickReturn(copy)
-											: visit.untickReturn(copy.copyLabel)
-									}
-									onChange={(change) =>
-										visit.changeReturn(copy.copyLabel, change)
-									}
-								/>
-							))}
-						</tbody>
-					</table>
+					<>
+						<p className="mb-2 text-sm text-muted-foreground">
+							Tick each Copy they've brought back.
+						</p>
+						<table className="w-full text-left">
+							<thead className="text-sm text-muted-foreground">
+								<tr>
+									<th className="py-1 font-medium">Back</th>
+									<th className="py-1 font-medium">Title</th>
+									<th className="py-1 font-medium">Copy label</th>
+									<th className="py-1 font-medium">Due</th>
+									<th className="py-1 font-medium">Overdue today</th>
+								</tr>
+							</thead>
+							<tbody>
+								{listed.map((copy) => (
+									<CopyOutRow
+										key={copy.copyLabel}
+										copy={copy}
+										ret={ticked.get(copy.copyLabel)}
+										today={today}
+										onTick={(tick) =>
+											tick
+												? visit.tickReturn(copy)
+												: visit.untickReturn(copy.copyLabel)
+										}
+										onChange={(change) =>
+											visit.changeReturn(copy.copyLabel, change)
+										}
+									/>
+								))}
+							</tbody>
+						</table>
+					</>
 				)}
 			</section>
 
 			<section className="space-y-4">
-				<h2 className="text-xl font-semibold">Rent out</h2>
+				<h2 className="text-xl font-semibold">Going out</h2>
 				<LabelBox onAdd={(labels) => void visit.addCopies(labels)} />
 
 				{visit.status.is === "failed" ? (
@@ -145,7 +150,12 @@ export function Visit({
 
 			{visit.returns.length > 0 || visit.lines.length > 0 ? (
 				<div className="flex items-center justify-between gap-4 border-t pt-4">
-					<p className="font-semibold">Total {formatPence(visit.totalPence)}</p>
+					<p>
+						{toDo(visit)}{" "}
+						<span className="font-semibold">
+							Total {formatPence(visit.totalPence)}
+						</span>
+					</p>
 					<div className="flex items-center gap-3">
 						{visit.anyRefused ? (
 							<p className="text-sm text-muted-foreground">
@@ -171,6 +181,34 @@ export function Visit({
 			) : null}
 		</div>
 	);
+}
+
+/**
+ * What confirming the visit will do, as Staff read it: Booking in 1 (£2.00 Overdue fee), renting
+ * 2 (£6.00).
+ */
+function toDo({
+	returns,
+	lines,
+	feesPence,
+	pricesPence,
+}: {
+	returns: unknown[];
+	lines: unknown[];
+	feesPence: number;
+	pricesPence: number;
+}): string {
+	const fees = returns.length === 1 ? "Overdue fee" : "Overdue fees";
+	const parts = [
+		returns.length > 0
+			? `booking in ${returns.length} (${feesPence === 0 ? `no ${fees}` : `${formatPence(feesPence)} ${fees}`})`
+			: null,
+		lines.length > 0
+			? `renting ${lines.length} (${formatPence(pricesPence)})`
+			: null,
+	].filter((part) => part !== null);
+	const sentence = parts.join(", ");
+	return `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}.`;
 }
 
 /** What a confirm recorded, as Staff read it: 1 return and 2 Rentals recorded. */
@@ -511,7 +549,7 @@ function refusalText(refusal: Refusal, memberNumber: number): string {
 		case "out": {
 			const since = formatShortDay(refusal.outDate);
 			return refusal.member.memberNumber === memberNumber
-				? `Already Out to this Member, since ${since}: tick it back in above to rent it again.`
+				? `Already Out to this Member, since ${since}: tick it under Coming back to rent it again.`
 				: `Out to ${memberName(refusal.member)} (Member ${refusal.member.memberNumber}) since ${since}.`;
 		}
 		case "notInStock":

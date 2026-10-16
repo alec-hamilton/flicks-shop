@@ -313,20 +313,21 @@ export function summaryOf(visit: Visit) {
 	const canGoOut = visit.lines.filter(
 		(line) => lineRefusal(visit, line) === null,
 	);
+	const feesPence = canBookIn.reduce(
+		(total, ret) => total + (returnFee(ret).feePence ?? 0),
+		0,
+	);
+	const pricesPence = canGoOut.reduce(
+		(total, line) => total + (parsePounds(line.price) ?? 0),
+		0,
+	);
 	return {
-		/**
-		 * What the returns that can be booked in and the lines that can go out come to, in pence:
-		 * their Overdue fees and prices.
-		 */
-		totalPence:
-			canBookIn.reduce(
-				(total, ret) => total + (returnFee(ret).feePence ?? 0),
-				0,
-			) +
-			canGoOut.reduce(
-				(total, line) => total + (parsePounds(line.price) ?? 0),
-				0,
-			),
+		/** What the Overdue fees of the returns that can be booked in come to, in pence. */
+		feesPence,
+		/** What the prices typed of the lines that can go out come to, in pence. */
+		pricesPence,
+		/** What the visit comes to, in pence: those fees and prices. */
+		totalPence: feesPence + pricesPence,
 		/** Whether any return or line was refused. */
 		anyRefused:
 			canBookIn.length < visit.returns.length ||

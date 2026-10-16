@@ -619,8 +619,12 @@ describe("what a visit comes to", () => {
 		};
 	}
 
-	test("totals the Overdue fees of the returns that can be booked in, and the prices typed of the lines that can go out", () => {
-		expect(summaryOf(visitWith(returns, lines)).totalPence).toBe(550 + 750);
+	test("totals the Overdue fees of the returns that can be booked in, and the prices typed of the lines that can go out, apart and together", () => {
+		expect(summaryOf(visitWith(returns, lines))).toMatchObject({
+			feesPence: 550,
+			pricesPence: 750,
+			totalPence: 550 + 750,
+		});
 	});
 
 	test("says whether any return or line was refused", () => {
@@ -680,6 +684,8 @@ describe("a line for a Copy the Member has Out", () => {
 		expect(summaryOf(before)).toMatchObject({ anyRefused: true, ready: false });
 		expect(after.lines.map((line) => lineRefusal(after, line))).toEqual([null]);
 		expect(summaryOf(after)).toEqual({
+			feesPence: 400,
+			pricesPence: 300,
 			totalPence: 400 + 300,
 			anyRefused: false,
 			ready: true,
