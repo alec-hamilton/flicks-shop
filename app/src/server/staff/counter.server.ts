@@ -1,5 +1,6 @@
 import { type InferResult, sql } from "kysely";
 import type { Balance } from "#/lib/balance";
+import type { CopyStateCode } from "#/lib/copyDetails";
 import { copyLabelTyped } from "#/lib/copyLabel";
 import type { ShopStaffDatabase } from "./connection.server";
 import {
@@ -39,7 +40,10 @@ export type RentalLine = {
 
 /** Why a Copy can't go out. */
 export type Refusal =
-	/** It's Out already: settling that comes first. */
+	/**
+	 * It's Out already: settling that comes first, by booking it in from whoever has it, by the
+	 * usual return rules.
+	 */
 	| {
 			refused: "out";
 			/** Who has it. */
@@ -50,6 +54,13 @@ export type Refusal =
 			};
 			/** The day it went out to them in Bristol, as YYYY-MM-DD. */
 			outDate: string;
+			/**
+			 * The day it's due back from them in Bristol, as YYYY-MM-DD. Imported Rentals may have
+			 * none.
+			 */
+			dueDate: string | null;
+			/** What each day it's Overdue adds to their Overdue fee, in pence, as it went out with. */
+			overdueRatePence: number;
 	  }
 	/** Its Copy state isn't in stock, as every Copy Out must be. */
 	| { refused: "notInStock"; copyState: string }
@@ -160,6 +171,9 @@ function copiesLabelled(db: ShopStaffDatabase, labels: string[]) {
 			"out_member.forenames as out_member_forenames",
 			"out_member.surname as out_member_surname",
 			dayInBristolOf("out.out_at").as("out_date"),
+			// Due dates are days in Bristol, whatever time of day the Rental is due.
+			dayInBristolOf("out.due_at").as("out_due_date"),
+			"out.overdue_rate_pence as out_overdue_rate_pence",
 		])
 		.where("copy.label", "in", labels);
 }
@@ -177,6 +191,9 @@ function refusalOf(
 				surname: copy.out_member_surname,
 			},
 			outDate: copy.out_date,
+			dueDate: copy.out_due_date,
+			// Only pre-2001 Rentals have none, and they have no Copy, so are never Out.
+			overdueRatePence: copy.out_overdue_rate_pence ?? 0,
 		};
 	}
 	if (copy.copy_state_code !== "in_stock") {
@@ -260,8 +277,19 @@ export type CopyOutFound =
 	| { found: "out"; copyLabel: string; memberNumber: number }
 	/** Its Copy, which isn't Out, so there's nothing to book in. */
 	| { found: "notOut"; copyLabel: string }
+	/**
+	 * Its Copy, which isn't Out, as its Copy state is missing or stolen: a disc that's turned up,
+	 * for Staff to put back in stock so it can be rented again.
+	 */
+	| { found: "missingOrStolen"; copyLabel: string; copyState: string }
 	/** No Copy has it. */
 	| { found: "none"; copyLabel: string };
+
+/** The Copy states a Copy typed to book in is offered back into stock from, once it turns up. */
+const missingOrStolen: ReadonlySet<string> = new Set<CopyStateCode>([
+	"missing",
+	"stolen",
+]);
 
 /** Who has the Copy with the label typed Out, for Staff to book it in on their page. */
 export async function findCopyOut(
@@ -273,16 +301,23 @@ export async function findCopyOut(
 	if (!copy) {
 		return { found: "none", copyLabel };
 	}
-	if (copy.out_member_number === null) {
-		return { found: "notOut", copyLabel };
+	if (copy.out_member_number !== null) {
+		return { found: "out", copyLabel, memberNumber: copy.out_member_number };
 	}
-	return { found: "out", copyLabel, memberNumber: copy.out_member_number };
+	// A Copy Out is always in stock, so only one that isn't Out can be missing or stolen.
+	if (missingOrStolen.has(copy.copy_state_code)) {
+		return { found: "missingOrStolen", copyLabel, copyState: copy.copy_state };
+	}
+	return { found: "notOut", copyLabel };
 }
 
 /** A visit to the counter, as Staff confirm it. */
 export type Visit = {
 	memberNumber: number;
-	/** The Copies the Member brought back, each Out to them. */
+	/**
+	 * The Copies the Member brought back, each Out to them, and any Out to another Member that Staff
+	 * book in from them, as one in Staff's hand is before it goes out to this Member.
+	 */
 	returns: {
 		copyLabel: string;
 		/** The day it came back, in Bristol as YYYY-MM-DD. */
@@ -294,6 +329,11 @@ export type Visit = {
 		overdueFeePence?: number | undefined;
 		/** What Staff wrote about how it came back, such as "scratched on return", if anything. */
 		note?: string | undefined;
+		/**
+		 * The Member number of the other Member it's Out to, if it isn't Out to the Member visiting:
+		 * it's booked in on their Rental, and its Overdue fee goes on their Balance.
+		 */
+		otherMemberNumber?: number | undefined;
 	}[];
 	/** The Copies Out to the Member that the shop has stopped expecting back. */
 	neverReturned: {
@@ -368,8 +408,9 @@ export type ReturnRefused = { copyLabel: string; refusal: ReturnRefusal };
 /** Why a Copy can't be booked in. */
 export type ReturnRefusal =
 	/**
-	 * It isn't Out to the Member: it was booked in already, or ended or rented to someone else
-	 * since, or no Copy has its label.
+	 * It isn't Out to the Member it's booked in from: it was booked in already, or ended or rented
+	 * to someone else since, or no Copy has its label, or no Member has the other Member number it
+	 * names.
 	 */
 	| { refused: "notOut" }
 	/** Its return day is before the day its Rental went out. */
@@ -413,12 +454,8 @@ export async function confirmVisit(
 ): Promise<VisitConfirmed | null> {
 	try {
 		return await db.transaction().execute(async (trx) => {
-			const member = await trx
-				.selectFrom("shop.member")
-				.select("id")
-				.where("member_number", "=", visit.memberNumber)
-				.executeTakeFirst();
-			if (!member) {
+			const memberId = await memberIdOf(trx, visit.memberNumber);
+			if (memberId === undefined) {
 				return null;
 			}
 			const refusals: VisitRefusals = {
@@ -428,19 +465,19 @@ export async function confirmVisit(
 			};
 			// Returns first, so a Copy brought back can go out again in the same visit.
 			for (const ret of visit.returns) {
-				const refusal = await bookIn(trx, member.id, ret, now);
+				const refusal = await bookIn(trx, memberId, ret, now);
 				if (refusal) {
 					refusals.returns.push({ copyLabel: ret.copyLabel, refusal });
 				}
 			}
 			for (const ending of visit.neverReturned) {
-				const refusal = await endAsNeverReturned(trx, member.id, ending, now);
+				const refusal = await endAsNeverReturned(trx, memberId, ending, now);
 				if (refusal) {
 					refusals.neverReturned.push({ copyLabel: ending.copyLabel, refusal });
 				}
 			}
 			for (const line of visit.rentals) {
-				const refusal = await rentOut(trx, member.id, line, now);
+				const refusal = await rentOut(trx, memberId, line, now);
 				if (refusal) {
 					refusals.rentals.push({ copyLabel: line.copyLabel, refusal });
 				}
@@ -453,15 +490,15 @@ export async function confirmVisit(
 				throw new VisitRefused(refusals);
 			}
 			if (visit.adjustment) {
-				await adjustBalance(trx, member.id, visit.adjustment, now);
+				await adjustBalance(trx, memberId, visit.adjustment, now);
 			}
 			if (visit.payment) {
-				await recordPayment(trx, member.id, visit.payment, now);
+				await recordPayment(trx, memberId, visit.payment, now);
 			}
-			await addNote(trx, { member_id: member.id }, visit.memberNote, now);
+			await addNote(trx, { member_id: memberId }, visit.memberNote, now);
 			return {
 				confirmed: true,
-				balance: await memberBalance(trx, member.id),
+				balance: await memberBalance(trx, memberId),
 			} as const;
 		});
 	} catch (error) {
@@ -472,19 +509,40 @@ export async function confirmVisit(
 	}
 }
 
+/** The internal key of the Member with this Member number, or undefined if no Member has it. */
+async function memberIdOf(
+	trx: ShopStaffDatabase,
+	memberNumber: number,
+): Promise<number | undefined> {
+	const member = await trx
+		.selectFrom("shop.member")
+		.select("id")
+		.where("member_number", "=", memberNumber)
+		.executeTakeFirst();
+	return member?.id;
+}
+
 /**
- * Books a Copy a Member brought back in, ending its Rental as returned on the day it came back,
- * and charges its Overdue fee to their Balance at `now`: the fee Staff agreed, or else the one the
- * rule gives on the day it came back, unless it's refused. In a transaction, which a refusal rolls
- * back.
+ * Books a Copy that came back in, unless it's refused, ending its Rental as returned on the day it
+ * came back, and charges its Overdue fee at `now` to the Balance of the Member it was Out to: the
+ * Member visiting, whose ID this is, or the other Member the return names. The fee is the one Staff
+ * agreed, or else the one the rule gives on the day it came back. In a transaction, which a refusal
+ * rolls back.
  */
 async function bookIn(
 	trx: ShopStaffDatabase,
-	memberId: number,
+	visitingMemberId: number,
 	ret: Visit["returns"][number],
 	now: Date,
 ): Promise<ReturnRefusal | null> {
 	await lockCopy(trx, ret.copyLabel);
+	const memberId =
+		ret.otherMemberNumber === undefined
+			? visitingMemberId
+			: await memberIdOf(trx, ret.otherMemberNumber);
+	if (memberId === undefined) {
+		return { refused: "notOut" };
+	}
 	const rental = await rentalOut(trx, memberId, ret.copyLabel)
 		.select([
 			"shop.rental.id",

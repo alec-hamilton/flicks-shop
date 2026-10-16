@@ -17,6 +17,7 @@ import {
 	summaryOf,
 	visitAfter,
 } from "#/lib/visit";
+import { changeCopyState } from "#/server/staff/copies";
 import { confirmVisit, findCopies } from "#/server/staff/counter";
 import type { Visit as VisitToConfirm } from "#/server/staff/counter.server";
 import type { CopyOut } from "#/server/staff/memberDirectory.server";
@@ -39,6 +40,7 @@ export function useVisit(
 	const router = useRouter();
 	const find = useStaffFn(findCopies);
 	const record = useStaffFn(confirmVisit);
+	const changeState = useStaffFn(changeCopyState);
 	const [visit, dispatch] = useReducer(visitAfter, returning, (copy) =>
 		copy
 			? visitAfter(newVisit, {
@@ -85,6 +87,37 @@ export function useVisit(
 
 		changeReturn(copyLabel: string, change: ReturnChange) {
 			dispatch({ type: "returnChanged", copyLabel, change });
+		},
+
+		/**
+		 * Books a line's Copy, Out to another Member, in from them, returned today unless Staff set an
+		 * earlier day, so it can go out to this one.
+		 */
+		bookInFromOtherMember(copyLabel: string) {
+			dispatch({
+				type: "bookedInFromOtherMember",
+				copyLabel,
+				returnedDate: today,
+			});
+		},
+
+		/**
+		 * Puts a line's Copy, refused as not in stock, back in stock with the Copy state change, so it
+		 * can go out: straight away, apart from the visit, as the disc is in Staff's hand.
+		 */
+		async putInStock(copyLabel: string) {
+			const changed = await telling(
+				`Couldn't put ${copyLabel} back in stock. Try again.`,
+				() => changeState({ data: { copyLabel, copyState: "in_stock" } }),
+			);
+			if (changed?.changed) {
+				dispatch({ type: "putInStock", copyLabel });
+			} else if (changed) {
+				dispatch({
+					type: "failed",
+					problem: `No Copy has label ${copyLabel} any more.`,
+				});
+			}
 		},
 
 		/**

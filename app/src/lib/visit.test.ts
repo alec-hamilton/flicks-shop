@@ -60,10 +60,16 @@ function found(...labels: LabelFound[]): VisitEvent {
 	return { type: "found", labels };
 }
 
+/**
+ * Out to Member 4412 since 10 October, due back on the 12th at £2 a day overdue: three days
+ * Overdue today, the 15th.
+ */
 const outToSomeoneElse: Refusal = {
 	refused: "out",
 	member: { memberNumber: 4412, forenames: "Alex", surname: "Madeupson" },
 	outDate: "2026-10-10",
+	dueDate: "2026-10-12",
+	overdueRatePence: 200,
 };
 
 const damaged: Refusal = { refused: "notInStock", copyState: "Damaged" };
@@ -279,7 +285,14 @@ describe("a Copy Out ticked back in", () => {
 		const visit = visitAfterAll(ticked(copy));
 
 		expect(visit.returns).toEqual([
-			{ copy, returnedDate: today, fee: null, note: "", refusal: null },
+			{
+				copy,
+				otherMember: null,
+				returnedDate: today,
+				fee: null,
+				note: "",
+				refusal: null,
+			},
 		]);
 	});
 
@@ -904,6 +917,8 @@ describe("a line for a Copy the Member has Out", () => {
 		refused: "out",
 		member: { memberNumber: 4411, forenames: "Robin", surname: "Testerton" },
 		outDate: "2026-10-05",
+		dueDate: "2026-10-12",
+		overdueRatePence: 200,
 	};
 
 	test("is refused until its Copy is ticked back in, and can go out again once it is", () => {
@@ -944,6 +959,126 @@ describe("a line for a Copy the Member has Out", () => {
 		);
 
 		expect(visit.lines.map((line) => lineRefusal(visit, line))).toEqual([
+			outToSomeoneElse,
+		]);
+	});
+});
+
+describe("a line for a Copy Out to another Member", () => {
+	const refused = found(copy("1234-XA", { refusal: outToSomeoneElse }));
+	const bookedIn: VisitEvent = {
+		type: "bookedInFromOtherMember",
+		copyLabel: "1234-XA",
+		returnedDate: today,
+	};
+
+	test("booked in from them, is returned today on their Rental, with the Overdue fee the rule gives, and can go out", () => {
+		const visit = visitAfterAll(refused, bookedIn);
+
+		expect(visit.returns).toEqual([
+			{
+				copy: {
+					titleNumber: 1234,
+					titleName: "Imaginary Picture",
+					copyLabel: "1234-XA",
+					outDate: "2026-10-10",
+					dueDate: "2026-10-12",
+					overdueRatePence: 200,
+					overdue: { days: 3, feePence: 400 },
+				},
+				otherMember: {
+					memberNumber: 4412,
+					forenames: "Alex",
+					surname: "Madeupson",
+				},
+				returnedDate: today,
+				fee: null,
+				note: "",
+				refusal: null,
+			},
+		]);
+		expect(visit.returns.map((ret) => returnFee(ret).feePence)).toEqual([400]);
+		expect(visit.lines.map((line) => lineRefusal(visit, line))).toEqual([null]);
+		expect(summaryOf(visit)).toMatchObject({ anyRefused: false, ready: true });
+	});
+
+	test("booked in from them, has its Overdue fee on their Balance, apart from what this Member's visit comes to, pays and leaves them with", () => {
+		const visit = visitAfterAll(
+			refused,
+			bookedIn,
+			// £4.00 by the rule, on this Member's Balance.
+			ticked(copyOut("1234-XB")),
+		);
+		const owingOne: Balance = { state: "owing", pence: 100 };
+
+		expect(summaryOf(visit)).toMatchObject({
+			feesPence: 400,
+			otherMembersFeesPence: 400,
+			pricesPence: 300,
+			totalPence: 400 + 300,
+		});
+		expect(amountToPay(visit, owingOne)).toBe(100 + 400 + 300);
+		expect(balanceAfter(visit, owingOne)).toEqual({
+			state: "owing",
+			pence: 100 + 400 + 300,
+		});
+	});
+
+	test("booked in from them, is sent as their return, before the line that rents it", () => {
+		const visit = visitAfterAll(refused, bookedIn, {
+			type: "returnChanged",
+			copyLabel: "1234-XA",
+			change: { fee: "1.00", note: "Found on the shelf. JB" },
+		});
+
+		expect(confirmationOf(visit)).toEqual({
+			returns: [
+				{
+					copyLabel: "1234-XA",
+					returnedDate: today,
+					overdueFeePence: 100,
+					note: "Found on the shelf. JB",
+					otherMemberNumber: 4412,
+				},
+			],
+			neverReturned: [],
+			rentals: [
+				{
+					copyLabel: "1234-XA",
+					rentalPricePence: 300,
+					dueDate: "2026-10-22",
+					note: "",
+				},
+			],
+		});
+	});
+
+	test("unticked once booked in from them, is refused again as Out to them", () => {
+		const visit = visitAfterAll(refused, bookedIn, {
+			type: "returnUnticked",
+			copyLabel: "1234-XA",
+		});
+
+		expect(visit.returns).toEqual([]);
+		expect(visit.lines.map((line) => lineRefusal(visit, line))).toEqual([
+			outToSomeoneElse,
+		]);
+	});
+});
+
+describe("a line for a Copy not in stock", () => {
+	test("put back in stock, can go out, though one Out stays refused", () => {
+		const visit = visitAfterAll(
+			found(
+				copy("1234-XA", { refusal: damaged }),
+				copy("1234-XB", { refusal: outToSomeoneElse }),
+			),
+			{ type: "putInStock", copyLabel: "1234-XA" },
+			{ type: "putInStock", copyLabel: "1234-XB" },
+		);
+
+		expect(visit.lines.map((line) => lineRefusal(visit, line))).toEqual([
+			null,
 			outToSomeoneElse,
 		]);
 	});
