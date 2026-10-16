@@ -1,13 +1,7 @@
 import { sql } from "kysely";
+import { type Balance, balanceOf } from "#/lib/balance";
 import type { ShopStaffDatabase } from "./connection.server";
 import { dayInBristolOf } from "./days";
-
-/** A Member's Balance as Staff read it: what they owe, what they hold in credit, or neither. */
-export type Balance = {
-	state: "owing" | "inCredit" | "clear";
-	/** How much they owe or hold in credit, in pence: never negative. */
-	pence: number;
-};
 
 /** One change to a Member's Balance. */
 export type BalanceEntry = {
@@ -122,10 +116,54 @@ export async function chargeForRental(
 		.execute();
 }
 
-/** A Balance from its signed sum, negative when the Member owes. */
-export function balanceOf(pence: number): Balance {
-	if (pence < 0) {
-		return { state: "owing", pence: -pence };
+/**
+ * Records what a Member paid, raising their Balance by it, or refunded them as a negative amount,
+ * with what Staff wrote about it as typed: nothing at all for £0.
+ */
+export async function recordPayment(
+	db: ShopStaffDatabase,
+	memberId: number,
+	payment: { amountPence: number; note?: string | undefined },
+	at: Date,
+): Promise<void> {
+	await addEntry(db, memberId, "payment", payment, at);
+}
+
+/**
+ * Adjusts a Member's Balance by hand, raising it by a credit or lowering it by a charge as a
+ * negative amount, with why, as Staff typed it: nothing at all for £0.
+ */
+export async function adjustBalance(
+	db: ShopStaffDatabase,
+	memberId: number,
+	adjustment: { amountPence: number; note: string },
+	at: Date,
+): Promise<void> {
+	await addEntry(db, memberId, "adjustment", adjustment, at);
+}
+
+/**
+ * Adds a Balance entry for no Rental to a Member's Balance, with its note as typed, or none if
+ * nothing was typed: nothing at all for £0.
+ */
+async function addEntry(
+	db: ShopStaffDatabase,
+	memberId: number,
+	kind: "payment" | "adjustment",
+	entry: { amountPence: number; note?: string | undefined },
+	at: Date,
+): Promise<void> {
+	if (entry.amountPence === 0) {
+		return;
 	}
-	return { state: pence > 0 ? "inCredit" : "clear", pence };
+	await db
+		.insertInto("shop.balance_entry")
+		.values({
+			member_id: memberId,
+			kind,
+			amount_pence: entry.amountPence,
+			occurred_at: at,
+			note: entry.note?.trim() || null,
+		})
+		.execute();
 }

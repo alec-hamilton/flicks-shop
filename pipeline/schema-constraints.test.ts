@@ -138,6 +138,30 @@ describe("clean schema constraints", () => {
         ])
       ).toBe("23505");
     });
+
+    /** An entry of the given kind on Holly Martins's Balance, with the given note. */
+    function entryNoted(kind: string, note: string | null): string {
+      return `insert into shop.balance_entry (member_id, kind, amount_pence, occurred_at, note)
+              values (1042, '${kind}', 200, '2026-10-20 11:00:00+00', ${
+                note === null ? "null" : `'${note}'`
+              })`;
+    }
+
+    it.each([
+      ["an adjustment with a note", entryNoted("adjustment", "Goodwill credit. JB")],
+      ["a payment with no note", entryNoted("payment", null)],
+      ["a charge with no note", entryNoted("charge", null)],
+    ])("should allow %s", async (_, statement) => {
+      expect(await attempt([...openedThenPaid, statement])).toBeNull();
+    });
+
+    it.each([
+      ["no note", entryNoted("adjustment", null)],
+      ["an empty note", entryNoted("adjustment", "")],
+      ["a note of only spaces", entryNoted("adjustment", "   ")],
+    ])("should refuse an adjustment with %s", async (_, statement) => {
+      expect(await attempt([...openedThenPaid, statement])).toBe("23514");
+    });
   });
 
   /**
@@ -283,10 +307,15 @@ describe("clean schema constraints", () => {
                'new')`,
     ];
 
-    /** A Balance entry of the given kind on the given Member's Balance, for the given Rental. */
+    /**
+     * A Balance entry of the given kind on the given Member's Balance, for the given Rental, with
+     * a note, as an adjustment needs.
+     */
     function entry(member: number, kind: string, rental: number | null): string {
-      return `insert into shop.balance_entry (member_id, kind, amount_pence, occurred_at, rental_id)
-              values (${member}, '${kind}', -300, '2026-10-01 14:30:00+01', ${rental})`;
+      return `insert into shop.balance_entry
+                (member_id, kind, amount_pence, occurred_at, rental_id, note)
+              values (${member}, '${kind}', -300, '2026-10-01 14:30:00+01', ${rental},
+                      'Agreed at the counter')`;
     }
 
     it.each([

@@ -1,31 +1,39 @@
 import { useRouter } from "@tanstack/react-router";
 import { useReducer } from "react";
 import { toast } from "sonner";
-import { formatBalance } from "#/lib/format";
+import type { Balance } from "#/lib/balance";
+import { formatBalance, formatPence, formatPenceChange } from "#/lib/format";
 import {
+	type Adjustment,
+	amountToPay,
+	balanceAfter,
 	confirmationOf,
 	type LineChange,
 	newVisit,
+	type PaymentChange,
 	type ReturnChange,
 	type Sent,
 	summaryOf,
 	visitAfter,
 } from "#/lib/visit";
 import { confirmVisit, findCopies } from "#/server/staff/counter";
+import type { Visit as VisitToConfirm } from "#/server/staff/counter.server";
 import type { CopyOut } from "#/server/staff/memberDirectory.server";
 import { useStaffFn } from "./useStaffFn";
 
 /**
  * A Member's visit to the counter, held in the browser until Staff confirm it: the Copies Out
- * ticked back in, its lines, the labels typed that no Copy has, where it stands, what it comes to,
- * and what Staff can do to it. Confirming records all of it or, if anything is refused, none of
- * it. Returns are on `today` unless Staff set an earlier day, and it starts with `returning`
+ * ticked back in, its lines, the labels typed that no Copy has, its payment, adjustment and note
+ * about the Member, where it stands, what it comes to, the amount for a Member with `balance` to
+ * pay, and what Staff can do to it. Confirming records all of it or, if anything is refused, none
+ * of it. Returns are on `today` unless Staff set an earlier day, and it starts with `returning`
  * ticked back in, if given.
  */
 export function useVisit(
 	memberNumber: number,
 	today: string,
 	returning: CopyOut | undefined,
+	balance: Balance,
 ) {
 	const router = useRouter();
 	const find = useStaffFn(findCopies);
@@ -60,6 +68,10 @@ export function useVisit(
 	return {
 		...visit,
 		...summaryOf(visit),
+		/** What the Member has to pay, in pence (`amountToPay`). */
+		amountToPayPence: amountToPay(visit, balance),
+		/** The Balance the visit leaves the Member with, if it's confirmed as it is (`balanceAfter`). */
+		balanceAfter: balanceAfter(visit, balance),
 
 		/** Ticks a Copy Out back in, returned today unless Staff set an earlier day. */
 		tickReturn(copy: CopyOut) {
@@ -97,6 +109,24 @@ export function useVisit(
 			dispatch({ type: "labelDismissed", copyLabel });
 		},
 
+		changePayment(change: PaymentChange) {
+			dispatch({ type: "paymentChanged", change });
+		},
+
+		/** Says a large payment is right, so it can be sent, or takes that back. */
+		checkPayment(checked: boolean) {
+			dispatch({ type: "paymentChecked", checked });
+		},
+
+		/** Adds the adjustment, or puts it in place of the one added, or removes it, as null. */
+		adjust(adjustment: Adjustment | null) {
+			dispatch({ type: "adjusted", adjustment });
+		},
+
+		changeMemberNote(note: string) {
+			dispatch({ type: "memberNoteChanged", note });
+		},
+
 		/**
 		 * Records the visit, then tells Staff what it recorded and the Member's Balance after it, and
 		 * has the page show their Copies Out and Balance as they are. Nothing, if it can't be
@@ -129,7 +159,7 @@ export function useVisit(
 			} else {
 				dispatch({ type: "confirmed", sent });
 				toast.success("Visit recorded", {
-					description: `${whatWasRecorded(sent)} ${formatBalance(recorded.balance)}.`,
+					description: `${whatWasRecorded(confirmation)} ${formatBalance(recorded.balance)}.`,
 				});
 				await router.invalidate();
 			}
@@ -137,13 +167,34 @@ export function useVisit(
 	};
 }
 
-/** What a confirm recorded, as Staff read it: 1 return and 2 Rentals. */
-function whatWasRecorded(sent: Sent): string {
-	const returns = sent.returns.length;
-	const rentals = sent.rentals.length;
-	const counts = [
-		returns > 0 ? `${returns} ${returns === 1 ? "return" : "returns"}` : null,
-		rentals > 0 ? `${rentals} ${rentals === 1 ? "Rental" : "Rentals"}` : null,
-	].filter((count) => count !== null);
-	return `${counts.join(" and ")}.`;
+/**
+ * What a confirm recorded, as Staff read it: 1 return, 2 Rentals, a payment of £5.00, an
+ * adjustment of +£1.00 and a note.
+ */
+function whatWasRecorded({
+	returns,
+	rentals,
+	payment,
+	adjustment,
+	memberNote,
+}: Omit<VisitToConfirm, "memberNumber">): string {
+	const parts = [
+		returns.length > 0
+			? `${returns.length} ${returns.length === 1 ? "return" : "returns"}`
+			: null,
+		rentals.length > 0
+			? `${rentals.length} ${rentals.length === 1 ? "Rental" : "Rentals"}`
+			: null,
+		payment
+			? `a ${payment.amountPence < 0 ? "refund" : "payment"} of ${formatPence(Math.abs(payment.amountPence))}`
+			: null,
+		adjustment
+			? `an adjustment of ${formatPenceChange(adjustment.amountPence)}`
+			: null,
+		memberNote ? "a note" : null,
+	].filter((part) => part !== null);
+	const last = parts.pop();
+	const sentence =
+		parts.length === 0 ? `${last}` : `${parts.join(", ")} and ${last}`;
+	return `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}.`;
 }

@@ -1,4 +1,5 @@
 import { type InferResult, sql } from "kysely";
+import type { Balance } from "#/lib/balance";
 import type { ShopStaffDatabase } from "./connection.server";
 import {
 	dayInBristol,
@@ -6,7 +7,12 @@ import {
 	daysAfter,
 	onDayInBristolAtTimeOf,
 } from "./days";
-import { type Balance, chargeForRental, memberBalance } from "./money.server";
+import {
+	adjustBalance,
+	chargeForRental,
+	memberBalance,
+	recordPayment,
+} from "./money.server";
 import { backCatalogueTerms, overdueOn } from "./rentalTerms";
 
 /** A Copy for a Member to rent, as a line of their visit for Staff to check with them. */
@@ -308,6 +314,26 @@ export type Visit = {
 		/** What Staff wrote about how it went out, if anything. */
 		note?: string | undefined;
 	}[];
+	/** What the Member paid, if anything. */
+	payment?:
+		| {
+				/** In pence: negative for a refund. */
+				amountPence: number;
+				/** What Staff wrote about it, such as that it was an online top-up, if anything. */
+				note?: string | undefined;
+		  }
+		| undefined;
+	/** A credit or a charge Staff added by hand, if any. */
+	adjustment?:
+		| {
+				/** In pence: negative for a charge. */
+				amountPence: number;
+				/** Why, which every adjustment needs. */
+				note: string;
+		  }
+		| undefined;
+	/** What Staff wrote about the Member, with their initials, if anything. */
+	memberNote?: string | undefined;
 };
 
 /** What confirming a visit did. */
@@ -389,6 +415,13 @@ export async function confirmVisit(
 			if (refusals.rentals.length > 0 || refusals.returns.length > 0) {
 				throw new VisitRefused(refusals);
 			}
+			if (visit.adjustment) {
+				await adjustBalance(trx, member.id, visit.adjustment, now);
+			}
+			if (visit.payment) {
+				await recordPayment(trx, member.id, visit.payment, now);
+			}
+			await addNote(trx, { member_id: member.id }, visit.memberNote, now);
 			return {
 				confirmed: true,
 				balance: await memberBalance(trx, member.id),
@@ -461,7 +494,7 @@ async function bookIn(
 		})?.feePence ??
 		0;
 	await chargeForRental(trx, { memberId, id: rental.id }, overdueFeePence, now);
-	await noteRental(trx, rental.id, ret.note, now);
+	await addNote(trx, { rental_id: rental.id }, ret.note, now);
 	return null;
 }
 
@@ -511,7 +544,7 @@ async function rentOut(
 		line.rentalPricePence,
 		now,
 	);
-	await noteRental(trx, rental.id, line.note, now);
+	await addNote(trx, { rental_id: rental.id }, line.note, now);
 	return null;
 }
 
@@ -529,10 +562,13 @@ async function lockCopy(trx: ShopStaffDatabase, label: string): Promise<void> {
 		.execute();
 }
 
-/** Adds what Staff wrote about a Rental at `now`, as typed: nothing, if they typed nothing. */
-async function noteRental(
+/**
+ * Adds what Staff wrote about a Member or a Rental at `now`, as typed: nothing, if they typed
+ * nothing. A note has no author, since Staff share one sign-in, so Staff initial it themselves.
+ */
+async function addNote(
 	trx: ShopStaffDatabase,
-	rentalId: number,
+	about: { member_id: number } | { rental_id: number },
 	typed: string | undefined,
 	now: Date,
 ): Promise<void> {
@@ -542,6 +578,6 @@ async function noteRental(
 	}
 	await trx
 		.insertInto("shop.note")
-		.values({ rental_id: rentalId, text, created_at: now })
+		.values({ ...about, text, created_at: now })
 		.execute();
 }

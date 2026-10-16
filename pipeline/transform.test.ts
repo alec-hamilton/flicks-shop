@@ -6393,8 +6393,8 @@ describe("transform", () => {
           "update shop.balance_entry set amount_pence = -299 where member_id = 2"
         );
         await db.query(
-          `insert into shop.balance_entry (member_id, kind, amount_pence, occurred_at)
-           values (3, 'adjustment', 50, now())`
+          `insert into shop.balance_entry (member_id, kind, amount_pence, occurred_at, note)
+           values (3, 'adjustment', 50, now(), 'Goodwill credit')`
         );
         await db.query("delete from shop.balance_entry where member_id = 4");
         const broken = await reconcile(db, new Date());

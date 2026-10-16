@@ -1,6 +1,7 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { z } from "zod";
 import { Visit } from "#/components/visit";
+import type { Balance } from "#/lib/balance";
 import {
 	formatBalance,
 	formatDay,
@@ -16,7 +17,7 @@ import type {
 	Rental,
 } from "#/server/staff/memberDirectory.server";
 import { memberPage } from "#/server/staff/members";
-import type { Balance, BalanceEntry } from "#/server/staff/money.server";
+import type { BalanceEntry } from "#/server/staff/money.server";
 
 /**
  * A Member's page: their Balance, their visit to the counter with the Copies they have Out, the
@@ -69,6 +70,7 @@ function MemberPage() {
 				returning={member.copiesOut.find(
 					(copy) => copy.copyLabel === returning,
 				)}
+				balance={member.balance}
 			/>
 
 			<MemberNotes notes={member.notes} />
