@@ -23,8 +23,12 @@ A grouping Titles are browsed by: a genre, a theme, a director or a member of st
 _Avoid_: Genre, tag
 
 **Country**:
-A country a Title was made in. A Title can have several.
+A country a Title was made in. A Title has at least one and can have several. Wales, Scotland and Northern Ireland are Countries of their own, apart from Britain.
 _Avoid_: Nationality
+
+**ISO code**:
+The code a Country is known by. For a country TMDB knows, it's TMDB's code: the two-letter ISO 3166-1 code, e.g. `JP` for Japan, or TMDB's own for a country ISO doesn't list, e.g. `YU` for Yugoslavia. For one TMDB doesn't know, it's the ISO 3166-2 code, e.g. `GB-WLS` for Wales. No two Countries share one. The old system's Country codes weren't ISO codes, and many clashed with them: its `CY` was Wales, not Cyprus.
+_Avoid_: Country code, nationality code
 
 **Role**:
 What someone credited on a Title did on it: directed it, starred in it, wrote its screenplay and so on. It is not the character they played.
