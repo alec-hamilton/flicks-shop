@@ -125,14 +125,9 @@ function formatCredits(credits: Credits): string[] {
   ];
 }
 
-function formatWithoutIsoCode({ languages, countries }: WithoutIsoCode): string[] {
-  const codes = (list: string[]) => (list.length > 0 ? `: ${list.join(", ")}` : "");
-  return [
-    `  ${formatQuantity(languages.length, "Language")} with no ISO 639-1 code${codes(languages)}`,
-    `  ${formatQuantity(countries.length, "Country", "Countries")} with no ISO 3166-1 code${codes(
-      countries
-    )}`,
-  ];
+function formatWithoutIsoCode({ languages }: WithoutIsoCode): string[] {
+  const codes = languages.length > 0 ? `: ${languages.join(", ")}` : "";
+  return [`  ${formatQuantity(languages.length, "Language")} with no ISO 639-1 code${codes}`];
 }
 
 function formatTmdbMatches(tmdbMatches: TmdbMatches): string[] {

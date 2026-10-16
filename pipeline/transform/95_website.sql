@@ -70,10 +70,10 @@ select id, description, created_at, updated_at
  order by id;
 
 -- ISO codes: website.languages -> public.language.iso_639_1_code, so TMDB's original languages
--- can map onto the shop's Languages, and website.nationalities -> public.country.iso_3166_1_code.
--- A website Language gives its code to the shop's Language of the same name, ignoring case and
--- surrounding spacing, and a website Country to the shop's Country. Where the website has two of
--- one name with different codes, the first by website ID gives its code.
+-- can map onto the shop's Languages. A website Language gives its code to the shop's Language of
+-- the same name, ignoring case and surrounding spacing. Where the website has two of one name
+-- with different codes, the first by website ID gives its code. Countries are keyed by their ISO
+-- codes already (ADR-0008), so nothing of the website's is salvaged for them.
 create temp table website_language_candidate on commit drop as
 with cleaned as (
   select
@@ -134,68 +134,5 @@ update public.language l
    set iso_639_1_code = c.iso_code
   from website_language_candidate c
  where c.name = lower(pg_temp.clean_text(l.description))
-   and c.drop_rule is null
-   and c.reject_reason is null;
-
-create temp table website_country_candidate on commit drop as
-with cleaned as (
-  select
-    s.id as source_key,
-    lower(pg_temp.clean_text(s.country)) as name,
-    upper(pg_temp.clean_text(s.iso3166_1)) as iso_code,
-    to_jsonb(s) as source_row
-  from website.nationalities s
-),
-judged as (
-  select
-    c.*,
-    case
-      when not exists (
-             select 1 from public.country x where lower(pg_temp.clean_text(x.description)) = c.name)
-        then 'No Country of that name'
-      when c.iso_code is null then 'No ISO code'
-    end as drop_rule,
-    -- The constraint of public.country.iso_3166_1_code.
-    case when c.iso_code !~ '^[A-Z]{2}$' then 'ISO 3166-1 code is not two letters' end
-      as constraint_reason
-  from cleaned c
-),
-valid as (
-  select
-    j.*,
-    j.drop_rule is null and j.constraint_reason is null as is_valid
-  from judged j
-)
-select
-  v.source_key,
-  v.name,
-  v.iso_code,
-  v.source_row,
-  case
-    when v.drop_rule is not null then v.drop_rule
-    when v.is_valid
-     and v.iso_code <> first_value(v.iso_code) over (
-           partition by v.is_valid, v.name order by v.source_key)
-      then 'Another website Country of the same name has a different ISO code'
-  end as drop_rule,
-  case when v.drop_rule is null then v.constraint_reason end as reject_reason
-from valid v;
-
-insert into pipeline.dropped_row (source_table, source_key, rule, source_row)
-select 'website.nationalities', source_key::text, drop_rule, source_row
-  from website_country_candidate
- where drop_rule is not null
- order by source_key;
-
-insert into pipeline.rejected_row (source_table, source_key, reason, source_row)
-select 'website.nationalities', source_key::text, reject_reason, source_row
-  from website_country_candidate
- where reject_reason is not null
- order by source_key;
-
-update public.country x
-   set iso_3166_1_code = c.iso_code
-  from website_country_candidate c
- where c.name = lower(pg_temp.clean_text(x.description))
    and c.drop_rule is null
    and c.reject_reason is null;

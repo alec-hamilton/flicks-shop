@@ -1,46 +1,30 @@
--- Country: legacy.country -> public.country, then the Countries of each Title.
+-- Country: the Country list -> public.country, then the Countries of each Title, translated from
+-- the old system's codes (ADR-0008).
 
--- Codes are trimmed and uppercased. Legacy codes that only differed by case or spacing (legacy
--- has no key on Country to stop them) collapse into one Country. The row whose code was already
--- normalised is kept; otherwise the first by raw code.
-create temp table country_candidate on commit drop as
-select
-  s.countryid as source_key,
-  pg_temp.clean_code(s.countryid) as code,
-  pg_temp.clean_text(s.description) as description,
-  row_number() over (
-    partition by pg_temp.clean_code(s.countryid)
-    order by s.countryid = pg_temp.clean_code(s.countryid) desc,
-             s.countryid collate "C",
-             s.description collate "C"
-  ) as rank,
-  to_jsonb(s) as source_row
-from legacy.country s;
-
-insert into pipeline.rejected_row (source_table, source_key, reason, source_row)
-select 'legacy.country', source_key, 'Country code is blank or a placeholder', source_row
-  from country_candidate
- where code is null
- order by source_key collate "C", rank;
-
-insert into pipeline.dropped_row (source_table, source_key, rule, source_row)
-select 'legacy.country', source_key,
-       'Duplicate Country code once trimmed and uppercased', source_row
-  from country_candidate
- where code is not null and rank > 1
- order by code, rank;
-
--- The ISO 3166-1 code stays empty: website salvage fills it in.
+-- Every Country is the Country list's (pipeline/countries.ts).
 insert into public.country (code, description)
-select code, description
-  from country_candidate
- where code is not null and rank = 1
+select code, name
+  from country_list
  order by code;
 
-select pg_temp.list_case_and_spacing_collisions('Country', 'country_candidate', 'public.country');
+-- Each legacy Country is the listed Country whose old code is its code, trimmed and uppercased,
+-- so legacy codes that only differ by case or spacing (legacy has no key on Country to stop them)
+-- are the same Country. Its description isn't kept: the list names it. One the list doesn't know
+-- fails the run (pipeline/reconciliation.ts), rather than silently costing Titles their Countries.
+insert into pipeline.rejected_row (source_table, source_key, reason, source_row)
+select 'legacy.country', s.countryid,
+       case
+         when pg_temp.clean_code(s.countryid) is null then 'Country code is blank or a placeholder'
+         else 'Country code is not in the Country list'
+       end,
+       to_jsonb(s)
+  from legacy.country s
+ where not exists (
+         select 1 from country_list l where l.old_code = pg_temp.clean_code(s.countryid))
+ order by s.countryid collate "C", s.description collate "C";
 
--- Title Country: legacy.nationality -> public.title_country. Each link names its Country by
--- code, normalised as Country codes are.
+-- Title Country: legacy.nationality -> public.title_country. Each link names its Country by its
+-- old code, normalised as legacy Country codes are.
 
 create temp table country_link_candidate on commit drop as
 with cleaned as (
@@ -48,10 +32,12 @@ with cleaned as (
     s.id as source_key,
     -- A merged Title's Countries are its survivor's.
     coalesce(m.surviving_title_number, s.titleid) as title_number,
-    pg_temp.clean_code(s.countryid) as country_code,
+    pg_temp.clean_code(s.countryid) as old_code,
+    l.code as country_code,
     to_jsonb(s) as source_row
   from legacy.nationality s
   left join public.title_merge m on m.old_title_number = s.titleid
+  left join country_list l on l.old_code = pg_temp.clean_code(s.countryid)
 ),
 checked as (
   select
@@ -64,9 +50,8 @@ checked as (
       when c.title_number is null then 'Country link has no Title'
       when not exists (select 1 from public.title t where t.title_number = c.title_number)
         then 'Title number is not a Title'
-      when c.country_code is null then 'Country link has no Country'
-      when not exists (select 1 from public.country x where x.code = c.country_code)
-        then 'Country code is not a Country'
+      when c.old_code is null then 'Country link has no Country'
+      when c.country_code is null then 'Country code is not in the Country list'
     end as reject_reason
   from cleaned c
   left join (

@@ -40,7 +40,6 @@ import {
   legacyTitlePerson,
   websiteFeatured,
   websiteLanguage,
-  websiteNationality,
   websiteNews,
   websiteTitle,
 } from "./testing/fixtures";
@@ -3844,37 +3843,41 @@ describe("transform", () => {
       return rows.map((r) => [r.title_number, r.country_code]);
     }
 
-    it("should key each Country by its legacy code trimmed and uppercased, with no ISO 3166-1 code yet", async () => {
-      await loadStagingFixture(db, {
-        country: [
-          legacyCountry("GB", "BRITAIN"),
-          legacyCountry("Tu", "TUNISIA"),
-          legacyCountry("np ", " NEPAL"),
-          legacyCountry(" ", "BLANK"),
-        ],
-      });
+    it("should list every country TMDB knows and Wales, Scotland, Tibet and Chechnya, each keyed by its ISO code and named", async () => {
+      await loadStagingFixture(db, {});
 
-      const { exitCode, report } = await runTransform();
+      const { exitCode } = await runTransform();
 
       expect(exitCode).toBe(0);
-      expect(await countries()).toEqual([
-        { code: "GB", description: "BRITAIN", iso_3166_1_code: null },
-        { code: "NP", description: "NEPAL", iso_3166_1_code: null },
-        { code: "TU", description: "TUNISIA", iso_3166_1_code: null },
-      ]);
-      expect(report.tables).toContainEqual({
-        source: "legacy.country",
-        target: "public.country",
-        read: 4,
-        written: 3,
-        dropped: {},
-        rejected: { "Country code is blank or a placeholder": 1 },
-        difference: 0,
-        balanced: true,
-      });
+      const listed = await countries();
+      // TMDB's 251, with Burma once rather than twice, and the four TMDB doesn't know.
+      expect(listed).toHaveLength(254);
+      expect(listed).toEqual(
+        expect.arrayContaining([
+          // The shop's own, named as the website had them.
+          { code: "GB", description: "Britain" },
+          { code: "US", description: "America" },
+          { code: "JP", description: "Japan" },
+          // TMDB lists Burma as both BU and MM.
+          { code: "MM", description: "Burma" },
+          // TMDB's own codes for a former or unlisted country.
+          { code: "XI", description: "Northern Ireland" },
+          { code: "YU", description: "Yugoslavia" },
+          // ISO 3166-2 codes for the countries TMDB doesn't know.
+          { code: "GB-WLS", description: "Wales" },
+          { code: "GB-SCT", description: "Scotland" },
+          { code: "CN-XZ", description: "Tibet" },
+          { code: "RU-CE", description: "Chechnya" },
+          // TMDB's, under TMDB's English names. The old system's CY was Wales.
+          { code: "CY", description: "Cyprus" },
+          { code: "SU", description: "Soviet Union" },
+        ])
+      );
+      expect(listed.map((c) => c.code)).not.toContain("BU");
+      expect(listed.filter((c) => !c.description)).toEqual([]);
     });
 
-    it("should link each Title to its Countries once, accounting for every link it can't write and rejecting those to missing Titles", async () => {
+    it("should link each Title to its Countries once, naming each by the ISO code its old code, trimmed and uppercased, translates to, and account for every link it can't write", async () => {
       await loadStagingFixture(
         db,
         withCopies([], {
@@ -3884,17 +3887,20 @@ describe("transform", () => {
             legacyTitle({ titleid: 2719, title1: null }),
             legacyTitle({ titleid: 5678, title1: "BRIEF ENCOUNTER" }),
           ],
-          country: legacyCountries,
+          // Legacy has no key on Country, so codes can differ only in case or spacing.
+          country: [...legacyCountries, legacyCountry("gb ", "GREAT BRITAIN")],
           nationality: [
             legacyNationality(1, 1234, "gb"),
             legacyNationality(2, 1234, "FR"),
             legacyNationality(3, 1234, "GB "),
             legacyNationality(4, 5678, "JA"),
-            legacyNationality(5, 999, "GB"),
-            legacyNationality(6, 2719, "GB"),
-            legacyNationality(7, null, "GB"),
-            legacyNationality(8, 5678, " "),
-            legacyNationality(9, 5678, "ZZ"),
+            legacyNationality(5, 5678, " cy"),
+            legacyNationality(6, 999, "GB"),
+            legacyNationality(7, 2719, "GB"),
+            legacyNationality(8, null, "GB"),
+            legacyNationality(9, 5678, " "),
+            // No legacy Country's code either.
+            legacyNationality(10, 5678, "ZZ"),
           ],
         })
       );
@@ -3905,19 +3911,30 @@ describe("transform", () => {
       expect(await titleCountries()).toEqual([
         [1234, "FR"],
         [1234, "GB"],
-        [5678, "JA"],
+        [5678, "GB-WLS"],
+        [5678, "JP"],
       ]);
+      expect(report.tables).toContainEqual({
+        source: "legacy.country",
+        target: "public.country",
+        read: 6,
+        written: 6,
+        dropped: {},
+        rejected: {},
+        difference: 0,
+        balanced: true,
+      });
       expect(report.tables).toContainEqual({
         source: "legacy.nationality",
         target: "public.title_country",
-        read: 9,
-        written: 3,
+        read: 10,
+        written: 4,
         dropped: {
           "Country link of a dropped junk Title": 1,
           "Duplicate Country of the same Title": 1,
         },
         rejected: {
-          "Country code is not a Country": 1,
+          "Country code is not in the Country list": 1,
           "Country link has no Country": 1,
           "Country link has no Title": 1,
           "Title number is not a Title": 1,
@@ -3926,6 +3943,70 @@ describe("transform", () => {
         balanced: true,
       });
       expect(summary).toContain("    dropped 1: Duplicate Country of the same Title");
+      // Neither British row's values are kept, so there's nothing to choose between.
+      expect(report.reviewLists).toContainEqual(
+        expect.objectContaining({ title: "Case and spacing collisions", rows: 0 })
+      );
+    });
+
+    it("should fail the run on a legacy Country whose old code the Country list doesn't know, naming the code", async () => {
+      await loadStagingFixture(
+        db,
+        withCopies([], {
+          country: [...legacyCountries, legacyCountry("zz ", "ZANZIBAR")],
+          nationality: [legacyNationality(1, 1234, "GB"), legacyNationality(2, 1234, "ZZ")],
+        })
+      );
+
+      const { exitCode, report, summary } = await runTransform();
+
+      expect(exitCode).toBe(1);
+      expect(report.checks).toContainEqual({
+        name: "Every legacy Country's code is the old code of a Country in the Country list",
+        passed: false,
+        failures: 1,
+        examples: ["ZZ"],
+      });
+      expect(summary).toContain(
+        "FAIL  Every legacy Country's code is the old code of a Country in the Country list: " +
+          "1 failing, e.g. ZZ"
+      );
+      expect(report.tables).toContainEqual(
+        expect.objectContaining({
+          source: "legacy.country",
+          written: 5,
+          rejected: { "Country code is not in the Country list": 1 },
+          balanced: true,
+        })
+      );
+      expect(report.tables).toContainEqual(
+        expect.objectContaining({
+          source: "legacy.nationality",
+          written: 1,
+          rejected: { "Country code is not in the Country list": 1 },
+          balanced: true,
+        })
+      );
+    });
+
+    it("should reject a legacy Country with a blank code", async () => {
+      await loadStagingFixture(db, {
+        country: [legacyCountry("GB", "BRITAIN"), legacyCountry(" ", "BLANK")],
+      });
+
+      const { exitCode, report } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(report.tables).toContainEqual({
+        source: "legacy.country",
+        target: "public.country",
+        read: 2,
+        written: 1,
+        dropped: {},
+        rejected: { "Country code is blank or a placeholder": 1 },
+        difference: 0,
+        balanced: true,
+      });
     });
   });
 
@@ -5199,11 +5280,6 @@ describe("transform", () => {
           legacyTitleCategory(2, 1234, "AC", 1),
           legacyTitleCategory(3, 5678, "Ac", 1),
         ],
-        country: [
-          legacyCountry("gb ", "GREAT BRITAIN"),
-          legacyCountry("GB", "BRITAIN"),
-          legacyCountry("FR", "FRANCE"),
-        ],
       });
 
       const { exitCode, report, summary, reviewLists } = await runTransform();
@@ -5224,26 +5300,11 @@ describe("transform", () => {
         { title_number: 1234, category_code: "AC" },
         { title_number: 5678, category_code: "AC" },
       ]);
-      const { rows: countries } = await db.query(
-        "select code, description from public.country order by code"
-      );
-      expect(countries).toEqual([
-        { code: "FR", description: "FRANCE" },
-        { code: "GB", description: "BRITAIN" },
-      ]);
       expect(report.tables).toContainEqual(
         expect.objectContaining({
           source: "legacy.category",
           written: 2,
           dropped: { "Duplicate Category code once trimmed and uppercased": 2 },
-          balanced: true,
-        })
-      );
-      expect(report.tables).toContainEqual(
-        expect.objectContaining({
-          source: "legacy.country",
-          written: 2,
-          dropped: { "Duplicate Country code once trimmed and uppercased": 1 },
           balanced: true,
         })
       );
@@ -5271,18 +5332,8 @@ describe("transform", () => {
           '"AC"',
           "",
         ],
-        [
-          "Country",
-          "GB",
-          [
-            '{"countryid": "GB", "description": "BRITAIN"}',
-            '{"countryid": "gb ", "description": "GREAT BRITAIN"}',
-          ].join("\n"),
-          '"GB"',
-          "",
-        ],
       ]);
-      expect(summary).toContain(`  ${collisionList}: 3 rows, for the developer`);
+      expect(summary).toContain(`  ${collisionList}: 2 rows, for the developer`);
     });
 
     it.each([
@@ -5470,7 +5521,7 @@ describe("transform", () => {
       expect.objectContaining({ title: "Possible duplicate Titles", rows: 2 })
     );
     expect(first.report.reviewLists).toContainEqual(
-      expect.objectContaining({ title: "Case and spacing collisions", rows: 5 })
+      expect.objectContaining({ title: "Case and spacing collisions", rows: 4 })
     );
     expect(second.reviewLists).toEqual(first.reviewLists);
     expect([
@@ -5771,51 +5822,18 @@ describe("transform", () => {
         difference: 0,
         balanced: true,
       });
-      expect(report.withoutIsoCode.languages).toEqual(["CN", "ES", "GE"]);
-      expect(summary).toContain("  3 Languages with no ISO 639-1 code: CN, ES, GE");
+      // Countries are keyed by their ISO codes already, so none is reported.
+      expect(report.withoutIsoCode).toEqual({ languages: ["CN", "ES", "GE"] });
+      expect(summary).toContain(
+        [
+          "ISO codes from the website",
+          "  3 Languages with no ISO 639-1 code: CN, ES, GE",
+          "",
+          "TMDB",
+        ].join("\n")
+      );
     });
 
-    it("should give Countries the website's ISO 3166-1 codes, matched by name ignoring case and spacing, and report those left without one", async () => {
-      await loadStagingFixture(
-        db,
-        { country: legacyCountries },
-        {
-          nationalities: [
-            websiteNationality(1, "Britain", "gb"),
-            websiteNationality(2, "JAPAN ", "JP"),
-            websiteNationality(3, "Wales", null),
-            websiteNationality(4, "Germany", "DE"),
-            websiteNationality(5, "America", "USA"),
-          ],
-        }
-      );
-
-      const { exitCode, report, summary } = await runTransform();
-
-      expect(exitCode).toBe(0);
-      const { rows } = await db.query(
-        "select code, iso_3166_1_code from public.country order by code"
-      );
-      expect(rows.map((r) => [r.code, r.iso_3166_1_code])).toEqual([
-        ["CY", null],
-        ["FR", null],
-        ["GB", "GB"],
-        ["JA", "JP"],
-        ["US", null],
-      ]);
-      expect(report.tables).toContainEqual({
-        source: "website.nationalities",
-        target: "public.country",
-        read: 5,
-        written: 2,
-        dropped: { "No Country of that name": 1, "No ISO code": 1 },
-        rejected: { "ISO 3166-1 code is not two letters": 1 },
-        difference: 0,
-        balanced: true,
-      });
-      expect(report.withoutIsoCode.countries).toEqual(["CY", "FR", "US"]);
-      expect(summary).toContain("  3 Countries with no ISO 3166-1 code: CY, FR, US");
-    });
     it("should fail reconciliation when a salvaged poster is not on its Title", async () => {
       await loadStagingFixture(
         db,
@@ -8599,7 +8617,6 @@ describe("transform", () => {
         ["website.news", 0],
         ["website.featured", 0],
         ["website.languages", 0],
-        ["website.nationalities", 0],
         ["Staff file", 1],
       ]);
       expect(summary).toContain(

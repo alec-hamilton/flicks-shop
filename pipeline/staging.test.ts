@@ -146,7 +146,6 @@ describe("staging", () => {
     expect(rows).toEqual([
       { table: "featured", columns: ["id", "description", "created_at", "updated_at"] },
       { table: "languages", columns: ["id", "language", "iso639_1"] },
-      { table: "nationalities", columns: ["id", "country", "iso3166_1"] },
       {
         table: "news",
         columns: [
