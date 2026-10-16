@@ -65,3 +65,16 @@ export function memberName(member: {
 }): string {
 	return [member.forenames, member.surname].filter(Boolean).join(" ");
 }
+
+/** A Certification, Language, Category or Country as Staff read it: its description, or its code without one. */
+export function choiceName(choice: {
+	code: string;
+	description: string | null;
+}): string {
+	return choice.description || choice.code;
+}
+
+/** A star rating as Staff read it: 1 star, 3 stars. */
+export function formatStars(stars: number): string {
+	return stars === 1 ? "1 star" : `${stars} stars`;
+}

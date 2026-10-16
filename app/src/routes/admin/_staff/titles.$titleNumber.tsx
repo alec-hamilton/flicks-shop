@@ -1,0 +1,118 @@
+import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { choiceName, formatDay, formatStars } from "#/lib/format";
+import { parseTitleNumber } from "#/lib/titleNumber";
+import type { Choice } from "#/server/staff/catalogue.server";
+import { titlePage } from "#/server/staff/titles";
+
+/** A Title's page: its details, as the Title form has them, and those imported with it. */
+export const Route = createFileRoute("/admin/_staff/titles/$titleNumber")({
+	loader: async ({ params }) => {
+		const titleNumber = parseTitleNumber(params.titleNumber);
+		if (titleNumber === null) {
+			throw notFound();
+		}
+		const page = await titlePage({ data: { titleNumber } });
+		if (!page) {
+			throw notFound();
+		}
+		return page;
+	},
+	component: TitlePage,
+	notFoundComponent: NoSuchTitle,
+});
+
+function NoSuchTitle() {
+	const { titleNumber } = Route.useParams();
+	return <p>No Title has number {titleNumber}.</p>;
+}
+
+function TitlePage() {
+	const title = Route.useLoaderData();
+
+	return (
+		<article className="space-y-8">
+			<header>
+				<h1 className="text-3xl font-bold">{title.name}</h1>
+				<p className="text-muted-foreground">
+					Title {title.titleNumber}
+					{title.yearMade ? `, made ${title.yearMade}` : null}
+				</p>
+			</header>
+
+			<section>
+				<div className="mb-2 flex items-baseline gap-4">
+					<h2 className="text-xl font-semibold">Details</h2>
+					<Link
+						to="/admin/titles/$titleNumber/edit"
+						params={{ titleNumber: String(title.titleNumber) }}
+						className="text-sm underline underline-offset-4"
+					>
+						Edit details
+					</Link>
+				</div>
+				<dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2">
+					<dt className="text-muted-foreground">Sorts as</dt>
+					<dd>{title.sortTitle ?? title.name}</dd>
+					{title.secondTitle ? (
+						<>
+							<dt className="text-muted-foreground">Second title</dt>
+							<dd>{title.secondTitle}</dd>
+						</>
+					) : null}
+					<dt className="text-muted-foreground">Certificate</dt>
+					<dd>
+						{title.certification ? choiceName(title.certification) : "None"}
+					</dd>
+					<dt className="text-muted-foreground">Star rating</dt>
+					<dd>
+						{title.rating === null ? "No rating" : formatStars(title.rating)}
+					</dd>
+					<dt className="text-muted-foreground">Main Language</dt>
+					<dd>
+						{title.mainLanguage ? choiceName(title.mainLanguage) : "None"}
+					</dd>
+					{title.otherLanguages.length > 0 ? (
+						<>
+							<dt className="text-muted-foreground">Other Languages</dt>
+							<dd>{names(title.otherLanguages)}</dd>
+						</>
+					) : null}
+					<dt className="text-muted-foreground">Categories</dt>
+					<dd>
+						{title.categories.length === 0 ? "None" : names(title.categories)}
+					</dd>
+					<dt className="text-muted-foreground">Countries</dt>
+					<dd>
+						{title.countries.length === 0 ? "None" : names(title.countries)}
+					</dd>
+					{title.keywords ? (
+						<>
+							<dt className="text-muted-foreground">Keywords</dt>
+							<dd>{title.keywords}</dd>
+						</>
+					) : null}
+					<dt className="text-muted-foreground">Added</dt>
+					<dd>
+						{title.addedDate
+							? formatDay(title.addedDate)
+							: "Imported from the old system"}
+					</dd>
+				</dl>
+			</section>
+
+			<section>
+				<h2 className="mb-2 text-xl font-semibold">Review</h2>
+				{title.review ? (
+					<p className="max-w-prose whitespace-pre-line">{title.review}</p>
+				) : (
+					<p className="text-muted-foreground">No review.</p>
+				)}
+			</section>
+		</article>
+	);
+}
+
+/** Choices as Staff read them in a list: their names, in order, separated by commas. */
+function names(choices: Choice[]): string {
+	return choices.map(choiceName).join(", ");
+}

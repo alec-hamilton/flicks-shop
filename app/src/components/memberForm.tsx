@@ -1,10 +1,7 @@
-import { type AnyFieldApi, useForm } from "@tanstack/react-form";
+import { useForm } from "@tanstack/react-form";
 import { type ReactNode, useState } from "react";
-import type { z } from "zod";
+import { problemWith, TextField } from "#/components/textField";
 import { Button } from "#/components/ui/button";
-import { Input } from "#/components/ui/input";
-import { Label } from "#/components/ui/label";
-import { Textarea } from "#/components/ui/textarea";
 import {
 	named,
 	needsName,
@@ -134,7 +131,7 @@ export function MemberForm({
 					<TextField
 						field={field}
 						label="Address"
-						multiline
+						lines={4}
 						required={adding}
 					/>
 				)}
@@ -191,86 +188,5 @@ export function MemberForm({
 				{cancel}
 			</div>
 		</form>
-	);
-}
-
-/** What a check finds wrong with a field's value, as Staff read it, or nothing. */
-function problemWith(check: z.ZodType, value: string): string | undefined {
-	return check.safeParse(value).error?.issues[0]?.message;
-}
-
-/** A labelled text box for one of the form's fields, with its hint and errors. */
-function TextField({
-	field,
-	label,
-	hint,
-	required = false,
-	multiline = false,
-	type = "text",
-	inputMode,
-	className,
-}: {
-	field: AnyFieldApi;
-	label: string;
-	hint?: string;
-	/** Whether the form refuses to save it blank. */
-	required?: boolean;
-	/** A box of several lines, for an address. */
-	multiline?: boolean;
-	type?: "text" | "tel";
-	inputMode?: "numeric" | "email";
-	className?: string;
-}) {
-	const errors: string[] = field.state.meta.errors;
-	const describedBy = [
-		hint ? `${field.name}-hint` : null,
-		errors.length > 0 ? `${field.name}-errors` : null,
-	]
-		.filter(Boolean)
-		.join(" ");
-	const props = {
-		id: field.name,
-		name: field.name,
-		// The counter's browser mustn't offer one Member's details for another's.
-		autoComplete: "off",
-		value: field.state.value,
-		onBlur: field.handleBlur,
-		"aria-invalid": errors.length > 0,
-		"aria-required": required,
-		"aria-describedby": describedBy || undefined,
-		className,
-	};
-	return (
-		<div className="space-y-2">
-			<Label htmlFor={field.name}>{label}</Label>
-			{multiline ? (
-				<Textarea
-					{...props}
-					rows={4}
-					onChange={(event) => field.handleChange(event.target.value)}
-				/>
-			) : (
-				<Input
-					{...props}
-					type={type}
-					inputMode={inputMode}
-					onChange={(event) => field.handleChange(event.target.value)}
-				/>
-			)}
-			{hint ? (
-				<p id={`${field.name}-hint`} className="text-sm text-muted-foreground">
-					{hint}
-				</p>
-			) : null}
-			{errors.length > 0 ? (
-				<div id={`${field.name}-errors`}>
-					{errors.map((error) => (
-						<p key={error} className="text-sm text-destructive">
-							{error}
-						</p>
-					))}
-				</div>
-			) : null}
-		</div>
 	);
 }

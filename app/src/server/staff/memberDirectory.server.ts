@@ -1,4 +1,4 @@
-import { type RawBuilder, sql } from "kysely";
+import { sql } from "kysely";
 import type { Balance } from "#/lib/balance";
 import { parseMemberNumber } from "#/lib/memberNumber";
 import type { ShopStaffDatabase } from "./connection.server";
@@ -9,6 +9,7 @@ import {
 	memberBalance,
 } from "./money.server";
 import { type Overdue, overdueOn } from "./rentalTerms";
+import { contains, searchWords } from "./search";
 
 /** What Staff see about a Member before serving them. */
 export type MemberPage = {
@@ -213,11 +214,7 @@ function searchTerms(query: string): SearchTerm[] {
 			run = [];
 		}
 	};
-	const words = query
-		.split(/\s+/)
-		.map((word) => word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""))
-		.filter((word) => word !== "");
-	for (const word of words) {
+	for (const word of searchWords(query)) {
 		if (/\d/.test(word) && !/\p{L}/u.test(word)) {
 			run.push(word);
 		} else {
@@ -227,13 +224,6 @@ function searchTerms(query: string): SearchTerm[] {
 	}
 	endRun();
 	return terms;
-}
-
-/** Whether searchable text contains a word, compared as searches compare text. */
-function contains(text: RawBuilder<string>, word: string): RawBuilder<boolean> {
-	// Taken literally, wildcards and all.
-	const literal = word.replace(/[\\%_]/g, "\\$&");
-	return sql<boolean>`${text} like ('%' || shop.searchable(${literal}) || '%')`;
 }
 
 /** The page of the Member with this Member number, as it is at `now`, or null if nobody has it. */

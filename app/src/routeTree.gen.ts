@@ -15,7 +15,11 @@ import { Route as AdminSignedOutRouteImport } from './routes/admin/signed-out'
 import { Route as AdminStaffIndexRouteImport } from './routes/admin/_staff/index'
 import { Route as AdminStaffMembersMemberNumberRouteImport } from './routes/admin/_staff/members.$memberNumber'
 import { Route as AdminStaffMembersNewRouteImport } from './routes/admin/_staff/members.new'
+import { Route as AdminStaffTitlesIndexRouteImport } from './routes/admin/_staff/titles.index'
+import { Route as AdminStaffTitlesTitleNumberRouteImport } from './routes/admin/_staff/titles.$titleNumber'
+import { Route as AdminStaffTitlesNewRouteImport } from './routes/admin/_staff/titles.new'
 import { Route as AdminStaffMembersMemberNumberEditRouteImport } from './routes/admin/_staff/members.$memberNumber_.edit'
+import { Route as AdminStaffTitlesTitleNumberEditRouteImport } from './routes/admin/_staff/titles.$titleNumber_.edit'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -48,10 +52,32 @@ const AdminStaffMembersNewRoute = AdminStaffMembersNewRouteImport.update({
   path: '/members/new',
   getParentRoute: () => AdminStaffRoute,
 } as any)
+const AdminStaffTitlesIndexRoute = AdminStaffTitlesIndexRouteImport.update({
+  id: '/titles/',
+  path: '/titles/',
+  getParentRoute: () => AdminStaffRoute,
+} as any)
+const AdminStaffTitlesTitleNumberRoute =
+  AdminStaffTitlesTitleNumberRouteImport.update({
+    id: '/titles/$titleNumber',
+    path: '/titles/$titleNumber',
+    getParentRoute: () => AdminStaffRoute,
+  } as any)
+const AdminStaffTitlesNewRoute = AdminStaffTitlesNewRouteImport.update({
+  id: '/titles/new',
+  path: '/titles/new',
+  getParentRoute: () => AdminStaffRoute,
+} as any)
 const AdminStaffMembersMemberNumberEditRoute =
   AdminStaffMembersMemberNumberEditRouteImport.update({
     id: '/members/$memberNumber_/edit',
     path: '/members/$memberNumber/edit',
+    getParentRoute: () => AdminStaffRoute,
+  } as any)
+const AdminStaffTitlesTitleNumberEditRoute =
+  AdminStaffTitlesTitleNumberEditRouteImport.update({
+    id: '/titles/$titleNumber_/edit',
+    path: '/titles/$titleNumber/edit',
     getParentRoute: () => AdminStaffRoute,
   } as any)
 
@@ -62,7 +88,11 @@ export interface FileRoutesByFullPath {
   '/admin/': typeof AdminStaffIndexRoute
   '/admin/members/$memberNumber': typeof AdminStaffMembersMemberNumberRoute
   '/admin/members/new': typeof AdminStaffMembersNewRoute
+  '/admin/titles/$titleNumber': typeof AdminStaffTitlesTitleNumberRoute
+  '/admin/titles/new': typeof AdminStaffTitlesNewRoute
+  '/admin/titles/': typeof AdminStaffTitlesIndexRoute
   '/admin/members/$memberNumber/edit': typeof AdminStaffMembersMemberNumberEditRoute
+  '/admin/titles/$titleNumber/edit': typeof AdminStaffTitlesTitleNumberEditRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -70,7 +100,11 @@ export interface FileRoutesByTo {
   '/admin': typeof AdminStaffIndexRoute
   '/admin/members/$memberNumber': typeof AdminStaffMembersMemberNumberRoute
   '/admin/members/new': typeof AdminStaffMembersNewRoute
+  '/admin/titles/$titleNumber': typeof AdminStaffTitlesTitleNumberRoute
+  '/admin/titles/new': typeof AdminStaffTitlesNewRoute
+  '/admin/titles': typeof AdminStaffTitlesIndexRoute
   '/admin/members/$memberNumber/edit': typeof AdminStaffMembersMemberNumberEditRoute
+  '/admin/titles/$titleNumber/edit': typeof AdminStaffTitlesTitleNumberEditRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -80,7 +114,11 @@ export interface FileRoutesById {
   '/admin/_staff/': typeof AdminStaffIndexRoute
   '/admin/_staff/members/$memberNumber': typeof AdminStaffMembersMemberNumberRoute
   '/admin/_staff/members/new': typeof AdminStaffMembersNewRoute
+  '/admin/_staff/titles/$titleNumber': typeof AdminStaffTitlesTitleNumberRoute
+  '/admin/_staff/titles/new': typeof AdminStaffTitlesNewRoute
+  '/admin/_staff/titles/': typeof AdminStaffTitlesIndexRoute
   '/admin/_staff/members/$memberNumber_/edit': typeof AdminStaffMembersMemberNumberEditRoute
+  '/admin/_staff/titles/$titleNumber_/edit': typeof AdminStaffTitlesTitleNumberEditRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -91,7 +129,11 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/admin/members/$memberNumber'
     | '/admin/members/new'
+    | '/admin/titles/$titleNumber'
+    | '/admin/titles/new'
+    | '/admin/titles/'
     | '/admin/members/$memberNumber/edit'
+    | '/admin/titles/$titleNumber/edit'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -99,7 +141,11 @@ export interface FileRouteTypes {
     | '/admin'
     | '/admin/members/$memberNumber'
     | '/admin/members/new'
+    | '/admin/titles/$titleNumber'
+    | '/admin/titles/new'
+    | '/admin/titles'
     | '/admin/members/$memberNumber/edit'
+    | '/admin/titles/$titleNumber/edit'
   id:
     | '__root__'
     | '/'
@@ -108,7 +154,11 @@ export interface FileRouteTypes {
     | '/admin/_staff/'
     | '/admin/_staff/members/$memberNumber'
     | '/admin/_staff/members/new'
+    | '/admin/_staff/titles/$titleNumber'
+    | '/admin/_staff/titles/new'
+    | '/admin/_staff/titles/'
     | '/admin/_staff/members/$memberNumber_/edit'
+    | '/admin/_staff/titles/$titleNumber_/edit'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -161,11 +211,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminStaffMembersNewRouteImport
       parentRoute: typeof AdminStaffRoute
     }
+    '/admin/_staff/titles/': {
+      id: '/admin/_staff/titles/'
+      path: '/titles'
+      fullPath: '/admin/titles/'
+      preLoaderRoute: typeof AdminStaffTitlesIndexRouteImport
+      parentRoute: typeof AdminStaffRoute
+    }
+    '/admin/_staff/titles/$titleNumber': {
+      id: '/admin/_staff/titles/$titleNumber'
+      path: '/titles/$titleNumber'
+      fullPath: '/admin/titles/$titleNumber'
+      preLoaderRoute: typeof AdminStaffTitlesTitleNumberRouteImport
+      parentRoute: typeof AdminStaffRoute
+    }
+    '/admin/_staff/titles/new': {
+      id: '/admin/_staff/titles/new'
+      path: '/titles/new'
+      fullPath: '/admin/titles/new'
+      preLoaderRoute: typeof AdminStaffTitlesNewRouteImport
+      parentRoute: typeof AdminStaffRoute
+    }
     '/admin/_staff/members/$memberNumber_/edit': {
       id: '/admin/_staff/members/$memberNumber_/edit'
       path: '/members/$memberNumber/edit'
       fullPath: '/admin/members/$memberNumber/edit'
       preLoaderRoute: typeof AdminStaffMembersMemberNumberEditRouteImport
+      parentRoute: typeof AdminStaffRoute
+    }
+    '/admin/_staff/titles/$titleNumber_/edit': {
+      id: '/admin/_staff/titles/$titleNumber_/edit'
+      path: '/titles/$titleNumber/edit'
+      fullPath: '/admin/titles/$titleNumber/edit'
+      preLoaderRoute: typeof AdminStaffTitlesTitleNumberEditRouteImport
       parentRoute: typeof AdminStaffRoute
     }
   }
@@ -175,15 +253,23 @@ interface AdminStaffRouteChildren {
   AdminStaffIndexRoute: typeof AdminStaffIndexRoute
   AdminStaffMembersMemberNumberRoute: typeof AdminStaffMembersMemberNumberRoute
   AdminStaffMembersNewRoute: typeof AdminStaffMembersNewRoute
+  AdminStaffTitlesTitleNumberRoute: typeof AdminStaffTitlesTitleNumberRoute
+  AdminStaffTitlesNewRoute: typeof AdminStaffTitlesNewRoute
+  AdminStaffTitlesIndexRoute: typeof AdminStaffTitlesIndexRoute
   AdminStaffMembersMemberNumberEditRoute: typeof AdminStaffMembersMemberNumberEditRoute
+  AdminStaffTitlesTitleNumberEditRoute: typeof AdminStaffTitlesTitleNumberEditRoute
 }
 
 const AdminStaffRouteChildren: AdminStaffRouteChildren = {
   AdminStaffIndexRoute: AdminStaffIndexRoute,
   AdminStaffMembersMemberNumberRoute: AdminStaffMembersMemberNumberRoute,
   AdminStaffMembersNewRoute: AdminStaffMembersNewRoute,
+  AdminStaffTitlesTitleNumberRoute: AdminStaffTitlesTitleNumberRoute,
+  AdminStaffTitlesNewRoute: AdminStaffTitlesNewRoute,
+  AdminStaffTitlesIndexRoute: AdminStaffTitlesIndexRoute,
   AdminStaffMembersMemberNumberEditRoute:
     AdminStaffMembersMemberNumberEditRoute,
+  AdminStaffTitlesTitleNumberEditRoute: AdminStaffTitlesTitleNumberEditRoute,
 }
 
 const AdminStaffRouteWithChildren = AdminStaffRoute._addFileChildren(

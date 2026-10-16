@@ -1,0 +1,58 @@
+import { z } from "zod";
+import {
+	categoryCodes,
+	newTitleNumber,
+	starRating,
+	titleName,
+	yearMade,
+} from "#/lib/titleDetails";
+import * as catalogue from "./catalogue.server";
+import { staffFn } from "./staffFn";
+
+/** Finds the Titles typed, by Title number or words of their name. */
+export const findTitle = staffFn({ method: "GET" })
+	.validator(z.object({ query: z.string() }))
+	.handler(({ data, context }) => catalogue.findTitle(context.db, data.query));
+
+/** The page of the Title with this Title number, or null if no Title has it. */
+export const titlePage = staffFn({ method: "GET" })
+	.validator(z.object({ titleNumber: z.int32() }))
+	.handler(({ data, context }) =>
+		catalogue.titlePage(context.db, data.titleNumber),
+	);
+
+/** The Title number to suggest for a new Title, so numbers stay consecutive. */
+export const suggestedTitleNumber = staffFn({ method: "GET" }).handler(
+	({ context }) => catalogue.suggestedTitleNumber(context.db),
+);
+
+/** What Staff pick from on the Title form. */
+export const titleFormChoices = staffFn({ method: "GET" }).handler(
+	({ context }) => catalogue.titleFormChoices(context.db),
+);
+
+/** A Title's details, as the Title form has Staff type them. Only its name is needed. */
+const titleDetails = {
+	name: titleName,
+	yearMade: yearMade.nullable(),
+	certificationCode: z.string().nullable(),
+	rating: starRating.nullable(),
+	review: z.string(),
+	mainLanguageCode: z.string().nullable(),
+	categoryCodes,
+};
+
+/** Adds a Title, added now, with the Title number Staff gave it, unless the number is in use. */
+export const addTitle = staffFn({ method: "POST" })
+	.validator(z.object({ titleNumber: newTitleNumber, ...titleDetails }))
+	.handler(({ data, context }) =>
+		catalogue.addTitle(context.db, data, context.now()),
+	);
+
+/**
+ * Changes everything on the Title form about the Title with this Title number. Its Title number
+ * itself never changes, so Copy labels and web addresses never break.
+ */
+export const updateTitle = staffFn({ method: "POST" })
+	.validator(z.object({ titleNumber: z.int32(), ...titleDetails }))
+	.handler(({ data, context }) => catalogue.updateTitle(context.db, data));
