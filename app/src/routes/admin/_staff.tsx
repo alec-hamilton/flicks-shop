@@ -35,13 +35,20 @@ function StaffLayout() {
 					<Link to="/admin" className="text-xl font-bold">
 						20th Century Flicks
 					</Link>
-					<nav>
+					<nav className="flex gap-4">
 						<Link
 							to="/admin/titles"
 							className="text-sm underline-offset-4 hover:underline"
 							activeProps={{ className: "font-semibold" }}
 						>
 							Titles
+						</Link>
+						<Link
+							to="/admin/overdue"
+							className="text-sm underline-offset-4 hover:underline"
+							activeProps={{ className: "font-semibold" }}
+						>
+							Overdue
 						</Link>
 					</nav>
 				</div>
