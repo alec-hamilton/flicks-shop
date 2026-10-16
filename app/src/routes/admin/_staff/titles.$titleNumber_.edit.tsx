@@ -62,7 +62,9 @@ function EditTitle() {
 					review: title.review ?? "",
 					mainLanguageCode: title.mainLanguage?.code ?? null,
 					categoryCodes: title.categories.map((category) => category.code),
+					tmdbMatch: title.tmdbMatch,
 				}}
+				posterPath={title.posterPath}
 				choices={choices}
 				adding={false}
 				saveLabel="Save details"
@@ -85,6 +87,8 @@ function EditTitle() {
 								return `No Title has number ${title.titleNumber}.`;
 							case "needsMainLanguage":
 								return "It's spoken in other Languages too, so it needs a main Language.";
+							case "tmdbDidNotAnswer":
+								return "TMDB didn't answer, so nothing was saved. Try again in a moment.";
 						}
 					}
 					await navigate(titlePageLink);

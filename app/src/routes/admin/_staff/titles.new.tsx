@@ -34,7 +34,9 @@ function AddTitle() {
 					review: "",
 					mainLanguageCode: null,
 					categoryCodes: [],
+					tmdbMatch: null,
 				}}
+				posterPath={null}
 				choices={choices}
 				adding
 				saveLabel="Add Title"
@@ -52,7 +54,12 @@ function AddTitle() {
 						return;
 					}
 					if (!outcome.added) {
-						return `Title number ${title.titleNumber} is in use. Give this Title another.`;
+						switch (outcome.reason) {
+							case "titleNumberInUse":
+								return `Title number ${title.titleNumber} is in use. Give this Title another.`;
+							case "tmdbDidNotAnswer":
+								return "TMDB didn't answer, so nothing was saved. Try again in a moment.";
+						}
 					}
 					await navigate({
 						to: "/admin/titles/$titleNumber",

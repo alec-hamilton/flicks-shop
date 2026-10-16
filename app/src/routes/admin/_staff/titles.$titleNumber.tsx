@@ -1,10 +1,14 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { choiceName, formatDay, formatStars } from "#/lib/format";
 import { parseTitleNumber } from "#/lib/titleNumber";
+import { tmdbMatchName, tmdbPageUrl, tmdbPosterUrl } from "#/lib/tmdbMatch";
 import type { Choice } from "#/server/staff/catalogue.server";
 import { titlePage } from "#/server/staff/titles";
 
-/** A Title's page: its details, as the Title form has them, and those imported with it. */
+/**
+ * A Title's page: its details, as the Title form has them, and those imported with it, its poster
+ * and who's credited on it.
+ */
 export const Route = createFileRoute("/admin/_staff/titles/$titleNumber")({
 	loader: async ({ params }) => {
 		const titleNumber = parseTitleNumber(params.titleNumber);
@@ -31,12 +35,23 @@ function TitlePage() {
 
 	return (
 		<article className="space-y-8">
-			<header>
-				<h1 className="text-3xl font-bold">{title.name}</h1>
-				<p className="text-muted-foreground">
-					Title {title.titleNumber}
-					{title.yearMade ? `, made ${title.yearMade}` : null}
-				</p>
+			<header className="flex items-start gap-6">
+				{title.posterPath ? (
+					<img
+						src={tmdbPosterUrl(title.posterPath, 185)}
+						alt=""
+						width={92}
+						height={138}
+						className="h-[138px] w-[92px] rounded-sm object-cover"
+					/>
+				) : null}
+				<div>
+					<h1 className="text-3xl font-bold">{title.name}</h1>
+					<p className="text-muted-foreground">
+						Title {title.titleNumber}
+						{title.yearMade ? `, made ${title.yearMade}` : null}
+					</p>
+				</div>
 			</header>
 
 			<section>
@@ -91,6 +106,21 @@ function TitlePage() {
 							<dd>{title.keywords}</dd>
 						</>
 					) : null}
+					<dt className="text-muted-foreground">TMDB match</dt>
+					<dd>
+						{title.tmdbMatch ? (
+							<a
+								href={tmdbPageUrl(title.tmdbMatch)}
+								target="_blank"
+								rel="noreferrer"
+								className="underline underline-offset-4"
+							>
+								{tmdbMatchName(title.tmdbMatch)}
+							</a>
+						) : (
+							"None"
+						)}
+					</dd>
 					<dt className="text-muted-foreground">Added</dt>
 					<dd>
 						{title.addedDate
@@ -98,6 +128,23 @@ function TitlePage() {
 							: "Imported from the old system"}
 					</dd>
 				</dl>
+			</section>
+
+			<section>
+				<h2 className="mb-2 text-xl font-semibold">Credits</h2>
+				{title.credits.length === 0 ? (
+					<p className="text-muted-foreground">No one is credited.</p>
+				) : (
+					<dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2">
+						{title.credits.map(({ role, people }, index) => (
+							// A Role may have no description, so its place keys it.
+							<div key={role ?? index} className="contents">
+								<dt className="text-muted-foreground">{role ?? "Other"}</dt>
+								<dd>{people.map((person) => person.name).join(", ")}</dd>
+							</div>
+						))}
+					</dl>
+				)}
 			</section>
 
 			<section>

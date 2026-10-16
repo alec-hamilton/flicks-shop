@@ -21,4 +21,6 @@
 	]
 	// Set at the first deploy, from the admin's Access application:
 	// "vars": { "CF_ACCESS_TEAM_DOMAIN": "https://<team>.cloudflareaccess.com", "CF_ACCESS_AUD": "<AUD tag>" }
+	// and TMDB's API Read Access Token, which the Title form's TMDB lookup searches with, as a secret:
+	//   npx wrangler secret put TMDB_READ_ACCESS_TOKEN
 }

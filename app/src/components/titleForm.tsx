@@ -2,8 +2,10 @@ import { type AnyFieldApi, useForm } from "@tanstack/react-form";
 import { ArrowDownIcon, ArrowUpIcon, XIcon } from "lucide-react";
 import { type ComponentProps, type ReactNode, useState } from "react";
 import { problemWith, TextField } from "#/components/textField";
+import { type ShownMatch, TmdbLookup } from "#/components/tmdbLookup";
 import { Button } from "#/components/ui/button";
 import { Label } from "#/components/ui/label";
+import { useStaffFn } from "#/components/useStaffFn";
 import { choiceName, formatStars } from "#/lib/format";
 import {
 	mostStars,
@@ -14,12 +16,27 @@ import {
 	yearMadeProblem,
 } from "#/lib/titleDetails";
 import { parseTitleNumber } from "#/lib/titleNumber";
+import {
+	type Picked,
+	type PickedFields,
+	pickTmdbCandidate,
+} from "#/lib/tmdbMatch";
 import { cn } from "#/lib/utils";
 import type {
 	Choice,
 	TitleDetails,
 	TitleFormChoices,
 } from "#/server/staff/catalogue.server";
+import { tmdbCertificate } from "#/server/staff/titles";
+
+/** The fields picking a TMDB candidate fills in. */
+const pickedFields = [
+	"name",
+	"yearMade",
+	"certificationCode",
+	"review",
+	"mainLanguageCode",
+] as const satisfies (keyof PickedFields)[];
 
 /** A Title as the Title form saves it: its Title number and its details. */
 export type TitleFormTitle = TitleDetails & { titleNumber: number };
@@ -27,6 +44,8 @@ export type TitleFormTitle = TitleDetails & { titleNumber: number };
 type TitleFormProps = {
 	/** What the form starts with. */
 	title: TitleFormTitle;
+	/** The Title's poster, shown with its TMDB match. */
+	posterPath: string | null;
 	/** What Staff pick the Title's Certification, main Language and Categories from. */
 	choices: TitleFormChoices;
 	/** Whether the form adds a Title. Only then can Staff change the Title number. */
@@ -40,12 +59,14 @@ type TitleFormProps = {
 };
 
 /**
- * The Title form, the website admin's: the Title number when adding, then name, year made,
- * certificate, star rating, review, main Language and Categories in order. Only a name is
- * needed. A choice left blank is saved as none.
+ * The Title form, the website admin's: the Title number when adding, then name, year made, TMDB
+ * match, certificate, star rating, review, main Language and Categories in order. Only a name is
+ * needed. A choice left blank is saved as none. Picking a TMDB match puts in TMDB's name and
+ * year, fills in what else TMDB has that Staff left blank, and offers the rest.
  */
 export function TitleForm({
 	title,
+	posterPath,
 	choices,
 	adding,
 	saveLabel,
@@ -53,6 +74,14 @@ export function TitleForm({
 	onSave,
 }: TitleFormProps) {
 	const [refusal, setRefusal] = useState<string | null>(null);
+	const [shownMatch, setShownMatch] = useState<ShownMatch | null>(
+		title.tmdbMatch
+			? { tmdbMatch: title.tmdbMatch, name: null, year: null, posterPath }
+			: null,
+	);
+	const noOffers = { certification: null, review: null, mainLanguage: null };
+	const ukCertificate = useStaffFn(tmdbCertificate);
+	const [offers, setOffers] = useState<Picked["offers"]>(noOffers);
 	const form = useForm({
 		defaultValues: {
 			titleNumber: String(title.titleNumber),
@@ -63,6 +92,7 @@ export function TitleForm({
 			review: title.review,
 			mainLanguageCode: title.mainLanguageCode ?? "",
 			categoryCodes: title.categoryCodes,
+			tmdbMatch: title.tmdbMatch,
 		},
 		onSubmit: async ({ value }) => {
 			setRefusal(null);
@@ -81,6 +111,7 @@ export function TitleForm({
 						review: value.review,
 						mainLanguageCode: value.mainLanguageCode || null,
 						categoryCodes: value.categoryCodes,
+						tmdbMatch: value.tmdbMatch,
 					})) ?? null,
 				);
 			}
@@ -138,6 +169,43 @@ export function TitleForm({
 					/>
 				)}
 			</form.Field>
+			<TmdbLookup
+				shown={shownMatch}
+				searchFor={() => {
+					const name = form.getFieldValue("name").trim();
+					const yearMade = parseYearMade(form.getFieldValue("yearMade"));
+					if (name === "") {
+						return { why: "Type the Title's name to look it up." };
+					}
+					return yearMade === undefined
+						? { why: yearMadeProblem }
+						: { name, yearMade };
+				}}
+				onPick={async (candidate) => {
+					// Picked without one if TMDB doesn't answer: the rest is in hand.
+					const certificate = await ukCertificate({
+						data: { tmdbMatch: candidate.tmdbMatch },
+					}).catch(() => undefined);
+					const picked = pickTmdbCandidate(
+						Object.fromEntries(
+							pickedFields.map((name) => [name, form.getFieldValue(name)]),
+						) as PickedFields,
+						candidate,
+						certificate?.answered ? certificate.certification : null,
+					);
+					form.setFieldValue("tmdbMatch", picked.tmdbMatch);
+					for (const name of pickedFields) {
+						form.setFieldValue(name, picked[name]);
+					}
+					setOffers(picked.offers);
+					setShownMatch(candidate);
+				}}
+				onRemove={() => {
+					form.setFieldValue("tmdbMatch", null);
+					setOffers(noOffers);
+					setShownMatch(null);
+				}}
+			/>
 			<div className="flex flex-wrap gap-6">
 				<form.Field name="certificationCode">
 					{(field) => (
@@ -173,9 +241,48 @@ export function TitleForm({
 					)}
 				</form.Field>
 			</div>
+			{offers.certification ? (
+				<TmdbOffer
+					offer={`TMDB's UK certificate is ${choiceName(offers.certification)}.`}
+					use={`Use ${choiceName(offers.certification)}`}
+					onUse={() => {
+						if (offers.certification) {
+							form.setFieldValue(
+								"certificationCode",
+								offers.certification.code,
+							);
+						}
+						setOffers({ ...offers, certification: null });
+					}}
+				/>
+			) : null}
+			{offers.mainLanguage ? (
+				<TmdbOffer
+					offer={`TMDB's original language is ${choiceName(offers.mainLanguage)}.`}
+					use={`Use ${choiceName(offers.mainLanguage)}`}
+					onUse={() => {
+						if (offers.mainLanguage) {
+							form.setFieldValue("mainLanguageCode", offers.mainLanguage.code);
+						}
+						setOffers({ ...offers, mainLanguage: null });
+					}}
+				/>
+			) : null}
 			<form.Field name="review">
 				{(field) => <TextField field={field} label="Review" lines={8} />}
 			</form.Field>
+			{offers.review ? (
+				<TmdbOffer
+					offer={`TMDB's overview: ${offers.review}`}
+					use="Use TMDB's overview"
+					onUse={() => {
+						if (offers.review) {
+							form.setFieldValue("review", offers.review);
+						}
+						setOffers({ ...offers, review: null });
+					}}
+				/>
+			) : null}
 			<form.Field name="categoryCodes">
 				{(field) => (
 					<CategoriesField
@@ -201,6 +308,27 @@ export function TitleForm({
 				{cancel}
 			</div>
 		</form>
+	);
+}
+
+/** What TMDB has in place of what Staff kept on the form, for them to take instead. */
+function TmdbOffer({
+	offer,
+	use,
+	onUse,
+}: {
+	offer: string;
+	/** What the button that takes it says. */
+	use: string;
+	onUse: () => void;
+}) {
+	return (
+		<div className="space-y-2 rounded-md bg-muted p-3 text-sm">
+			<p className="whitespace-pre-line">{offer}</p>
+			<Button type="button" variant="outline" size="sm" onClick={onUse}>
+				{use}
+			</Button>
+		</div>
 	);
 }
 

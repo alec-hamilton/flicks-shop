@@ -1,9 +1,17 @@
 import { sql, type Transaction } from "kysely";
+import type { TmdbMatch, TmdbMediaType } from "#/lib/titleDetails";
 import { parseTitleNumber } from "#/lib/titleNumber";
 import type { DB } from "../database.gen";
+import type { TmdbClient } from "../tmdb";
 import type { ShopStaffDatabase } from "./connection.server";
 import { dayInBristolOf } from "./days";
 import { contains, searchWords } from "./search";
+import {
+	creditFromTmdb,
+	personName,
+	type TmdbMatchDetails,
+	tmdbMatchDetails,
+} from "./tmdbLookup.server";
 
 /** What a search for Titles found. */
 export type TitleSearch =
@@ -122,6 +130,23 @@ export type TitlePage = {
 	keywords: string | null;
 	/** The day Staff added it in Bristol, as YYYY-MM-DD, or null for an imported Title. */
 	addedDate: string | null;
+	/** The film or series it is on TMDB, or null if it has no TMDB match. */
+	tmdbMatch: TmdbMatch | null;
+	/**
+	 * The path of its poster on TMDB's image server, or null for none. Some imported Titles have
+	 * one with no TMDB match, from the website.
+	 */
+	posterPath: string | null;
+	/** Who's credited on it, by Role, in the order the old system numbered the Roles. */
+	credits: RoleCredits[];
+};
+
+/** Those credited on a Title in one Role. */
+export type RoleCredits = {
+	/** The Role's description, such as Director or Star, or null for a Role with none. */
+	role: string | null;
+	/** In billing order. */
+	people: { personId: number; name: string }[];
 };
 
 /** The page of the Title with this Title number, or null if no Title has it. */
@@ -144,6 +169,9 @@ export async function titlePage(
 			"title.description",
 			"title.keywords",
 			dayInBristolOf("title.added_at").as("added_date"),
+			"title.tmdb_media_type",
+			"title.tmdb_id",
+			"title.tmdb_poster_path",
 		])
 		.where("title.title_number", "=", titleNumber)
 		.executeTakeFirst();
@@ -198,7 +226,54 @@ export async function titlePage(
 		).map(choiceFrom),
 		keywords: title.keywords,
 		addedDate: title.added_date,
+		tmdbMatch:
+			title.tmdb_media_type !== null && title.tmdb_id !== null
+				? {
+						mediaType: title.tmdb_media_type as TmdbMediaType,
+						tmdbId: title.tmdb_id,
+					}
+				: null,
+		posterPath: title.tmdb_poster_path,
+		credits: byRole(
+			await db
+				.selectFrom("credit")
+				.innerJoin("person", "person.id", "credit.person_id")
+				.innerJoin("role", "role.id", "credit.role_id")
+				.select([
+					"role.id as roleId",
+					"role.description as role",
+					"person.id as personId",
+					personName.as("name"),
+				])
+				.where("credit.title_number", "=", titleNumber)
+				.orderBy("credit.role_id")
+				.orderBy("credit.billing_order")
+				.orderBy("name")
+				.orderBy("person.id")
+				.execute(),
+		),
 	};
+}
+
+/** A Title's credits, in order, gathered by Role. */
+function byRole(
+	credits: {
+		roleId: number;
+		role: string | null;
+		personId: number;
+		name: string;
+	}[],
+): RoleCredits[] {
+	const roles: (RoleCredits & { roleId: number })[] = [];
+	for (const { roleId, role, personId, name } of credits) {
+		const last = roles.at(-1);
+		if (last?.roleId === roleId) {
+			last.people.push({ personId, name });
+		} else {
+			roles.push({ roleId, role, people: [{ personId, name }] });
+		}
+	}
+	return roles.map(({ role, people }) => ({ role, people }));
 }
 
 /** A choice as Staff read it, from its row. */
@@ -317,23 +392,40 @@ export type TitleDetails = {
 	mainLanguageCode: string | null;
 	/** The Categories it's in, in order. */
 	categoryCodes: string[];
+	/** The film or series Staff picked on TMDB as the Title, or null for none. */
+	tmdbMatch: TmdbMatch | null;
 };
 
 /** What adding a Title did. */
 export type TitleAdded =
 	| { added: true; titleNumber: number }
 	/** The Title number is in use, so nothing was saved. */
-	| { added: false };
+	| { added: false; reason: "titleNumberInUse" }
+	/** TMDB didn't answer for the Title's TMDB match, so nothing was saved. */
+	| { added: false; reason: "tmdbDidNotAnswer" };
 
 /**
  * Adds a Title with this Title number, added at `now`, unless the number is in use: another
  * Title has it, or a Title merged into another had it, as old Copy labels and links still carry.
+ * With a TMDB match, it takes its poster and credits from TMDB, so adds nothing if TMDB doesn't
+ * answer.
  */
 export async function addTitle(
 	db: ShopStaffDatabase,
-	{ titleNumber, ...details }: TitleDetails & { titleNumber: number },
+	tmdb: TmdbClient,
+	{
+		titleNumber,
+		tmdbMatch,
+		...details
+	}: TitleDetails & { titleNumber: number },
 	now: Date,
 ): Promise<TitleAdded> {
+	const matchDetails = tmdbMatch
+		? await tmdbMatchDetails(tmdb, tmdbMatch)
+		: null;
+	if (matchDetails?.answered === false) {
+		return { added: false, reason: "tmdbDidNotAnswer" };
+	}
 	return await db.transaction().execute(async (trx) => {
 		const merged = await trx
 			.selectFrom("title_merge")
@@ -341,29 +433,43 @@ export async function addTitle(
 			.where("old_title_number", "=", titleNumber)
 			.executeTakeFirst();
 		if (merged) {
-			return { added: false };
+			return { added: false, reason: "titleNumberInUse" };
 		}
 		const title = await trx
 			.insertInto("title")
 			.values({
 				title_number: titleNumber,
 				...detailColumns(details),
+				...tmdbColumns(tmdbMatch, matchDetails),
 				added_at: now,
 			})
 			.onConflict((conflict) => conflict.column("title_number").doNothing())
 			.returning("title_number")
 			.executeTakeFirst();
 		if (!title) {
-			return { added: false };
+			return { added: false, reason: "titleNumberInUse" };
 		}
 		await setMainLanguage(trx, titleNumber, details.mainLanguageCode);
 		await setCategories(trx, titleNumber, details.categoryCodes);
+		await creditFromTmdb(trx, titleNumber, matchDetails);
 		return { added: true, titleNumber };
 	});
 }
 
+/** A Title's TMDB match as its columns hold it, with the poster it takes from TMDB. */
+function tmdbColumns(
+	tmdbMatch: TmdbMatch | null,
+	matchDetails: (TmdbMatchDetails & { answered: true }) | null,
+) {
+	return {
+		tmdb_media_type: tmdbMatch?.mediaType ?? null,
+		tmdb_id: tmdbMatch?.tmdbId ?? null,
+		tmdb_poster_path: matchDetails?.posterPath ?? null,
+	};
+}
+
 /** A Title's details as its columns hold them: as typed, without spaces at either end. */
-function detailColumns(details: TitleDetails) {
+function detailColumns(details: Omit<TitleDetails, "tmdbMatch">) {
 	const name = details.name.trim();
 	return {
 		name,
@@ -397,18 +503,46 @@ export type TitleUpdated =
 	/** No Title has the Title number. */
 	| { updated: false; reason: "noSuchTitle" }
 	/** It's spoken in other Languages, so needs a main one: nothing was saved. */
-	| { updated: false; reason: "needsMainLanguage" };
+	| { updated: false; reason: "needsMainLanguage" }
+	/** TMDB didn't answer for the Title's new TMDB match, so nothing was saved. */
+	| { updated: false; reason: "tmdbDidNotAnswer" };
 
 /**
  * Changes the Title with this Title number as the Title form has it: everything but its Title
  * number, which never changes. Its sort title follows its name. Its second title, keywords,
  * Countries and other Languages, which aren't on the form, stay as they were. Refused, changing
  * nothing, if it would leave a Title spoken in other Languages without a main one.
+ *
+ * A new TMDB match gives it TMDB's poster, and TMDB's credits in place of the old match's, so
+ * nothing changes if TMDB doesn't answer. With no match it has neither. A match that doesn't
+ * change leaves its poster and credits as they are, without asking TMDB.
  */
 export async function updateTitle(
 	db: ShopStaffDatabase,
-	{ titleNumber, ...details }: TitleDetails & { titleNumber: number },
+	tmdb: TmdbClient,
+	{
+		titleNumber,
+		tmdbMatch,
+		...details
+	}: TitleDetails & { titleNumber: number },
 ): Promise<TitleUpdated> {
+	const title = await db
+		.selectFrom("title")
+		.select(["tmdb_media_type", "tmdb_id"])
+		.where("title_number", "=", titleNumber)
+		.executeTakeFirst();
+	if (!title) {
+		return { updated: false, reason: "noSuchTitle" };
+	}
+	const matchChanged =
+		title.tmdb_media_type !== (tmdbMatch?.mediaType ?? null) ||
+		title.tmdb_id !== (tmdbMatch?.tmdbId ?? null);
+	// Asked before the transaction, so it holds no connection while TMDB answers.
+	const matchDetails =
+		matchChanged && tmdbMatch ? await tmdbMatchDetails(tmdb, tmdbMatch) : null;
+	if (matchDetails?.answered === false) {
+		return { updated: false, reason: "tmdbDidNotAnswer" };
+	}
 	return await db.transaction().execute(async (trx) => {
 		if (details.mainLanguageCode === null) {
 			const otherLanguage = await trx
@@ -421,16 +555,19 @@ export async function updateTitle(
 				return { updated: false, reason: "needsMainLanguage" };
 			}
 		}
-		const { numUpdatedRows } = await trx
+		await trx
 			.updateTable("title")
-			.set(detailColumns(details))
+			.set({
+				...detailColumns(details),
+				...(matchChanged ? tmdbColumns(tmdbMatch, matchDetails) : {}),
+			})
 			.where("title_number", "=", titleNumber)
-			.executeTakeFirst();
-		if (numUpdatedRows === 0n) {
-			return { updated: false, reason: "noSuchTitle" };
-		}
+			.execute();
 		await setMainLanguage(trx, titleNumber, details.mainLanguageCode);
 		await setCategories(trx, titleNumber, details.categoryCodes);
+		if (matchChanged) {
+			await creditFromTmdb(trx, titleNumber, matchDetails);
+		}
 		return { updated: true };
 	});
 }

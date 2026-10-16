@@ -43,6 +43,19 @@ export const mostStars = 5;
 /** A Title's star rating. */
 export const starRating = z.int().min(1).max(mostStars);
 
+/** What TMDB calls its films (movie) and TV series (tv), which it numbers apart. */
+export const tmdbMediaTypes = ["movie", "tv"] as const;
+
+export type TmdbMediaType = (typeof tmdbMediaTypes)[number];
+
+/** A Title's TMDB match: a film or TV series, and its ID among TMDB's of either. */
+export const tmdbMatch = z.object({
+	mediaType: z.enum(tmdbMediaTypes),
+	tmdbId: z.int32().min(1),
+});
+
+export type TmdbMatch = z.infer<typeof tmdbMatch>;
+
 /** The Categories a Title is in, in order, each once. */
 export const categoryCodes = z
 	.array(z.string())

@@ -1,8 +1,12 @@
-/** What the Worker gives every request: its bindings and settings, and the time. */
+import type { TmdbClient } from "./tmdb";
+
+/** What the Worker gives every request: its bindings and settings, the time, and TMDB. */
 export type ServerContext = {
 	env: Env;
 	/** Now. Tests fix it. */
 	now: () => Date;
+	/** TMDB's API. Tests answer with recorded results instead. */
+	tmdb: TmdbClient;
 };
 
 /** The Worker's bindings and settings (wrangler.jsonc, and `.dev.vars` in development). */
@@ -21,6 +25,8 @@ export type Env = {
 	 * Access isn't in front. Ignored by every build.
 	 */
 	LOCAL_STAFF_EMAIL?: string;
+	/** The API Read Access Token the TMDB lookup searches TMDB with: a Worker secret. */
+	TMDB_READ_ACCESS_TOKEN?: string;
 };
 
 // Start reads the request context's type through both packages' Register, and augmenting one

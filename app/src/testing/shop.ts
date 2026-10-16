@@ -4,9 +4,11 @@ import pg from "pg";
 import { inject, onTestFinished } from "vitest";
 import type { Env, ServerContext } from "#/server/context";
 import type { DB } from "#/server/database.gen";
+import type { TmdbClient } from "#/server/tmdb";
 import { accessToken, fakeAccess } from "./access";
 import { databaseUrl, query, templateDatabase } from "./postgres";
 import { duringRequest } from "./request";
+import { fakeTmdb } from "./tmdb";
 
 /** The time every test runs at unless it says otherwise: a Thursday afternoon in Bristol. */
 export const testNow = new Date("2026-10-15T14:30:00+01:00");
@@ -24,6 +26,8 @@ export type RequestOptions = {
 	accessToken?: string | null;
 	/** Settings to change from the test shop's. */
 	env?: Partial<Env>;
+	/** What TMDB answers the request with: by default, it finds nothing. */
+	tmdb?: TmdbClient;
 };
 
 export type TestMember = {
@@ -42,6 +46,10 @@ export type TestCopy = {
 };
 
 export type TestRental = {
+	id: number;
+};
+
+export type TestPerson = {
 	id: number;
 };
 
@@ -70,12 +78,30 @@ export type TestShop = {
 	mergedTitle(oldTitleNumber: number, into: TestTitle): Promise<void>;
 	/** Adds a Certification, described by its code unless given a description, unless it's there. */
 	certification(code: string, description?: string | null): Promise<void>;
-	/** Adds a Language, described by its code unless given a description, unless it's there. */
-	language(code: string, description?: string | null): Promise<void>;
+	/**
+	 * Adds a Language, described by its code unless given a description, with no ISO 639-1 code
+	 * unless given one, unless it's there.
+	 */
+	language(
+		code: string,
+		description?: string | null,
+		iso6391Code?: string | null,
+	): Promise<void>;
 	/** Adds a Category, described by its code unless given a description, unless it's there. */
 	category(code: string, description?: string | null): Promise<void>;
 	/** Adds a Country, described by its code unless given a description, unless it's there. */
 	country(code: string, description?: string | null): Promise<void>;
+	/** Adds a Person, as imported, with a made-up name in capitals unless given one. */
+	person(fields?: Partial<Insertable<DB["person"]>>): Promise<TestPerson>;
+	/**
+	 * Credits the Person on the Title, as imported: as its first-billed Star unless given another
+	 * Role (by its legacy Role ID) or billing.
+	 */
+	credit(
+		title: TestTitle,
+		person: TestPerson,
+		fields?: Partial<Insertable<DB["credit"]>>,
+	): Promise<void>;
 	/**
 	 * Adds a Copy of the Title's Release in the Format, adding either if missing. A new Title
 	 * unless given one, a DVD unless given another Format, the Title's next DVD Copy label unless
@@ -157,7 +183,7 @@ export async function testDatabase(): Promise<{
 
 /**
  * A shop of its own for the current test: a fresh database holding nothing but the shop's Staff
- * sign-in until the test adds to it.
+ * sign-in and the Roles until the test adds to it.
  */
 export async function testShop(): Promise<TestShop> {
 	const database = await testDatabase();
@@ -296,10 +322,10 @@ export async function testShop(): Promise<TestShop> {
 				.execute();
 		},
 
-		async language(code, description = code) {
+		async language(code, description = code, iso6391Code = null) {
 			await db
 				.insertInto("language")
-				.values({ code, description, iso_639_1_code: null })
+				.values({ code, description, iso_639_1_code: iso6391Code })
 				.onConflict((conflict) => conflict.doNothing())
 				.execute();
 		},
@@ -324,6 +350,36 @@ export async function testShop(): Promise<TestShop> {
 				.insertInto("country")
 				.values({ code, description, iso_3166_1_code: null })
 				.onConflict((conflict) => conflict.doNothing())
+				.execute();
+		},
+
+		async person(fields = {}) {
+			const n = next();
+			return await db
+				.insertInto("person")
+				.values({
+					forenames: "MADE-UP",
+					surname: `PERSON ${n}`,
+					pseudonyms: null,
+					biography: null,
+					...fields,
+				})
+				.returning("id")
+				.executeTakeFirstOrThrow();
+		},
+
+		async credit(title, person, fields = {}) {
+			await db
+				.insertInto("credit")
+				.values({
+					title_number: title.titleNumber,
+					person_id: person.id,
+					role_id: 2,
+					billing_order: 1,
+					character_name: null,
+					from_tmdb: false,
+					...fields,
+				})
 				.execute();
 		},
 
@@ -494,11 +550,17 @@ export async function testShop(): Promise<TestShop> {
 
 		async call(
 			call,
-			{ now = testNow, accessToken: token, env: settings = {} } = {},
+			{
+				now = testNow,
+				accessToken: token,
+				env: settings = {},
+				tmdb = fakeTmdb(),
+			} = {},
 		) {
 			const context: ServerContext = {
 				env: { ...env, ...settings },
 				now: () => now,
+				tmdb,
 			};
 			return duringRequest(
 				{
@@ -514,5 +576,31 @@ export async function testShop(): Promise<TestShop> {
 	};
 
 	await shop.staff(staffEmail, { name: "Shop counter" });
+	// Every Role, as the transform writes them from the old system's, under its Role IDs.
+	await db
+		.insertInto("role")
+		.values(
+			(
+				[
+					[1, "Director", "Director of", "Directed by"],
+					[2, "Star", "Starred in", "Starring"],
+					[4, "Producer", "Producer of", "Produced by"],
+					[5, "Voice", "Voiceover in", "Voices by"],
+					[6, "Film Score", "Film Score By", "Film Score By"],
+					[7, "Stunts", "Stunts in", "Stunts by"],
+					[8, "Screenplay", "Screenplay", "Screenplay"],
+					[9, "Soundtrack", "Featured Musicians", "Featured Musicians"],
+					[10, "Animator", "Animator", "Animated by"],
+					[11, "Original Writer", "Original Writer", "Original Writer"],
+				] as const
+			).map(([id, description, title_verb, person_verb]) => ({
+				id,
+				description,
+				title_verb,
+				person_verb,
+				placeholder: false,
+			})),
+		)
+		.execute();
 	return shop;
 }
