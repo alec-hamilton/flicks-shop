@@ -20,7 +20,7 @@ export const findTitle = staffFn({ method: "GET" })
 export const titlePage = staffFn({ method: "GET" })
 	.validator(z.object({ titleNumber: z.int32() }))
 	.handler(({ data, context }) =>
-		catalogue.titlePage(context.db, data.titleNumber),
+		catalogue.titlePage(context.db, data.titleNumber, context.now()),
 	);
 
 /** The Title number to suggest for a new Title, so numbers stay consecutive. */

@@ -105,11 +105,21 @@ export type TestShop = {
 		fields?: Partial<Insertable<DB["credit"]>>,
 	): Promise<void>;
 	/**
+	 * Adds the Title's Release in the Format, adding the Format if missing, unless it's there. A
+	 * DVD unless given another Format, renting for £3 for 7 days, then £1 a day overdue, unless
+	 * given other terms.
+	 */
+	release(
+		title: TestTitle,
+		format?: string,
+		terms?: Partial<Insertable<DB["release"]>>,
+	): Promise<void>;
+	/**
 	 * Adds a Copy of the Title's Release in the Format, adding either if missing. A new Title
 	 * unless given one, a DVD unless given another Format, the Title's next DVD Copy label unless
-	 * given one, in stock unless given another Copy state, and bought on 1 Jan 2026 unless given
-	 * another day. A Release it adds rents for £3 for 7 days, then £1 a day overdue, unless given
-	 * other terms.
+	 * given one, in stock unless given another Copy state, bought on 1 Jan 2026 unless given
+	 * another day, and with no screen ratio unless given one. A Release it adds rents for £3 for
+	 * 7 days, then £1 a day overdue, unless given other terms.
 	 */
 	copy(options?: {
 		title?: TestTitle;
@@ -117,8 +127,10 @@ export type TestShop = {
 		label?: string;
 		/** The Copy state's code: in_stock, damaged, missing, stolen or retired. */
 		state?: string;
-		/** As YYYY-MM-DD. */
-		boughtDate?: string;
+		/** As YYYY-MM-DD, or null for none. */
+		boughtDate?: string | null;
+		/** Such as "1.85". */
+		screenRatio?: string | null;
 		terms?: Partial<Insertable<DB["release"]>>;
 	}): Promise<TestCopy>;
 	/** Changes the terms of the Copy's Release, as Staff will on its Title's page. */
@@ -185,7 +197,7 @@ export async function testDatabase(): Promise<{
 
 /**
  * A shop of its own for the current test: a fresh database holding nothing but the shop's Staff
- * sign-in and the Roles until the test adds to it.
+ * sign-in, the Copy states and the Roles until the test adds to it.
  */
 export async function testShop(): Promise<TestShop> {
 	const database = await testDatabase();
@@ -393,32 +405,12 @@ export async function testShop(): Promise<TestShop> {
 				.execute();
 		},
 
-		async copy({
-			title,
-			format = "DVD",
-			label,
-			state = "in_stock",
-			boughtDate = "2026-01-01",
-			terms = {},
-		} = {}) {
-			const { titleNumber } = title ?? (await shop.title());
+		async release(title, format = "DVD", terms = {}) {
 			await shop.format(format);
-			// Every Copy state, as the transform writes them.
-			await db
-				.insertInto("copy_state")
-				.values([
-					{ code: "in_stock", description: "In stock" },
-					{ code: "damaged", description: "Damaged" },
-					{ code: "missing", description: "Missing" },
-					{ code: "stolen", description: "Stolen" },
-					{ code: "retired", description: "Retired" },
-				])
-				.onConflict((conflict) => conflict.doNothing())
-				.execute();
 			await db
 				.insertInto("release")
 				.values({
-					title_number: titleNumber,
+					title_number: title.titleNumber,
 					format_code: format,
 					rental_price_pence: 300,
 					overdue_rate_pence: 100,
@@ -430,6 +422,19 @@ export async function testShop(): Promise<TestShop> {
 					conflict.columns(["title_number", "format_code"]).doNothing(),
 				)
 				.execute();
+		},
+
+		async copy({
+			title,
+			format = "DVD",
+			label,
+			state = "in_stock",
+			boughtDate = "2026-01-01",
+			screenRatio = null,
+			terms = {},
+		} = {}) {
+			const { titleNumber } = title ?? (await shop.title());
+			await shop.release({ titleNumber }, format, terms);
 			const release = await db
 				.selectFrom("release")
 				.select("id")
@@ -453,7 +458,7 @@ export async function testShop(): Promise<TestShop> {
 					bought_date: boughtDate,
 					bought_price_pence: null,
 					supplier_invoice_reference: null,
-					screen_ratio: null,
+					screen_ratio: screenRatio,
 					for_rent: true,
 					for_sale: false,
 					hidden_from_public: false,
@@ -582,6 +587,17 @@ export async function testShop(): Promise<TestShop> {
 	};
 
 	await shop.staff(staffEmail, { name: "Shop counter" });
+	// Every Copy state, as the transform writes them.
+	await db
+		.insertInto("copy_state")
+		.values([
+			{ code: "in_stock", description: "In stock" },
+			{ code: "damaged", description: "Damaged" },
+			{ code: "missing", description: "Missing" },
+			{ code: "stolen", description: "Stolen" },
+			{ code: "retired", description: "Retired" },
+		])
+		.execute();
 	// Every Role, as the transform writes them from the old system's, under its Role IDs.
 	await db
 		.insertInto("role")

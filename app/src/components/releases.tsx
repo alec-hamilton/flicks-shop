@@ -2,6 +2,7 @@ import { useForm } from "@tanstack/react-form";
 import { Link, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
+import { AddCopies } from "#/components/addCopies";
 import { NativeSelect } from "#/components/nativeSelect";
 import { problemWith, TextField } from "#/components/textField";
 import { Button } from "#/components/ui/button";
@@ -17,7 +18,13 @@ import {
 } from "#/components/ui/dialog";
 import { Label } from "#/components/ui/label";
 import { useStaffFn } from "#/components/useStaffFn";
-import { choiceName, formatDay, formatTerms, memberName } from "#/lib/format";
+import {
+	choiceName,
+	formatDay,
+	formatShortDay,
+	formatTerms,
+	memberName,
+} from "#/lib/format";
 import { parsePounds, penceAsPounds } from "#/lib/pounds";
 import {
 	loanPeriodDays,
@@ -34,7 +41,7 @@ import type {
 
 /**
  * A Title's Releases, each with its terms, which Staff can change, and its Copies, with who has
- * each one Out. Staff add a Release in a Format it has none in.
+ * each one Out. Staff add a Release in a Format it has none in, and Copies to a Release.
  */
 export function TitleReleases({
 	titleNumber,
@@ -68,7 +75,7 @@ export function TitleReleases({
 	);
 }
 
-/** One Release: its Format, its terms and its Copies. */
+/** One Release: its Format, its terms and its Copies, which Staff add to. */
 function Release({
 	titleNumber,
 	release,
@@ -83,6 +90,7 @@ function Release({
 				<h3 className="text-lg font-semibold">{choiceName(release.format)}</h3>
 				<p>{formatTerms(release.terms)}</p>
 				<EditTerms titleNumber={titleNumber} release={release} />
+				<AddCopies titleNumber={titleNumber} release={release} />
 			</div>
 			{release.copies.length === 0 ? (
 				<p className="text-muted-foreground">No Copies.</p>
@@ -92,6 +100,8 @@ function Release({
 						<tr>
 							<th className="py-1 pr-4 font-medium">Copy label</th>
 							<th className="py-1 pr-4 font-medium">State</th>
+							<th className="py-1 pr-4 font-medium">Bought</th>
+							<th className="py-1 pr-4 font-medium">Screen ratio</th>
 							{anyOut ? (
 								<>
 									<th className="py-1 pr-4 font-medium">With</th>
@@ -112,8 +122,9 @@ function Release({
 }
 
 /**
- * A Copy's row: Out, while it's rented, with who has it and when it's due, or its Copy state.
- * Those two columns only while one of its Release's Copies is Out.
+ * A Copy's row: Out, while it's rented, with who has it and when it's due, or its Copy state, then
+ * when it was bought and its screen ratio. Who has it and when it's due only while one of its
+ * Release's Copies is Out.
  */
 function CopyRow({ copy, anyOut }: { copy: ReleaseCopy; anyOut: boolean }) {
 	const { out } = copy;
@@ -121,6 +132,10 @@ function CopyRow({ copy, anyOut }: { copy: ReleaseCopy; anyOut: boolean }) {
 		<tr>
 			<td className="font-mono">{copy.copyLabel}</td>
 			<td>{out ? "Out" : copy.copyState}</td>
+			<td className="whitespace-nowrap">
+				{copy.boughtDate ? formatShortDay(copy.boughtDate) : null}
+			</td>
+			<td className="tabular-nums">{copy.screenRatio}</td>
 			{anyOut ? (
 				<>
 					<td>
