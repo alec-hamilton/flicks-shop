@@ -192,6 +192,10 @@ export function Visit({
 										visit.changeLine(line.copy.copyLabel, change)
 									}
 									onRemove={() => visit.removeLine(line.copy.copyLabel)}
+									onBookIn={() =>
+										visit.bookInFromOtherMember(line.copy.copyLabel)
+									}
+									onPutInStock={() => visit.putInStock(line.copy.copyLabel)}
 								/>
 							))}
 						</tbody>
@@ -304,35 +308,44 @@ export function Visit({
 }
 
 /**
- * What confirming the visit will do, as Staff read it: Booking in 1 (£2.00 Overdue fee), ending 1
- * as Never returned (£15.00 charged), renting 2 (£6.00), taking £7.00, adjusting the Balance by
- * +£1.00, adding a note.
+ * What confirming the visit will do, as Staff read it: Booking in 1 (£2.00 Overdue fee), booking
+ * in 1 from another Member (£4.00 Overdue fee, on their Balance), ending 1 as Never returned
+ * (£15.00 charged), renting 2 (£6.00), taking £7.00, adjusting the Balance by +£1.00, adding a
+ * note.
  */
 function toDo({
 	returns,
 	neverReturned,
 	lines,
 	feesPence,
+	otherMembersFeesPence,
 	neverReturnedPence,
 	pricesPence,
 	paymentPence,
 	adjustmentPence,
 	memberNote,
 }: {
-	returns: unknown[];
+	returns: Return[];
 	neverReturned: unknown[];
 	lines: unknown[];
 	feesPence: number;
+	otherMembersFeesPence: number;
 	neverReturnedPence: number;
 	pricesPence: number;
 	paymentPence: number | null;
 	adjustmentPence: number;
 	memberNote: string;
 }): string {
-	const fees = returns.length === 1 ? "Overdue fee" : "Overdue fees";
+	const own = returns.filter((ret) => ret.otherMember === null).length;
+	const others = returns.length - own;
+	const fees = (count: number, pence: number) => {
+		const name = count === 1 ? "Overdue fee" : "Overdue fees";
+		return pence === 0 ? `no ${name}` : `${formatPence(pence)} ${name}`;
+	};
 	const parts = [
-		returns.length > 0
-			? `booking in ${returns.length} (${feesPence === 0 ? `no ${fees}` : `${formatPence(feesPence)} ${fees}`})`
+		own > 0 ? `booking in ${own} (${fees(own, feesPence)})` : null,
+		others > 0
+			? `booking in ${others} from ${others === 1 ? "another Member" : "other Members"} (${fees(others, otherMembersFeesPence)}${otherMembersFeesPence === 0 ? "" : `, on ${others === 1 ? "their Balance" : "their Balances"}`})`
 			: null,
 		neverReturned.length > 0
 			? `ending ${neverReturned.length} as Never returned (${neverReturnedPence === 0 ? "nothing charged" : `${formatPence(neverReturnedPence)} charged`})`
@@ -642,7 +655,8 @@ function adjustmentProblemText(problem: AdjustmentProblem): string {
 /**
  * A Copy the Member has Out, with how Overdue it is today, a tick box to book it back in, and a way
  * to end its Rental as Never returned instead: a dialog, since few Rentals end so. Ticked, it has
- * its return day, Overdue fee and note for Staff to change; ended, what Staff chose.
+ * its return day, Overdue fee and note for Staff to change; ended, what Staff chose. One Out to
+ * another Member, booked in from them, says whose it is, and can only be unticked.
  */
 function CopyOutRow({
 	copy,
@@ -693,7 +707,15 @@ function CopyOutRow({
 						Book {copy.copyLabel} back in
 					</Label>
 				</td>
-				<td className="py-2">{copy.titleName}</td>
+				<td className="py-2">
+					{copy.titleName}
+					{ret?.otherMember ? (
+						<span className="block text-sm text-muted-foreground">
+							Out to {memberName(ret.otherMember)} (Member{" "}
+							{ret.otherMember.memberNumber})
+						</span>
+					) : null}
+				</td>
 				<td className="py-2 font-mono">{copy.copyLabel}</td>
 				<td className="py-2">
 					{copy.dueDate ? formatDay(copy.dueDate) : "No due date"}
@@ -702,7 +724,7 @@ function CopyOutRow({
 					{copy.overdue && <OverdueSoFar overdue={copy.overdue} />}
 				</td>
 				<td className="py-2 pr-1 text-right">
-					{neverReturned ? null : (
+					{neverReturned || ret?.otherMember ? null : (
 						<DialogTrigger asChild>
 							<Button
 								type="button"
@@ -971,7 +993,10 @@ function neverReturnedProblemText(problem: NeverReturnedProblem): string {
 	}
 }
 
-/** A Copy ticked back in: the day it came back, its Overdue fee on that day, and a note. */
+/**
+ * A Copy ticked back in: the day it came back, its Overdue fee on that day, and a note. One booked
+ * in from another Member says their Overdue fee goes on their Balance.
+ */
 function ReturnDetails({
 	id,
 	ret,
@@ -1052,11 +1077,15 @@ function ReturnDetails({
 			</div>
 			{ret.refusal ? (
 				<p className="text-sm text-destructive">
-					{returnRefusalText(ret.refusal, copy)}
+					{returnRefusalText(ret.refusal, ret)}
 				</p>
 			) : feePence === null ? (
 				<p className="text-sm text-destructive">
 					Type a fee in pounds, such as 2.00, or waive it.
+				</p>
+			) : ret.otherMember && feePence > 0 ? (
+				<p className="text-sm text-muted-foreground">
+					Their Overdue fee goes on their Balance, not this Member's.
 				</p>
 			) : null}
 		</div>
@@ -1076,10 +1105,13 @@ function OverdueSoFar({ overdue }: { overdue: Overdue }) {
 }
 
 /** Why a Copy can't be booked in, as Staff read it. */
-function returnRefusalText(refusal: ReturnRefusal, copy: CopyOut): string {
+function returnRefusalText(
+	refusal: ReturnRefusal,
+	{ copy, otherMember }: Return,
+): string {
 	switch (refusal.refused) {
 		case "notOut":
-			return "Not Out to this Member any more: it was booked in or ended since. Untick it.";
+			return `Not Out to ${otherMember ? `Member ${otherMember.memberNumber}` : "this Member"} any more: it was booked in or ended since. Untick it.`;
 		case "returnBeforeOut":
 			return `Before it went out on ${formatShortDay(copy.outDate)}: pick that day or later.`;
 		case "returnAfterToday":
@@ -1141,13 +1173,19 @@ function LabelBox({ onAdd }: { onAdd: (labels: string) => void }) {
 	);
 }
 
-/** One line of the visit: its Copy, with its price and Due date for Staff to change. */
+/**
+ * One line of the visit: its Copy, with its price and Due date for Staff to change. Refused as Out
+ * to another Member, it has a way to book it in from them; refused as not in stock, a way to put it
+ * back in stock.
+ */
 function VisitLine({
 	line,
 	refusal,
 	memberNumber,
 	onChange,
 	onRemove,
+	onBookIn,
+	onPutInStock,
 }: {
 	line: Line;
 	/** Why it can't go out, or null if it can (`lineRefusal`). */
@@ -1156,10 +1194,15 @@ function VisitLine({
 	memberNumber: number;
 	onChange: (change: LineChange) => void;
 	onRemove: () => void;
+	/** Books its Copy in from the other Member it's Out to. */
+	onBookIn: () => void;
+	/** Puts its Copy back in stock, straight away. */
+	onPutInStock: () => Promise<void>;
 }) {
 	const { copy } = line;
 	const priceValid = parsePounds(line.price) !== null;
 	const id = `line-${copy.copyLabel}`;
+	const [puttingInStock, setPuttingInStock] = useState(false);
 	return (
 		<>
 			<tr className={cn("border-t", refusal && "bg-destructive/10")}>
@@ -1217,10 +1260,42 @@ function VisitLine({
 			</tr>
 			{refusal || !priceValid ? (
 				<tr className={cn(refusal && "bg-destructive/10")}>
-					<td colSpan={6} className="pb-2 pl-1 text-sm text-destructive">
-						{refusal
-							? refusalText(refusal, memberNumber)
-							: "Type a price in pounds, such as 3.00, or 0 for free."}
+					<td colSpan={6} className="pb-2 pl-1 text-sm">
+						<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+							<span className="text-destructive">
+								{refusal
+									? refusalText(refusal, memberNumber)
+									: "Type a price in pounds, such as 3.00, or 0 for free."}
+							</span>
+							{refusal?.refused === "out" &&
+							refusal.member.memberNumber !== memberNumber ? (
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									onClick={onBookIn}
+								>
+									Book in from them
+								</Button>
+							) : refusal?.refused === "notInStock" ? (
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									disabled={puttingInStock}
+									onClick={async () => {
+										setPuttingInStock(true);
+										try {
+											await onPutInStock();
+										} finally {
+											setPuttingInStock(false);
+										}
+									}}
+								>
+									Put back in stock
+								</Button>
+							) : null}
+						</div>
 					</td>
 				</tr>
 			) : null}
@@ -1235,10 +1310,10 @@ function refusalText(refusal: Refusal, memberNumber: number): string {
 			const since = formatShortDay(refusal.outDate);
 			return refusal.member.memberNumber === memberNumber
 				? `Already Out to this Member, since ${since}: tick it under Coming back to rent it again.`
-				: `Out to ${memberName(refusal.member)} (Member ${refusal.member.memberNumber}) since ${since}.`;
+				: `Out to ${memberName(refusal.member)} (Member ${refusal.member.memberNumber}) since ${since}. If it's in your hand, book it in from them, then it can go out.`;
 		}
 		case "notInStock":
-			return `Not in stock: ${refusal.copyState}.`;
+			return `Not in stock: ${refusal.copyState}. If it's fit to rent, put it back in stock.`;
 		case "dueBeforeToday":
 			return "Due before today: pick today or a later day.";
 		case "noSuchCopy":

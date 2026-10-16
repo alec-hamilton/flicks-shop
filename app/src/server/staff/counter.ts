@@ -15,10 +15,10 @@ export const findCopyOut = staffFn({ method: "GET" })
 	.handler(({ data, context }) => counter.findCopyOut(context.db, data.label));
 
 /**
- * Records a visit to the counter in one go: the Copies the Member brought back, each ended as
- * returned, the Rentals of those the shop has stopped expecting back, each ended as Never
- * returned, and the Rentals Staff checked with them, each Out from now and charged to their
- * Balance.
+ * Records a visit to the counter in one go: the Copies the Member brought back, and any Out to
+ * other Members booked in from them, each ended as returned, the Rentals of those the shop has
+ * stopped expecting back, each ended as Never returned, and the Rentals Staff checked with them,
+ * each Out from now and charged to their Balance.
  */
 export const confirmVisit = staffFn({ method: "POST" })
 	.validator(
@@ -32,6 +32,7 @@ export const confirmVisit = staffFn({ method: "POST" })
 						// Staff may change the Overdue fee to any amount from £0 up, so a waived fee is £0.
 						overdueFeePence: z.int32().min(0).optional(),
 						note: z.string().optional(),
+						otherMemberNumber: z.int32().optional(),
 					}),
 				)
 				.default([]),

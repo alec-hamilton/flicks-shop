@@ -32,9 +32,17 @@ export type Line = {
 /** What Staff can change on a line. */
 export type LineChange = Partial<Pick<Line, "price" | "dueDate" | "note">>;
 
-/** A Copy the Member has Out, ticked back in, with the day it came back and its Overdue fee. */
+/**
+ * A Copy the Member has Out, ticked back in, or one Out to another Member, booked in from them,
+ * with the day it came back and its Overdue fee.
+ */
 export type Return = {
 	copy: CopyOut;
+	/**
+	 * The other Member it's Out to, if it isn't Out to the Member visiting: its Overdue fee goes on
+	 * their Balance.
+	 */
+	otherMember: OtherMember | null;
 	/** As YYYY-MM-DD: today, unless Staff set an earlier day. */
 	returnedDate: string;
 	/** The Overdue fee as typed, in pounds, or null while it's the one the rule gives. */
@@ -49,6 +57,9 @@ export type Return = {
 export type ReturnChange = Partial<
 	Pick<Return, "returnedDate" | "fee" | "note">
 >;
+
+/** Another Member a Copy typed in is Out to, as refusing it says. */
+export type OtherMember = Extract<Refusal, { refused: "out" }>["member"];
 
 /**
  * How Staff end a Copy Out's Rental as Never returned: what they charge for it, and what the Copy
@@ -181,12 +192,19 @@ export type VisitEvent =
 	| { type: "returnTicked"; copy: CopyOut; returnedDate: string }
 	| { type: "returnUnticked"; copyLabel: string }
 	| { type: "returnChanged"; copyLabel: string; change: ReturnChange }
+	/**
+	 * Staff booked a line's Copy, refused as Out to another Member, in from them on a day, today, so
+	 * it can go out to this one.
+	 */
+	| { type: "bookedInFromOtherMember"; copyLabel: string; returnedDate: string }
 	/** Staff ended a Copy Out's Rental as Never returned, or changed how. */
 	| { type: "endedAsNeverReturned"; copy: CopyOut; ending: NeverReturnedEnding }
 	| { type: "neverReturnedUndone"; copyLabel: string }
 	| { type: "found"; labels: LabelFound[] }
 	| { type: "lineChanged"; copyLabel: string; change: LineChange }
 	| { type: "lineRemoved"; copyLabel: string }
+	/** Staff put a line's Copy back in stock with the Copy state change, so it can go out. */
+	| { type: "putInStock"; copyLabel: string }
 	| { type: "labelDismissed"; copyLabel: string }
 	| { type: "paymentChanged"; change: PaymentChange }
 	/** Staff said a large payment is right, or took that back. */
@@ -248,6 +266,7 @@ export function visitAfter(visit: Visit, event: VisitEvent): Visit {
 							...visit.returns,
 							{
 								copy: event.copy,
+								otherMember: null,
 								returnedDate: event.returnedDate,
 								fee: null,
 								note: "",
@@ -255,6 +274,42 @@ export function visitAfter(visit: Visit, event: VisitEvent): Visit {
 							},
 						],
 					};
+		case "bookedInFromOtherMember": {
+			const line = visit.lines.find(
+				(line) => line.copy.copyLabel === event.copyLabel,
+			);
+			const refusal = line?.refusal;
+			if (
+				!line ||
+				refusal?.refused !== "out" ||
+				visit.returns.some((ret) => ret.copy.copyLabel === event.copyLabel)
+			) {
+				return visit;
+			}
+			return {
+				...visit,
+				returns: [
+					...visit.returns,
+					{
+						// Their Rental, as their page lists it.
+						copy: {
+							titleNumber: line.copy.titleNumber,
+							titleName: line.copy.titleName,
+							copyLabel: line.copy.copyLabel,
+							outDate: refusal.outDate,
+							dueDate: refusal.dueDate,
+							overdueRatePence: refusal.overdueRatePence,
+							overdue: overdueOn(event.returnedDate, refusal),
+						},
+						otherMember: refusal.member,
+						returnedDate: event.returnedDate,
+						fee: null,
+						note: "",
+						refusal: null,
+					},
+				],
+			};
+		}
 		case "returnUnticked":
 			return {
 				...visit,
@@ -360,6 +415,16 @@ export function visitAfter(visit: Visit, event: VisitEvent): Visit {
 				...visit,
 				lines: visit.lines.filter(
 					(line) => line.copy.copyLabel !== event.copyLabel,
+				),
+			};
+		case "putInStock":
+			return {
+				...visit,
+				lines: visit.lines.map((line) =>
+					line.copy.copyLabel === event.copyLabel &&
+					line.refusal?.refused === "notInStock"
+						? { ...line, refusal: null }
+						: line,
 				),
 			};
 		case "labelDismissed":
@@ -519,9 +584,11 @@ export function summaryOf(visit: Visit) {
 	const canGoOut = visit.lines.filter(
 		(line) => lineRefusal(visit, line) === null,
 	);
-	const feesPence = canBookIn.reduce(
-		(total, ret) => total + (returnFee(ret).feePence ?? 0),
-		0,
+	const feesOf = (returns: Return[]) =>
+		returns.reduce((total, ret) => total + (returnFee(ret).feePence ?? 0), 0);
+	const feesPence = feesOf(canBookIn.filter((ret) => ret.otherMember === null));
+	const otherMembersFeesPence = feesOf(
+		canBookIn.filter((ret) => ret.otherMember !== null),
 	);
 	const neverReturnedPence = canEnd.reduce(
 		(total, ending) => total + ending.chargePence,
@@ -540,8 +607,16 @@ export function summaryOf(visit: Visit) {
 		largePayment && visit.payment.checkedPence === paymentPence;
 	const adjustmentPence = visit.adjustment?.amountPence ?? 0;
 	return {
-		/** What the Overdue fees of the returns that can be booked in come to, in pence. */
+		/**
+		 * What the Overdue fees of the returns that can be booked in from the Member visiting come
+		 * to, in pence.
+		 */
 		feesPence,
+		/**
+		 * What the Overdue fees of the returns that can be booked in from other Members come to, in
+		 * pence: on their Balances, so not part of the visit's total.
+		 */
+		otherMembersFeesPence,
 		/** What the prices typed of the lines that can go out come to, in pence. */
 		pricesPence,
 		/**
@@ -735,7 +810,7 @@ export function copiesListed(copiesOut: CopyOut[], visit: Visit): CopyOut[] {
 /**
  * What confirming a visit sends: each return and line as Staff agreed it, or null if it can't be
  * confirmed yet (`summaryOf`). A return's Overdue fee is sent only if Staff typed one, so the rule
- * gives it otherwise.
+ * gives it otherwise, and one booked in from another Member names them by Member number.
  */
 export function confirmationOf(
 	visit: Visit,
@@ -753,6 +828,9 @@ export function confirmationOf(
 				? {}
 				: { overdueFeePence: parsePounds(ret.fee) ?? 0 }),
 			note: ret.note,
+			...(ret.otherMember === null
+				? {}
+				: { otherMemberNumber: ret.otherMember.memberNumber }),
 		})),
 		neverReturned: visit.neverReturned.map((ending) => ({
 			copyLabel: ending.copy.copyLabel,

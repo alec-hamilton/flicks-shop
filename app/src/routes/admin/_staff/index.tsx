@@ -6,6 +6,7 @@ import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
 import { useStaffFn } from "#/components/useStaffFn";
 import { memberName } from "#/lib/format";
+import { changeCopyState } from "#/server/staff/copies";
 import { findCopyOut } from "#/server/staff/counter";
 import type { CopyOutFound } from "#/server/staff/counter.server";
 import type {
@@ -220,6 +221,9 @@ function BookIn() {
 							</span>{" "}
 							isn't Out, so there's nothing to book in.
 						</>
+					) : notOut.found === "missingOrStolen" ? (
+						// Keyed by the label, so each such Copy found starts afresh.
+						<BackInStock key={notOut.copyLabel} copy={notOut} />
 					) : (
 						<>
 							No Copy has label{" "}
@@ -232,6 +236,72 @@ function BookIn() {
 				</output>
 			) : null}
 		</form>
+	);
+}
+
+/**
+ * A Copy typed in to book in that isn't Out, as it's missing or stolen, offered back into stock
+ * with the Copy state change, so a disc that's turned up can be rented again.
+ */
+function BackInStock({
+	copy,
+}: {
+	copy: Extract<CopyOutFound, { found: "missingOrStolen" }>;
+}) {
+	const change = useStaffFn(changeCopyState);
+	const [outcome, setOutcome] = useState<"inStock" | "noSuchCopy" | null>(null);
+	const [saving, setSaving] = useState(false);
+	const label = (
+		<span className="font-mono font-semibold">{copy.copyLabel}</span>
+	);
+
+	if (outcome === "inStock") {
+		return (
+			<span>
+				{label} is back in stock, so it can be rented.{" "}
+				<Link
+					to="/admin/copies/$copyLabel"
+					params={{ copyLabel: copy.copyLabel }}
+					className="underline underline-offset-4"
+				>
+					Open it
+				</Link>
+			</span>
+		);
+	}
+	return (
+		<span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+			<span>
+				{label} isn't Out: it's {copy.copyState.toLowerCase()}. If it's turned
+				up, put it back in stock to rent it again.
+			</span>
+			<Button
+				type="button"
+				variant="outline"
+				size="sm"
+				disabled={saving}
+				onClick={async () => {
+					setSaving(true);
+					try {
+						const changed = await change({
+							data: { copyLabel: copy.copyLabel, copyState: "in_stock" },
+						});
+						if (changed) {
+							setOutcome(changed.changed ? "inStock" : "noSuchCopy");
+						}
+					} finally {
+						setSaving(false);
+					}
+				}}
+			>
+				Put back in stock
+			</Button>
+			{outcome === "noSuchCopy" ? (
+				<span className="text-destructive">
+					No Copy has this label any more.
+				</span>
+			) : null}
+		</span>
 	);
 }
 
