@@ -74,6 +74,44 @@ export function memberName(member: {
 	return [member.forenames, member.surname].filter(Boolean).join(" ");
 }
 
+/**
+ * A Member's name as Staff read it, or their Member number for a Member with no name, as some
+ * imported Members have: Alex Madeupson, or Member 4411.
+ */
+export function memberNameOrNumber(member: {
+	memberNumber: number;
+	forenames: string | null;
+	surname: string | null;
+}): string {
+	return memberName(member) || `Member ${member.memberNumber}`;
+}
+
+/** A Member's phone numbers, those they have, each with which phone it is: mobile, home, then work. */
+export function phonesOf(member: {
+	mobilePhone: string | null;
+	homePhone: string | null;
+	workPhone: string | null;
+}): { kind: "Mobile" | "Home" | "Work"; number: string }[] {
+	return (
+		[
+			["Mobile", member.mobilePhone],
+			["Home", member.homePhone],
+			["Work", member.workPhone],
+		] as const
+	).flatMap(([kind, number]) => (number === null ? [] : [{ kind, number }]));
+}
+
+/**
+ * A Member's address on one line, as lists show it, so they stay easy to scan: its lines as
+ * written, joined by commas, without blank ones.
+ */
+export function formatAddressOnOneLine(address: string): string {
+	return address
+		.split(/\s*\n\s*/)
+		.filter(Boolean)
+		.join(", ");
+}
+
 /** A Certification, Language, Category or Country as Staff read it: its description, or its code without one. */
 export function choiceName(choice: {
 	code: string;

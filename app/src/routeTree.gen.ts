@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminStaffRouteImport } from './routes/admin/_staff'
 import { Route as AdminSignedOutRouteImport } from './routes/admin/signed-out'
 import { Route as AdminStaffIndexRouteImport } from './routes/admin/_staff/index'
+import { Route as AdminStaffOverdueRouteImport } from './routes/admin/_staff/overdue'
 import { Route as AdminStaffCopiesCopyLabelRouteImport } from './routes/admin/_staff/copies.$copyLabel'
 import { Route as AdminStaffMembersMemberNumberRouteImport } from './routes/admin/_staff/members.$memberNumber'
 import { Route as AdminStaffMembersNewRouteImport } from './routes/admin/_staff/members.new'
@@ -40,6 +41,11 @@ const AdminSignedOutRoute = AdminSignedOutRouteImport.update({
 const AdminStaffIndexRoute = AdminStaffIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AdminStaffRoute,
+} as any)
+const AdminStaffOverdueRoute = AdminStaffOverdueRouteImport.update({
+  id: '/overdue',
+  path: '/overdue',
   getParentRoute: () => AdminStaffRoute,
 } as any)
 const AdminStaffCopiesCopyLabelRoute =
@@ -92,6 +98,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminStaffRouteWithChildren
   '/admin/signed-out': typeof AdminSignedOutRoute
+  '/admin/overdue': typeof AdminStaffOverdueRoute
   '/admin/': typeof AdminStaffIndexRoute
   '/admin/copies/$copyLabel': typeof AdminStaffCopiesCopyLabelRoute
   '/admin/members/$memberNumber': typeof AdminStaffMembersMemberNumberRoute
@@ -105,6 +112,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin/signed-out': typeof AdminSignedOutRoute
+  '/admin/overdue': typeof AdminStaffOverdueRoute
   '/admin': typeof AdminStaffIndexRoute
   '/admin/copies/$copyLabel': typeof AdminStaffCopiesCopyLabelRoute
   '/admin/members/$memberNumber': typeof AdminStaffMembersMemberNumberRoute
@@ -120,6 +128,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/admin/_staff': typeof AdminStaffRouteWithChildren
   '/admin/signed-out': typeof AdminSignedOutRoute
+  '/admin/_staff/overdue': typeof AdminStaffOverdueRoute
   '/admin/_staff/': typeof AdminStaffIndexRoute
   '/admin/_staff/copies/$copyLabel': typeof AdminStaffCopiesCopyLabelRoute
   '/admin/_staff/members/$memberNumber': typeof AdminStaffMembersMemberNumberRoute
@@ -136,6 +145,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/admin/signed-out'
+    | '/admin/overdue'
     | '/admin/'
     | '/admin/copies/$copyLabel'
     | '/admin/members/$memberNumber'
@@ -149,6 +159,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/admin/signed-out'
+    | '/admin/overdue'
     | '/admin'
     | '/admin/copies/$copyLabel'
     | '/admin/members/$memberNumber'
@@ -163,6 +174,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin/_staff'
     | '/admin/signed-out'
+    | '/admin/_staff/overdue'
     | '/admin/_staff/'
     | '/admin/_staff/copies/$copyLabel'
     | '/admin/_staff/members/$memberNumber'
@@ -208,6 +220,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/admin/'
       preLoaderRoute: typeof AdminStaffIndexRouteImport
+      parentRoute: typeof AdminStaffRoute
+    }
+    '/admin/_staff/overdue': {
+      id: '/admin/_staff/overdue'
+      path: '/overdue'
+      fullPath: '/admin/overdue'
+      preLoaderRoute: typeof AdminStaffOverdueRouteImport
       parentRoute: typeof AdminStaffRoute
     }
     '/admin/_staff/copies/$copyLabel': {
@@ -270,6 +289,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AdminStaffRouteChildren {
+  AdminStaffOverdueRoute: typeof AdminStaffOverdueRoute
   AdminStaffIndexRoute: typeof AdminStaffIndexRoute
   AdminStaffCopiesCopyLabelRoute: typeof AdminStaffCopiesCopyLabelRoute
   AdminStaffMembersMemberNumberRoute: typeof AdminStaffMembersMemberNumberRoute
@@ -282,6 +302,7 @@ interface AdminStaffRouteChildren {
 }
 
 const AdminStaffRouteChildren: AdminStaffRouteChildren = {
+  AdminStaffOverdueRoute: AdminStaffOverdueRoute,
   AdminStaffIndexRoute: AdminStaffIndexRoute,
   AdminStaffCopiesCopyLabelRoute: AdminStaffCopiesCopyLabelRoute,
   AdminStaffMembersMemberNumberRoute: AdminStaffMembersMemberNumberRoute,

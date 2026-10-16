@@ -5,7 +5,7 @@ import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
 import { useStaffFn } from "#/components/useStaffFn";
-import { memberName } from "#/lib/format";
+import { formatAddressOnOneLine, memberName } from "#/lib/format";
 import { changeCopyState } from "#/server/staff/copies";
 import { findCopyOut } from "#/server/staff/counter";
 import type { CopyOutFound } from "#/server/staff/counter.server";
@@ -358,11 +358,7 @@ function Matches({
 							</td>
 							<td className="py-2 pr-4">{memberName(member)}</td>
 							<td className="py-2 pr-4">
-								{/* One line per Member, so the list stays easy to scan. */}
-								{member.address
-									?.split(/\s*\n\s*/)
-									.filter(Boolean)
-									.join(", ")}
+								{member.address && formatAddressOnOneLine(member.address)}
 							</td>
 							<td className="py-2">
 								{member.phones.map((phone) => (

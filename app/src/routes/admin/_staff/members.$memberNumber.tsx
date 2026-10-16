@@ -9,6 +9,7 @@ import {
 	formatPenceChange,
 	formatShortDay,
 	memberName,
+	phonesOf,
 } from "#/lib/format";
 import { parseMemberNumber } from "#/lib/memberNumber";
 import { cn } from "#/lib/utils";
@@ -96,11 +97,7 @@ function BalanceLine({ balance }: { balance: Balance }) {
 }
 
 function Details({ member }: { member: MemberPageData }) {
-	const phones = [
-		["Mobile", member.mobilePhone],
-		["Home", member.homePhone],
-		["Work", member.workPhone],
-	].filter((phone): phone is [string, string] => phone[1] !== null);
+	const phones = phonesOf(member);
 
 	return (
 		<section>
@@ -121,7 +118,7 @@ function Details({ member }: { member: MemberPageData }) {
 				<dd>
 					{phones.length === 0
 						? "None"
-						: phones.map(([kind, number]) => (
+						: phones.map(({ kind, number }) => (
 								<div key={kind}>
 									{number}{" "}
 									<span className="text-muted-foreground">({kind})</span>
