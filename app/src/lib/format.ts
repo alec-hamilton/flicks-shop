@@ -112,7 +112,7 @@ export function formatAddressOnOneLine(address: string): string {
 		.join(", ");
 }
 
-/** A Certification, Language, Category or Country as Staff read it: its description, or its code without one. */
+/** A Certification, Language, Category, Country or Format as Staff read it: its description, or its code without one. */
 export function choiceName(choice: {
 	code: string;
 	description: string | null;

@@ -1,3 +1,5 @@
+import { choiceName } from "#/lib/format";
+import { type Choice, titleSortOrder } from "./catalogue.server";
 import type { ShopStaffDatabase } from "./connection.server";
 import { dayInBristol, dayInBristolOf } from "./days";
 import { type Overdue, overdueOn } from "./rentalTerms";
@@ -94,4 +96,145 @@ export async function overdueRentals(
 			},
 		];
 	});
+}
+
+/** A missing Copy, as Staff look for it. */
+export type MissingCopy = {
+	titleNumber: number;
+	titleName: string;
+	/** Its Release's. */
+	format: Choice;
+	copyLabel: string;
+};
+
+/** Every Copy whose Copy state is missing, by Title as lists sort them, then by Copy label. */
+export async function missingCopies(
+	db: ShopStaffDatabase,
+): Promise<MissingCopy[]> {
+	const copies = await db
+		.selectFrom("copy")
+		.innerJoin("release", "release.id", "copy.release_id")
+		.innerJoin("title", "title.title_number", "release.title_number")
+		.innerJoin("format", "format.code", "release.format_code")
+		.select([
+			"title.title_number",
+			"title.name as title_name",
+			"format.code as format_code",
+			"format.description as format_description",
+			"copy.label",
+		])
+		.where("copy.copy_state_code", "=", "missing")
+		.orderBy(titleSortOrder)
+		.orderBy("title.title_number")
+		.orderBy("copy.label")
+		.execute();
+	return copies.map((copy) => ({
+		titleNumber: copy.title_number,
+		titleName: copy.title_name,
+		format: { code: copy.format_code, description: copy.format_description },
+		copyLabel: copy.label,
+	}));
+}
+
+/** The catalogue spreadsheet, for anyone who likes browsing the catalogue as a list: a CSV file to download. */
+export type CatalogueSpreadsheet = {
+	/** What it downloads as, with the day it was made. */
+	fileName: string;
+	/** Its contents. */
+	csv: string;
+};
+
+/**
+ * The catalogue spreadsheet, as it is `now`: a row for each Release with an in-stock Copy that
+ * isn't Hidden, by sort title, with its Title's number, name and year made, its Format, and its
+ * Title's certificate and main Language.
+ */
+export async function catalogueSpreadsheet(
+	db: ShopStaffDatabase,
+	now: Date,
+): Promise<CatalogueSpreadsheet> {
+	const releases = await db
+		.selectFrom("release")
+		.innerJoin("title", "title.title_number", "release.title_number")
+		.innerJoin("format", "format.code", "release.format_code")
+		.leftJoin("certification", "certification.code", "title.certification_code")
+		.leftJoin("title_language", (join) =>
+			join
+				.onRef("title_language.title_number", "=", "title.title_number")
+				.on("title_language.is_main", "=", true),
+		)
+		.leftJoin("language", "language.code", "title_language.language_code")
+		.select([
+			"title.title_number",
+			"title.name",
+			"title.year_made",
+			"format.code as format_code",
+			"format.description as format_description",
+			"certification.code as certification_code",
+			"certification.description as certification_description",
+			"language.code as language_code",
+			"language.description as language_description",
+		])
+		// With an in-stock Copy that isn't Hidden, as the public catalogue counts a Title's.
+		.where(({ exists, selectFrom }) =>
+			exists(
+				selectFrom("copy")
+					.select("copy.id")
+					.whereRef("copy.release_id", "=", "release.id")
+					.where("copy.copy_state_code", "=", "in_stock")
+					.where("copy.hidden_from_public", "=", false),
+			),
+		)
+		.orderBy(titleSortOrder)
+		.orderBy("title.title_number")
+		// As a Title's page lists its Releases.
+		.orderBy("format.description", (order) => order.asc().nullsLast())
+		.orderBy("format.code")
+		.execute();
+	const lines = [
+		[
+			"Title number",
+			"Name",
+			"Year made",
+			"Format",
+			"Certificate",
+			"Main Language",
+		],
+		...releases.map((release) => [
+			String(release.title_number),
+			release.name,
+			release.year_made === null ? "" : String(release.year_made),
+			spreadsheetValue(release.format_code, release.format_description),
+			spreadsheetValue(
+				release.certification_code,
+				release.certification_description,
+			),
+			spreadsheetValue(release.language_code, release.language_description),
+		]),
+	];
+	return {
+		fileName: `20th-century-flicks-catalogue-${dayInBristol(now)}.csv`,
+		// A byte order mark first, so Excel reads it as UTF-8, not as Windows' own encoding.
+		csv: `\uFEFF${lines.map(csvLine).join("")}`,
+	};
+}
+
+/** A Format, certificate or Language in the spreadsheet, as Staff read it, or blank for none. */
+function spreadsheetValue(
+	code: string | null,
+	description: string | null,
+): string {
+	return code === null ? "" : choiceName({ code, description });
+}
+
+/**
+ * A line of CSV, as RFC 4180 has it: its values separated by commas, any with a comma, quote or
+ * line break in it quoted, with its quotes doubled, and the line ended with CRLF.
+ */
+function csvLine(values: string[]): string {
+	return `${values
+		.map((value) =>
+			/[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value,
+		)
+		.join(",")}\r\n`;
 }
