@@ -68,11 +68,10 @@ export interface CopyState {
 
 export interface Country {
   code: string;
-  description: string | null;
   /**
-   * Its two-letter ISO 3166-1 alpha-2 code, e.g. GB.
+   * Its name, e.g. Britain.
    */
-  iso_3166_1_code: string | null;
+  description: string;
 }
 
 export interface Credit {

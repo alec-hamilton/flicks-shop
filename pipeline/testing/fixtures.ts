@@ -400,12 +400,3 @@ export function websiteLanguage(
 ): StagingRow {
   return { id, language, iso639_1 };
 }
-
-/** A website Country (`nationalities`) and its ISO 3166-1 code. */
-export function websiteNationality(
-  id: number,
-  country: string,
-  iso3166_1: string | null
-): StagingRow {
-  return { id, country, iso3166_1 };
-}

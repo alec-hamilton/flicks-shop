@@ -1,4 +1,5 @@
 import type { ClientBase } from "pg";
+import { isoCodeOfOldCode } from "./countries";
 import { cleanSchemas, type LoadedTable } from "./load";
 import type { InvalidOverride } from "./overrides";
 import {
@@ -102,10 +103,9 @@ export interface Credits {
   placeholderRoles: number;
 }
 
-/** The Languages and Countries website salvage found no ISO code for, by code. */
+/** The Languages website salvage found no ISO code for, by code. */
 export interface WithoutIsoCode {
   languages: string[];
-  countries: string[];
 }
 
 /** What the TMDB override file gave the Titles. */
@@ -408,6 +408,18 @@ const hardChecks = [
        order by title_number`,
   },
   {
+    // Otherwise a Country added to the old system before cutover would silently cost Titles
+    // their Countries (ADR-0008). A blank or placeholder code is no Country's.
+    name: "Every legacy Country's code is the old code of a Country in the Country list",
+    failingKeys: `
+      select upper(btrim(s.countryid)) collate "C" as key
+        from legacy.country s
+       where upper(btrim(s.countryid)) not in ('', '0', '-1')
+         and ${isoCodeOfOldCode("s.countryid")} is null
+       group by 1
+       order by 1`,
+  },
+  {
     name: "Every legacy Member is present with the same Member number",
     // The Member number is legacy CardId.
     failingKeys: `
@@ -652,10 +664,9 @@ async function credits(client: ClientBase): Promise<Credits> {
 
 async function withoutIsoCode(client: ClientBase): Promise<WithoutIsoCode> {
   const { rows } = await client.query(
-    `select (select coalesce(array_agg(code order by code collate "C"), '{}')
-               from public.language where iso_639_1_code is null) as languages,
-            (select coalesce(array_agg(code order by code collate "C"), '{}')
-               from public.country where iso_3166_1_code is null) as countries`
+    `select coalesce(array_agg(code order by code collate "C"), '{}') as languages
+       from public.language
+      where iso_639_1_code is null`
   );
   return rows[0];
 }

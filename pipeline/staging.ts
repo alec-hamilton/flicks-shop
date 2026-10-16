@@ -1,4 +1,5 @@
 import type { ClientBase } from "pg";
+import { isoCodeOfOldCode } from "./countries";
 
 /**
  * The staging schemas: raw copies of the source tables, reduced to the columns the clean schemas
@@ -232,6 +233,10 @@ export const legacyTables: StagingTable[] = inSchema("legacy", [
     name: "country",
     source: "CFusion.Country",
     target: "public.country",
+    // Each is the listed Country its code is the old code of. The rest of the list has none.
+    writtenIf: `exists (
+      select 1 from public.country c where c.code = ${isoCodeOfOldCode("s.countryid")})`,
+    // The Country list names each Country, but the description says what one it doesn't know is.
     columns: [column("CountryID", "text"), column("Description", "text")],
   },
   {
@@ -494,21 +499,6 @@ export const websiteTables: StagingTable[] = inSchema("website", [
       column("id", "integer"),
       column("language", "text"),
       column("iso639_1", "text"),
-    ],
-  },
-  {
-    // A website Country carries its ISO 3166-1 code to the Country of the same name.
-    name: "nationalities",
-    source: "public.nationalities",
-    target: "public.country",
-    writtenIf: `exists (
-      select 1 from public.country c
-       where lower(${trimmed("c.description")}) = lower(${trimmed("s.country")})
-         and c.iso_3166_1_code = upper(${trimmed("s.iso3166_1")}))`,
-    columns: [
-      column("id", "integer"),
-      column("country", "text"),
-      column("iso3166_1", "text"),
     ],
   },
 ]);

@@ -78,7 +78,6 @@ const expectedAccess: Record<string, "read" | "none"> = {
   "shop.staff": "none",
   "website.featured": "none",
   "website.languages": "none",
-  "website.nationalities": "none",
   "website.news": "none",
   "website.titles": "none",
 };
