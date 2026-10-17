@@ -9,6 +9,7 @@ import { Label } from "#/components/ui/label";
 import { useStaffFn } from "#/components/useStaffFn";
 import { choiceName, formatStars } from "#/lib/format";
 import {
+	countryCodes,
 	mostStars,
 	movedCategory,
 	parseYearMade,
@@ -27,7 +28,7 @@ import type {
 	TitleDetails,
 	TitleFormChoices,
 } from "#/server/staff/catalogue.server";
-import { tmdbCertificate } from "#/server/staff/titles";
+import { tmdbPickDetails } from "#/server/staff/titles";
 
 /** The fields picking a TMDB candidate fills in. */
 const pickedFields = [
@@ -36,6 +37,7 @@ const pickedFields = [
 	"certificationCode",
 	"review",
 	"mainLanguageCode",
+	"countryCodes",
 ] as const satisfies (keyof PickedFields)[];
 
 /** A Title as the Title form saves it: its Title number and its details. */
@@ -46,7 +48,7 @@ type TitleFormProps = {
 	title: TitleFormTitle;
 	/** The Title's poster, shown with its TMDB match. */
 	posterPath: string | null;
-	/** What Staff pick the Title's Certification, main Language and Categories from. */
+	/** What Staff pick the Title's Certification, main Language, Categories and Countries from. */
 	choices: TitleFormChoices;
 	/** Whether the form adds a Title. Only then can Staff change the Title number. */
 	adding: boolean;
@@ -60,9 +62,10 @@ type TitleFormProps = {
 
 /**
  * The Title form, the website admin's: the Title number when adding, then name, year made, TMDB
- * match, certificate, star rating, review, main Language and Categories in order. Only a name is
- * needed. A choice left blank is saved as none. Picking a TMDB match puts in TMDB's name and
- * year, fills in what else TMDB has that Staff left blank, and offers the rest.
+ * match, certificate, star rating, main Language, review, Categories in order and Countries. Only
+ * a name and a Country are needed. A choice left blank is saved as none. Picking a TMDB match puts
+ * in TMDB's name and year, fills in what else TMDB has that Staff left blank, and offers the rest,
+ * but for Countries Staff have chosen.
  */
 export function TitleForm({
 	title,
@@ -80,7 +83,7 @@ export function TitleForm({
 			: null,
 	);
 	const noOffers = { certification: null, review: null, mainLanguage: null };
-	const ukCertificate = useStaffFn(tmdbCertificate);
+	const pickDetails = useStaffFn(tmdbPickDetails);
 	const [offers, setOffers] = useState<Picked["offers"]>(noOffers);
 	const form = useForm({
 		defaultValues: {
@@ -92,6 +95,7 @@ export function TitleForm({
 			review: title.review,
 			mainLanguageCode: title.mainLanguageCode ?? "",
 			categoryCodes: title.categoryCodes,
+			countryCodes: title.countryCodes,
 			tmdbMatch: title.tmdbMatch,
 		},
 		onSubmit: async ({ value }) => {
@@ -111,6 +115,7 @@ export function TitleForm({
 						review: value.review,
 						mainLanguageCode: value.mainLanguageCode || null,
 						categoryCodes: value.categoryCodes,
+						countryCodes: value.countryCodes,
 						tmdbMatch: value.tmdbMatch,
 					})) ?? null,
 				);
@@ -182,8 +187,8 @@ export function TitleForm({
 						: { name, yearMade };
 				}}
 				onPick={async (candidate) => {
-					// Picked without one if TMDB doesn't answer: the rest is in hand.
-					const certificate = await ukCertificate({
+					// Picked without them if TMDB doesn't answer: the rest is in hand.
+					const details = await pickDetails({
 						data: { tmdbMatch: candidate.tmdbMatch },
 					}).catch(() => undefined);
 					const picked = pickTmdbCandidate(
@@ -191,7 +196,9 @@ export function TitleForm({
 							pickedFields.map((name) => [name, form.getFieldValue(name)]),
 						) as PickedFields,
 						candidate,
-						certificate?.answered ? certificate.certification : null,
+						details?.answered
+							? details
+							: { certification: null, countries: [] },
 					);
 					form.setFieldValue("tmdbMatch", picked.tmdbMatch);
 					for (const name of pickedFields) {
@@ -290,6 +297,16 @@ export function TitleForm({
 						choices={choices.categories}
 						onChange={(codes) => field.handleChange(codes)}
 					/>
+				)}
+			</form.Field>
+			<form.Field
+				name="countryCodes"
+				validators={{
+					onSubmit: ({ value }) => problemWith(countryCodes, value),
+				}}
+			>
+				{(field) => (
+					<CountriesField field={field} choices={choices.countries} />
 				)}
 			</form.Field>
 			{refusal ? (
@@ -396,25 +413,113 @@ function CategoriesField({
 					))}
 				</ol>
 			)}
-			<NativeSelect
-				aria-label="Add a Category"
-				value=""
-				onChange={(event) => {
-					if (event.target.value !== "") {
-						onChange([...codes, event.target.value]);
-					}
-				}}
-			>
-				<option value="">Add a Category…</option>
-				{choices
-					.filter((choice) => !codes.includes(choice.code))
-					.map((choice) => (
-						<option key={choice.code} value={choice.code}>
-							{choiceName(choice)}
-						</option>
-					))}
-			</NativeSelect>
+			<AddChoice
+				label="Add a Category"
+				choices={choices}
+				chosen={codes}
+				onAdd={(code) => onChange([...codes, code])}
+			/>
 		</fieldset>
+	);
+}
+
+/**
+ * The Countries a Title was made in, in no order, so listed by name, which Staff add to and remove
+ * from. Every Title needs at least one.
+ */
+function CountriesField({
+	field,
+	choices,
+}: {
+	field: AnyFieldApi;
+	/** By name. */
+	choices: Choice[];
+}) {
+	const codes: string[] = field.state.value;
+	const errors: string[] = field.state.meta.errors;
+	const onChange = (codes: string[]) => field.handleChange(codes);
+	const chosen = choices.filter((choice) => codes.includes(choice.code));
+
+	return (
+		<fieldset
+			className="space-y-2"
+			aria-invalid={errors.length > 0}
+			aria-describedby={errors.length > 0 ? `${field.name}-errors` : undefined}
+		>
+			<legend className="text-sm leading-none font-medium">Countries</legend>
+			{chosen.length === 0 ? (
+				<p className="text-sm text-muted-foreground">Made in no Country.</p>
+			) : (
+				<ul className="space-y-1">
+					{chosen.map((choice) => (
+						<li key={choice.code} className="flex items-center gap-2">
+							<span className="flex-1">{choiceName(choice)}</span>
+							<Button
+								type="button"
+								variant="ghost"
+								size="icon-sm"
+								aria-label={`Remove ${choiceName(choice)}`}
+								onClick={() =>
+									onChange(codes.filter((other) => other !== choice.code))
+								}
+							>
+								<XIcon />
+							</Button>
+						</li>
+					))}
+				</ul>
+			)}
+			<AddChoice
+				label="Add a Country"
+				choices={choices}
+				chosen={codes}
+				onAdd={(code) => onChange([...codes, code])}
+			/>
+			{errors.length > 0 ? (
+				<div id={`${field.name}-errors`}>
+					{errors.map((error) => (
+						<p key={error} className="text-sm text-destructive">
+							{error}
+						</p>
+					))}
+				</div>
+			) : null}
+		</fieldset>
+	);
+}
+
+/** A drop-down that adds one of the choices not yet chosen, as `label` says. */
+function AddChoice({
+	label,
+	choices,
+	chosen,
+	onAdd,
+}: {
+	label: string;
+	choices: Choice[];
+	/** The codes of those chosen already. */
+	chosen: string[];
+	onAdd: (code: string) => void;
+}) {
+	return (
+		<NativeSelect
+			aria-label={label}
+			value=""
+			onChange={(event) => {
+				if (event.target.value !== "") {
+					onAdd(event.target.value);
+				}
+			}}
+		>
+			<option value="">{label}…</option>
+			{choices
+				.filter((choice) => !chosen.includes(choice.code))
+				.map((choice) => (
+					<option key={choice.code} value={choice.code}>
+						{choiceName(choice)}
+					</option>
+				))}
+		</NativeSelect>
 	);
 }
 

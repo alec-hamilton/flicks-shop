@@ -60,7 +60,10 @@ export function tmdbSeries(
 	};
 }
 
-/** A film's details, crediting no one and released nowhere unless given credits and releases. */
+/**
+ * A film's details, made in no country, crediting no one and released nowhere unless given origin
+ * countries, credits and releases.
+ */
 export function tmdbFilmDetails(
 	row: Partial<TmdbFilmDetails> & {
 		id: number;
@@ -72,13 +75,17 @@ export function tmdbFilmDetails(
 		original_language: "en",
 		overview: "",
 		poster_path: `/poster-${row.id}.jpg`,
+		origin_country: [],
 		credits: { cast: [], crew: [] },
 		release_dates: { results: [] },
 		...row,
 	};
 }
 
-/** A TV series' details, crediting no one and rated nowhere unless given credits and ratings. */
+/**
+ * A TV series' details, made in no country, crediting no one and rated nowhere unless given origin
+ * countries, credits and ratings.
+ */
 export function tmdbSeriesDetails(
 	row: Partial<TmdbSeriesDetails> & {
 		id: number;
@@ -90,6 +97,7 @@ export function tmdbSeriesDetails(
 		original_language: "en",
 		overview: "",
 		poster_path: `/poster-${row.id}.jpg`,
+		origin_country: [],
 		credits: { cast: [], crew: [] },
 		content_ratings: { results: [] },
 		...row,

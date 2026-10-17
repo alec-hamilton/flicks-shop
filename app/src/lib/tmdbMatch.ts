@@ -9,6 +9,8 @@ export type PickedFields = {
 	certificationCode: string;
 	review: string;
 	mainLanguageCode: string;
+	/** By ISO code: none for none. */
+	countryCodes: string[];
 };
 
 /** What picking a TMDB candidate leaves on the Title form. */
@@ -24,15 +26,22 @@ export type Picked = PickedFields & {
 
 /**
  * Picking a TMDB candidate makes it the Title's TMDB match, and puts TMDB's name and year, where
- * TMDB knows it, in place of those Staff searched for. It fills a blank Certificate with the
- * `certification` TMDB has for its UK release, a blank review with TMDB's overview, and a blank
- * main Language with the Language of TMDB's original language. One of those Staff have already
- * stays, with TMDB's offered in its place if it's different.
+ * TMDB knows it, in place of those Staff searched for. It fills a blank review with TMDB's
+ * overview, a blank main Language with the Language of TMDB's original language, and, from what
+ * else TMDB has for it, a blank Certificate with the `certification` of its UK release. One of
+ * those Staff have already stays, with TMDB's offered in its place if it's different.
+ *
+ * Where Staff have chosen no Countries, it chooses the `countries` TMDB says it was made in.
+ * Countries Staff have chosen stay as they are, with nothing offered: TMDB says Britain of a Welsh
+ * Title.
  */
 export function pickTmdbCandidate(
 	fields: PickedFields,
 	candidate: TmdbCandidate,
-	certification: Choice | null,
+	{
+		certification,
+		countries,
+	}: { certification: Choice | null; countries: Choice[] },
 ): Picked {
 	const certificate = fillOrOffer(
 		fields.certificationCode,
@@ -53,6 +62,10 @@ export function pickTmdbCandidate(
 		certificationCode: certificate.typed,
 		review: review.typed,
 		mainLanguageCode: mainLanguage.typed,
+		countryCodes:
+			fields.countryCodes.length === 0
+				? countries.map((country) => country.code)
+				: fields.countryCodes,
 		offers: {
 			certification: certificate.offered,
 			review: review.offered,

@@ -15,6 +15,12 @@ const thirdMan: TmdbCandidate = {
 /** The Certificate TMDB has for The Third Man's UK release. */
 const pg = { code: "PG", description: "Parental guidance" };
 
+/** What else TMDB has for The Third Man, as the shop has it: its UK certificate and Countries. */
+const thirdManDetails = {
+	certification: pg,
+	countries: [{ code: "GB", description: "Britain" }],
+};
+
 /** The Title form as Staff filled it in to search: just the name. */
 const searched: PickedFields = {
 	name: "third man",
@@ -22,12 +28,17 @@ const searched: PickedFields = {
 	certificationCode: "",
 	review: "",
 	mainLanguageCode: "",
+	countryCodes: [],
 };
 
 describe("picking a TMDB candidate on the Title form", () => {
 	test("makes it the Title's TMDB match, with TMDB's name and year in place of those searched for", () => {
 		expect(
-			pickTmdbCandidate({ ...searched, yearMade: "1948" }, thirdMan, pg),
+			pickTmdbCandidate(
+				{ ...searched, yearMade: "1948" },
+				thirdMan,
+				thirdManDetails,
+			),
 		).toMatchObject({
 			tmdbMatch: { mediaType: "movie", tmdbId: 1092 },
 			name: "The Third Man",
@@ -40,23 +51,28 @@ describe("picking a TMDB candidate on the Title form", () => {
 			pickTmdbCandidate(
 				{ ...searched, yearMade: "1949" },
 				{ ...thirdMan, year: null },
-				pg,
+				thirdManDetails,
 			),
 		).toMatchObject({ yearMade: "1949" });
 	});
 
-	test("fills a blank Certificate, review and main Language with TMDB's UK certificate, overview and original language", () => {
+	test("fills a blank Certificate, review and main Language with TMDB's UK certificate, overview and original language, and no Countries with TMDB's", () => {
 		expect(
-			pickTmdbCandidate({ ...searched, review: " \n" }, thirdMan, pg),
+			pickTmdbCandidate(
+				{ ...searched, review: " \n" },
+				thirdMan,
+				thirdManDetails,
+			),
 		).toMatchObject({
 			certificationCode: "PG",
 			review: "Holly Martins arrives in post-war Vienna.",
 			mainLanguageCode: "GB",
+			countryCodes: ["GB"],
 			offers: { certification: null, review: null, mainLanguage: null },
 		});
 	});
 
-	test("keeps the Certificate, review and main Language Staff have, offering TMDB's in their place", () => {
+	test("keeps the Certificate, review and main Language Staff have, offering TMDB's in their place, and the Countries they have, offering none", () => {
 		expect(
 			pickTmdbCandidate(
 				{
@@ -64,14 +80,17 @@ describe("picking a TMDB candidate on the Title form", () => {
 					certificationCode: "12",
 					review: "The shop's own review.",
 					mainLanguageCode: "DE",
+					// A Welsh Title keeps Wales, though TMDB says Britain.
+					countryCodes: ["GB-WLS"],
 				},
 				thirdMan,
-				pg,
+				thirdManDetails,
 			),
 		).toMatchObject({
 			certificationCode: "12",
 			review: "The shop's own review.",
 			mainLanguageCode: "DE",
+			countryCodes: ["GB-WLS"],
 			offers: {
 				certification: pg,
 				review: "Holly Martins arrives in post-war Vienna.",
@@ -90,7 +109,7 @@ describe("picking a TMDB candidate on the Title form", () => {
 					mainLanguageCode: "GB",
 				},
 				thirdMan,
-				pg,
+				thirdManDetails,
 			),
 		).toMatchObject({
 			offers: { certification: null, review: null, mainLanguage: null },
@@ -102,7 +121,7 @@ describe("picking a TMDB candidate on the Title form", () => {
 			pickTmdbCandidate(
 				{ ...searched, certificationCode: "", mainLanguageCode: "DE" },
 				{ ...thirdMan, year: null, overview: null, mainLanguage: null },
-				null,
+				{ certification: null, countries: [] },
 			),
 		).toEqual({
 			tmdbMatch: { mediaType: "movie", tmdbId: 1092 },
@@ -111,6 +130,7 @@ describe("picking a TMDB candidate on the Title form", () => {
 			certificationCode: "",
 			review: "",
 			mainLanguageCode: "DE",
+			countryCodes: [],
 			offers: { certification: null, review: null, mainLanguage: null },
 		});
 	});

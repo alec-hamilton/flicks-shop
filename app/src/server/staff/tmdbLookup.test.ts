@@ -17,11 +17,14 @@ import {
 	addTitle,
 	searchTmdb,
 	titlePage,
-	tmdbCertificate,
+	tmdbPickDetails,
 	updateTitle,
 } from "./titles";
 
-/** A new Title's details as the Title form sends them, with nothing filled in but its name. */
+/**
+ * A new Title's details as the Title form sends them, with nothing filled in but its name and the
+ * Country every Title needs, Britain (GB), which the test adds unless a Title it adds has it.
+ */
 const blankDetails = {
 	name: "Made-Up Film",
 	yearMade: null,
@@ -30,6 +33,7 @@ const blankDetails = {
 	review: "",
 	mainLanguageCode: null,
 	categoryCodes: [],
+	countryCodes: ["GB"],
 	tmdbMatch: null,
 };
 
@@ -231,6 +235,7 @@ describe("looking a Title up on TMDB", () => {
 describe("saving a Title's TMDB match", () => {
 	test("sets its TMDB media type, ID and poster, and credits TMDB's director and its first 8 cast as Stars, in billing order", async () => {
 		const shop = await testShop();
+		await shop.country("GB");
 
 		const added = await shop.call(
 			() =>
@@ -273,6 +278,7 @@ describe("saving a Title's TMDB match", () => {
 
 	test("credits each of TMDB's directors, in TMDB's order", async () => {
 		const shop = await testShop();
+		await shop.country("GB");
 		const redShoes = tmdbFilmDetails({
 			id: 19542,
 			title: "The Red Shoes",
@@ -309,6 +315,7 @@ describe("saving a Title's TMDB match", () => {
 
 	test("of a TV series credits the series' cast, and takes no poster TMDB doesn't have", async () => {
 		const shop = await testShop();
+		await shop.country("GB");
 		const series = tmdbSeriesDetails({
 			id: 5521,
 			name: "The Third Man",
@@ -370,6 +377,7 @@ describe("the People a TMDB match credits", () => {
 		credits: TmdbCredits,
 		titleNumber = 21237,
 	) {
+		await shop.country("GB");
 		const film = tmdbFilmDetails({
 			id: titleNumber,
 			title: "Made-Up Film",
@@ -717,7 +725,7 @@ describe("changing a Title's TMDB match", () => {
 	});
 });
 
-describe("the UK certificate a TMDB match offers", () => {
+describe("the UK certificate picking a TMDB match fills in", () => {
 	/** The Certificates the shop has, as imported. */
 	async function shopCertificates(shop: TestShop) {
 		for (const code of ["U", "PG", "12", "15", "18"]) {
@@ -739,7 +747,7 @@ describe("the UK certificate a TMDB match offers", () => {
 		});
 		return await shop.call(
 			() =>
-				tmdbCertificate({
+				tmdbPickDetails({
 					data: { tmdbMatch: { mediaType: "movie", tmdbId: 155 } },
 				}),
 			{ tmdb: fakeTmdb({ filmDetails: [film] }) },
@@ -759,7 +767,7 @@ describe("the UK certificate a TMDB match offers", () => {
 			]),
 		]);
 
-		expect(certificate).toEqual({
+		expect(certificate).toMatchObject({
 			answered: true,
 			certification: { code: "15", description: "15" },
 		});
@@ -777,7 +785,7 @@ describe("the UK certificate a TMDB match offers", () => {
 			]),
 		]);
 
-		expect(certificate).toEqual({
+		expect(certificate).toMatchObject({
 			answered: true,
 			certification: { code: "12", description: "12" },
 		});
@@ -791,7 +799,7 @@ describe("the UK certificate a TMDB match offers", () => {
 			tmdbReleases("GB", [["Uc", 5, "2004-01-01"]]),
 		]);
 
-		expect(certificate).toEqual({
+		expect(certificate).toMatchObject({
 			answered: true,
 			certification: { code: "UC", description: "Uc" },
 		});
@@ -811,7 +819,7 @@ describe("the UK certificate a TMDB match offers", () => {
 		const shop = await testShop();
 		await shopCertificates(shop);
 
-		expect(await certificateOf(shop, releaseDates)).toEqual({
+		expect(await certificateOf(shop, releaseDates)).toMatchObject({
 			answered: true,
 			certification: null,
 		});
@@ -834,13 +842,13 @@ describe("the UK certificate a TMDB match offers", () => {
 
 		const certificate = await shop.call(
 			() =>
-				tmdbCertificate({
+				tmdbPickDetails({
 					data: { tmdbMatch: { mediaType: "tv", tmdbId: 1399 } },
 				}),
 			{ tmdb: fakeTmdb({ seriesDetails: [series] }) },
 		);
 
-		expect(certificate).toEqual({
+		expect(certificate).toMatchObject({
 			answered: true,
 			certification: { code: "18", description: "18" },
 		});
@@ -851,12 +859,103 @@ describe("the UK certificate a TMDB match offers", () => {
 
 		const certificate = await shop.call(
 			() =>
-				tmdbCertificate({
+				tmdbPickDetails({
 					data: { tmdbMatch: { mediaType: "movie", tmdbId: 155 } },
 				}),
 			{ tmdb: unansweringTmdb() },
 		);
 
 		expect(certificate).toEqual({ answered: false });
+	});
+});
+
+describe("the Countries picking a TMDB match fills in", () => {
+	/** Some of the Countries the shop has. */
+	async function shopCountries(shop: TestShop) {
+		await shop.country("GB", "Britain");
+		await shop.country("GB-WLS", "Wales");
+		await shop.country("AT", "Austria");
+		await shop.country("US", "America");
+	}
+
+	/** The Countries the shop has for a film made in TMDB's origin countries, by description. */
+	async function countriesOf(shop: TestShop, originCountries: string[]) {
+		const film = tmdbFilmDetails({
+			id: 1092,
+			title: "The Third Man",
+			release_date: "1949-09-02",
+			origin_country: originCountries,
+		});
+		return await shop.call(
+			() =>
+				tmdbPickDetails({
+					data: { tmdbMatch: { mediaType: "movie", tmdbId: 1092 } },
+				}),
+			{ tmdb: fakeTmdb({ filmDetails: [film] }) },
+		);
+	}
+
+	test("are the shop's Countries with a film's origin countries' ISO codes, by description", async () => {
+		const shop = await testShop();
+		await shopCountries(shop);
+
+		expect(await countriesOf(shop, ["GB", "AT"])).toMatchObject({
+			answered: true,
+			countries: [
+				{ code: "AT", description: "Austria" },
+				{ code: "GB", description: "Britain" },
+			],
+		});
+	});
+
+	// CW, Curaçao, stands for a country TMDB lists after the shop's Country list was written.
+	test("skip an origin country no Country has", async () => {
+		const shop = await testShop();
+		await shopCountries(shop);
+
+		expect(await countriesOf(shop, ["CW", "US"])).toMatchObject({
+			answered: true,
+			countries: [{ code: "US", description: "America" }],
+		});
+	});
+
+	test.each([
+		["no origin countries", []],
+		["only origin countries no Country has", ["CW"]],
+	])("are none for a film with %s", async (_, originCountries) => {
+		const shop = await testShop();
+		await shopCountries(shop);
+
+		expect(await countriesOf(shop, originCountries)).toMatchObject({
+			answered: true,
+			countries: [],
+		});
+	});
+
+	test("of a TV series are its origin countries'", async () => {
+		const shop = await testShop();
+		await shopCountries(shop);
+		const series = tmdbSeriesDetails({
+			id: 1399,
+			name: "Made-Up Series",
+			first_air_date: "2011-04-17",
+			origin_country: ["US", "GB"],
+		});
+
+		const details = await shop.call(
+			() =>
+				tmdbPickDetails({
+					data: { tmdbMatch: { mediaType: "tv", tmdbId: 1399 } },
+				}),
+			{ tmdb: fakeTmdb({ seriesDetails: [series] }) },
+		);
+
+		expect(details).toMatchObject({
+			answered: true,
+			countries: [
+				{ code: "US", description: "America" },
+				{ code: "GB", description: "Britain" },
+			],
+		});
 	});
 });

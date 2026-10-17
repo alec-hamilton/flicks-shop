@@ -245,6 +245,9 @@ export const legacyTables: StagingTable[] = inSchema("legacy", [
     name: "nationality",
     source: "CFusion.Nationality",
     target: "public.title_country",
+    // The rest are Countries an override file gave Titles.
+    writtenWhere: `(title_number, country_code) not in (
+      select title_number, country_code from pipeline.decided_title_country)`,
     columns: [
       column("ID", "integer"),
       column("TitleID", "integer"),

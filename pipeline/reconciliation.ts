@@ -420,6 +420,17 @@ const hardChecks = [
        order by 1`,
   },
   {
+    // The database checks it at commit, which the transform leaves to this check, so the run
+    // reports such Titles (pipeline/transform.ts). An override file can give one a Country.
+    name: "Every Title has at least one Country",
+    failingKeys: `
+      select t.title_number::text as key
+        from public.title t
+       where not exists (
+               select 1 from public.title_country c where c.title_number = t.title_number)
+       order by t.title_number`,
+  },
+  {
     name: "Every legacy Member is present with the same Member number",
     // The Member number is legacy CardId.
     failingKeys: `

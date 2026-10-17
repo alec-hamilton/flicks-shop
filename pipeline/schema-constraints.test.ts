@@ -25,7 +25,7 @@ describe("clean schema constraints", () => {
     try {
       await db.query(
         `truncate public.title, public.format, public.copy_state, public.language,
-                  public.category, shop.member cascade`
+                  public.category, public.country, shop.member cascade`
       );
       for (const sql of statements) {
         await db.query(sql);
@@ -39,10 +39,25 @@ describe("clean schema constraints", () => {
     }
   }
 
+  /**
+   * Adds Titles, by Title number and name, each made in Britain (GB), as every Title must be made
+   * in a Country.
+   */
+  function titles(...named: [number, string][]): string[] {
+    return [
+      `insert into public.country (code, description) values ('GB', 'Britain')
+       on conflict do nothing`,
+      `insert into public.title (title_number, name)
+       values ${named.map(([number, name]) => `(${number}, '${name}')`).join(", ")}`,
+      `insert into public.title_country (title_number, country_code)
+       values ${named.map(([number]) => `(${number}, 'GB')`).join(", ")}`,
+    ];
+  }
+
   describe("a Title's Languages", () => {
     /** Title 1234 with English (GB) as its main Language and French (FR) besides. */
     const englishAndFrench = [
-      "insert into public.title (title_number, name) values (1234, 'THE THIRD MAN')",
+      ...titles([1234, "THE THIRD MAN"]),
       "insert into public.language (code, description) values ('GB', 'English'), ('FR', 'French')",
       `insert into public.title_language (title_number, language_code, is_main)
        values (1234, 'GB', true), (1234, 'FR', false)`,
@@ -87,7 +102,7 @@ describe("clean schema constraints", () => {
   describe("a Title's Categories", () => {
     /** Title 1234 in Drama (DR), then War (WA). */
     const dramaThenWar = [
-      "insert into public.title (title_number, name) values (1234, 'THE THIRD MAN')",
+      ...titles([1234, "THE THIRD MAN"]),
       `insert into public.category
          (code, description, shown_in_browse, staff_favourite, adult, placeholder)
        values ('DR', 'Drama', true, false, false, false), ('WA', 'War', true, false, false, false)`,
@@ -112,6 +127,64 @@ describe("clean schema constraints", () => {
           "update public.title_category set position = 1 where category_code = 'WA'",
         ])
       ).toBe("23505");
+    });
+  });
+
+  describe("a Title's Countries", () => {
+    /** Britain (GB), Austria (AT) and Italy (IT). */
+    const countries = `insert into public.country (code, description)
+                       values ('GB', 'Britain'), ('AT', 'Austria'), ('IT', 'Italy')`;
+    /** Title 1234 made in Britain and Austria, and Title 5678 made in Italy. */
+    const madeInBritainAndAustria = [
+      countries,
+      `insert into public.title (title_number, name)
+       values (1234, 'THE THIRD MAN'), (5678, 'BRIEF ENCOUNTER')`,
+      `insert into public.title_country (title_number, country_code)
+       values (1234, 'GB'), (1234, 'AT'), (5678, 'IT')`,
+    ];
+
+    it.each([
+      ["several Countries", []],
+      ["one of its Countries removed", ["delete from public.title_country where country_code = 'AT'"]],
+      [
+        "its Countries replaced within a transaction",
+        [
+          "delete from public.title_country where title_number = 1234",
+          "insert into public.title_country (title_number, country_code) values (1234, 'IT')",
+        ],
+      ],
+      [
+        "a Country changed",
+        ["update public.title_country set country_code = 'GB' where title_number = 5678"],
+      ],
+    ])("should allow a Title with %s", async (_, change) => {
+      expect(await attempt([...madeInBritainAndAustria, ...change])).toBeNull();
+    });
+
+    it("should allow removing a Title with its Countries", async () => {
+      expect(
+        await attempt([
+          ...madeInBritainAndAustria,
+          "delete from public.title_country where title_number = 5678",
+          "delete from public.title where title_number = 5678",
+        ])
+      ).toBeNull();
+    });
+
+    it.each([
+      [
+        "added with no Country",
+        ["insert into public.title (title_number, name) values (9012, 'ODD MAN OUT')"],
+      ],
+      ["its last Country removed", ["delete from public.title_country where title_number = 5678"]],
+      [
+        "its last Country moved to another Title",
+        [
+          "update public.title_country set title_number = 1234 where title_number = 5678",
+        ],
+      ],
+    ])("should refuse a Title %s", async (_, change) => {
+      expect(await attempt([...madeInBritainAndAustria, ...change])).toBe("23514");
     });
   });
 
@@ -169,8 +242,7 @@ describe("clean schema constraints", () => {
    * in-stock Copy (1 and 2), and Holly Martins (1042).
    */
   const catalogue = [
-    `insert into public.title (title_number, name)
-     values (1234, 'THE THIRD MAN'), (5678, 'BRIEF ENCOUNTER')`,
+    ...titles([1234, "THE THIRD MAN"], [5678, "BRIEF ENCOUNTER"]),
     "insert into public.format (code, description) values ('DVD', 'DVD')",
     `insert into public.release (id, title_number, format_code, loan_period_days)
      values (10, 1234, 'DVD', 7), (20, 5678, 'DVD', 7)`,
@@ -287,7 +359,7 @@ describe("clean schema constraints", () => {
         await attempt([
           ...catalogue,
           rental({}),
-          "insert into public.title (title_number, name) values (9012, 'ODD MAN OUT')",
+          ...titles([9012, "ODD MAN OUT"]),
           "update public.release set title_number = 9012 where id = 10",
         ])
       ).toBe("23514");

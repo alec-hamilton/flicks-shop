@@ -126,46 +126,95 @@ async function languagesByIsoCode(
 	return byIsoCode;
 }
 
-/** The Certificate TMDB has for a TMDB match's UK release, unless TMDB didn't answer. */
-export type TmdbCertificate =
+/**
+ * What picking a TMDB match fills in beyond what its search result has, from its details, unless
+ * TMDB didn't answer.
+ */
+export type TmdbPickDetails =
 	| {
 			answered: true;
-			/** The shop's Certificate with that code, whatever its case, or null if it has none. */
+			/**
+			 * The shop's Certificate with the code of its UK release's, whatever its case, or null if
+			 * it has none.
+			 */
 			certification: Choice | null;
+			/**
+			 * The shop's Countries with the ISO codes of the countries it was made in, by description.
+			 * A country no Country has is left out.
+			 */
+			countries: Choice[];
 	  }
 	| { answered: false };
 
 /**
- * The Certificate TMDB has for this TMDB match's UK release, as the BBFC gave it. A 12A, which
- * is a cinema certificate, is the 12 its disc would carry.
+ * What picking this TMDB match fills in beyond what its search result has: the Certificate of its
+ * UK release, as the BBFC gave it, and the Countries it was made in, TMDB's origin countries. A
+ * 12A, which is a cinema certificate, is the 12 its disc would carry.
  */
-export async function tmdbCertificate(
+export async function tmdbPickDetails(
 	db: ShopStaffDatabase,
 	tmdb: TmdbClient,
 	{ mediaType, tmdbId }: TmdbMatch,
-): Promise<TmdbCertificate> {
+): Promise<TmdbPickDetails> {
 	let ukCertificate: string | null;
+	let originCountries: string[];
 	try {
-		ukCertificate =
-			mediaType === "movie"
-				? filmUkCertificate(await tmdb.film(tmdbId))
-				: seriesUkCertificate(await tmdb.series(tmdbId));
+		if (mediaType === "movie") {
+			const film = await tmdb.film(tmdbId);
+			ukCertificate = filmUkCertificate(film);
+			originCountries = film.origin_country;
+		} else {
+			const series = await tmdb.series(tmdbId);
+			ukCertificate = seriesUkCertificate(series);
+			originCountries = series.origin_country;
+		}
 	} catch (error) {
 		if (error instanceof TmdbUnavailable) {
 			return { answered: false };
 		}
 		throw error;
 	}
-	if (ukCertificate === null) {
-		return { answered: true, certification: null };
-	}
-	const code = ukCertificate.toUpperCase() === "12A" ? "12" : ukCertificate;
+	return {
+		answered: true,
+		certification:
+			ukCertificate === null
+				? null
+				: await certificationWithCode(
+						db,
+						ukCertificate.toUpperCase() === "12A" ? "12" : ukCertificate,
+					),
+		countries: await countriesWithIsoCodes(db, originCountries),
+	};
+}
+
+/** The shop's Certificate with this code, whatever its case, or null if it has none. */
+async function certificationWithCode(
+	db: ShopStaffDatabase,
+	code: string,
+): Promise<Choice | null> {
 	const certification = await db
 		.selectFrom("certification")
 		.select(["code", "description"])
 		.where(sql<string>`upper(code)`, "=", code.toUpperCase())
 		.executeTakeFirst();
-	return { answered: true, certification: certification ?? null };
+	return certification ?? null;
+}
+
+/** The shop's Countries with these ISO codes, by description. A code no Country has has none. */
+async function countriesWithIsoCodes(
+	db: ShopStaffDatabase,
+	isoCodes: string[],
+): Promise<Choice[]> {
+	if (isoCodes.length === 0) {
+		return [];
+	}
+	return await db
+		.selectFrom("country")
+		.select(["code", "description"])
+		.where("code", "in", isoCodes)
+		.orderBy("description")
+		.orderBy("code")
+		.execute();
 }
 
 /** TMDB's release type for a film's release on disc. */

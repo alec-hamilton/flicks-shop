@@ -75,6 +75,13 @@ records nothing, and the run names its file and row. A later list can change a d
   Releases mark as main. A Decision is the legacy code of the Language that is the Title's
   main Language (English is `GB`). It must be one of the Title's Languages, and it holds
   whether or not the Title is still on the list.
+- **`title-countries.csv`** (Title number, ISO code). Countries decided by hand, with no review
+  list: each row gives the Title with that Title number a Country it was made in, by the
+  Country's ISO code (`US` for America, `GB-WLS` for Wales: see ADR-0008), beside any Countries
+  legacy gives it. A Title made in several has a row for each. Every Title needs at least one
+  Country, or the run fails naming it, so a Title legacy gives none needs a row here, or a merge
+  into a Title that has one. The Title must be in the catalogue, not merged into another, and the
+  ISO code must be a Country's.
 - **`tmdb-matches.csv`** (Title number, Status, Media type, TMDB ID, Poster path, Original
   language, Candidates). Written by `npm run seed-tmdb`, a row per Title it has searched TMDB for.
   Status is confirmed (a reviewer's decision), automatic, uncertain (candidates, no decision
@@ -150,8 +157,9 @@ six months of go-live.
 ## Order
 
 Overrides apply in a fixed order: Title merges, junk and keep decisions, credit and person
-decisions, Language decisions, TMDB decisions, website-edit decisions, then member decisions. A
-later decision meets the catalogue the earlier ones made, and within their slot person decisions
-apply before credit decisions. So a later decision naming a Title merged into another is
-invalid, and the report names the surviving Title to decide about instead. Placeholder decisions
-only name lookups, which no other decision depends on, so they have no slot of their own.
+decisions, Language decisions, Country decisions, TMDB decisions, website-edit decisions, then
+member decisions. A later decision meets the catalogue the earlier ones made, and within their
+slot person decisions apply before credit decisions. So a later decision naming a Title merged
+into another is invalid, and the report names the surviving Title to decide about instead.
+Placeholder decisions only name lookups, which no other decision depends on, so they have no
+slot of their own.

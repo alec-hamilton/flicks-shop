@@ -9,7 +9,10 @@ import {
 	updateTitle,
 } from "./titles";
 
-/** A new Title's details as the Title form sends them, with nothing filled in but its name. */
+/**
+ * A new Title's details as the Title form sends them, with nothing filled in but its name and the
+ * Country every Title needs, Britain (GB), which the test adds unless a Title it adds has it.
+ */
 const blankDetails = {
 	name: "Made-Up Film",
 	yearMade: null,
@@ -18,6 +21,7 @@ const blankDetails = {
 	review: "",
 	mainLanguageCode: null,
 	categoryCodes: [],
+	countryCodes: ["GB"],
 	tmdbMatch: null,
 };
 
@@ -255,6 +259,7 @@ describe("the suggested Title number", () => {
 
 		test("follows the newest in the new-film run, after Staff fill a gap in the back catalogue", async () => {
 			const shop = await testShop();
+			await shop.country("GB");
 			await shop.call(
 				() => addTitle({ data: { ...blankDetails, titleNumber: 21237 } }),
 				{ now: new Date("2026-10-15T10:00:00+01:00") },
@@ -276,7 +281,7 @@ describe("the suggested Title number", () => {
 	});
 });
 
-test("the Title form offers every Certification, Language and Category, by description", async () => {
+test("the Title form offers every Certification, Language, Category and Country, by description", async () => {
 	const shop = await testShop();
 	await shop.certification("PG", "Parental guidance");
 	await shop.certification("15", "15");
@@ -285,6 +290,9 @@ test("the Title form offers every Certification, Language and Category, by descr
 	await shop.category("THR", "Thriller");
 	await shop.category("GRA", null);
 	await shop.category("NOIR", "Film noir");
+	await shop.country("GB-WLS", "Wales");
+	await shop.country("GB", "Britain");
+	await shop.country("AT", "Austria");
 
 	expect(await shop.call(() => titleFormChoices())).toEqual({
 		certifications: [
@@ -300,17 +308,24 @@ test("the Title form offers every Certification, Language and Category, by descr
 			{ code: "THR", description: "Thriller" },
 			{ code: "GRA", description: null },
 		],
+		countries: [
+			{ code: "AT", description: "Austria" },
+			{ code: "GB", description: "Britain" },
+			{ code: "GB-WLS", description: "Wales" },
+		],
 	});
 });
 
 describe("adding a Title", () => {
-	test("saves its form fields, its Categories in order, and the day it was added", async () => {
+	test("saves its form fields, its Categories in order, its Countries, and the day it was added", async () => {
 		const shop = await testShop();
 		await shop.certification("PG", "Parental guidance");
 		await shop.language("GB", "English");
 		await shop.category("NOIR", "Film noir");
 		await shop.category("THR", "Thriller");
 		await shop.category("BRIT", "British");
+		await shop.country("GB", "Britain");
+		await shop.country("AT", "Austria");
 
 		const added = await shop.call(() =>
 			addTitle({
@@ -323,6 +338,7 @@ describe("adding a Title", () => {
 					review: "Holly Martins arrives in post-war Vienna.",
 					mainLanguageCode: "GB",
 					categoryCodes: ["THR", "NOIR", "BRIT"],
+					countryCodes: ["GB", "AT"],
 					tmdbMatch: null,
 				},
 			}),
@@ -347,7 +363,10 @@ describe("adding a Title", () => {
 				{ code: "NOIR", description: "Film noir" },
 				{ code: "BRIT", description: "British" },
 			],
-			countries: [],
+			countries: [
+				{ code: "AT", description: "Austria" },
+				{ code: "GB", description: "Britain" },
+			],
 			keywords: null,
 			addedDate: "2026-10-15",
 			tmdbMatch: null,
@@ -410,6 +429,8 @@ describe("adding a Title", () => {
 		["with no stars", { rating: 0 }],
 		["with more than 5 stars", { rating: 6 }],
 		["in a Category twice", { categoryCodes: ["THR", "NOIR", "THR"] }],
+		["made in no Country", { countryCodes: [] }],
+		["made in a Country twice", { countryCodes: ["GB", "GB"] }],
 		[
 			"matched on TMDB to neither a film nor a series",
 			// As a browser could send it, whatever the types say.
@@ -423,6 +444,7 @@ describe("adding a Title", () => {
 		const shop = await testShop();
 		await shop.category("THR");
 		await shop.category("NOIR");
+		await shop.country("GB");
 		const title = { ...blankDetails, titleNumber: 21237, ...refused };
 
 		await expect(shop.call(() => addTitle({ data: title }))).rejects.toThrow();
@@ -453,6 +475,7 @@ describe("adding a Title", () => {
 			["Une Femme est une Femme", "Femme est une Femme, Une"],
 		])("named %s as %s, moving its leading article to the end", async (name, sortTitle) => {
 			const shop = await testShop();
+			await shop.country("GB");
 
 			await shop.call(() =>
 				addTitle({ data: { ...blankDetails, titleNumber: 21237, name } }),
@@ -471,6 +494,7 @@ describe("adding a Title", () => {
 			["an article inside it", "Night of the Hunter"],
 		])("named with %s by its name", async (_, name) => {
 			const shop = await testShop();
+			await shop.country("GB");
 
 			await shop.call(() =>
 				addTitle({ data: { ...blankDetails, titleNumber: 21237, name } }),
@@ -483,6 +507,7 @@ describe("adding a Title", () => {
 
 		test("by its name without the spaces typed around it and its article", async () => {
 			const shop = await testShop();
+			await shop.country("GB");
 
 			await shop.call(() =>
 				addTitle({
@@ -533,9 +558,10 @@ describe("editing a Title", () => {
 		);
 	}
 
-	test("changes everything on its form, and keeps its Title number, second title, keywords and Countries", async () => {
+	test("changes everything on its form, and keeps its Title number, second title and keywords", async () => {
 		const shop = await testShop();
 		await importedThirdMan(shop);
+		await shop.country("AT", "Austria");
 
 		const updated = await shop.call(() =>
 			updateTitle({
@@ -548,6 +574,7 @@ describe("editing a Title", () => {
 					review: "Holly Martins arrives in post-war Vienna.",
 					mainLanguageCode: "GB",
 					categoryCodes: ["NOIR", "DRAMA"],
+					countryCodes: ["AT"],
 					tmdbMatch: null,
 				},
 			}),
@@ -571,7 +598,7 @@ describe("editing a Title", () => {
 				{ code: "NOIR", description: "Film noir" },
 				{ code: "DRAMA", description: "Drama" },
 			],
-			countries: [{ code: "GB", description: "Britain" }],
+			countries: [{ code: "AT", description: "Austria" }],
 			keywords: "noir vienna",
 			addedDate: null,
 			tmdbMatch: null,
@@ -606,6 +633,43 @@ describe("editing a Title", () => {
 			rating: null,
 			review: null,
 			categories: [],
+		});
+	});
+
+	test("makes it made in as many Countries as Staff choose", async () => {
+		const shop = await testShop();
+		await importedThirdMan(shop);
+		for (const [code, description] of [
+			["AT", "Austria"],
+			["DE", "Germany"],
+			["IT", "Italy"],
+			["US", "America"],
+		] as const) {
+			await shop.country(code, description);
+		}
+
+		const updated = await shop.call(() =>
+			updateTitle({
+				data: {
+					...blankDetails,
+					titleNumber: 1866,
+					mainLanguageCode: "GB",
+					countryCodes: ["US", "GB", "AT", "IT", "DE"],
+				},
+			}),
+		);
+
+		expect(updated).toEqual({ updated: true });
+		expect(
+			await shop.call(() => titlePage({ data: { titleNumber: 1866 } })),
+		).toMatchObject({
+			countries: [
+				{ code: "US", description: "America" },
+				{ code: "AT", description: "Austria" },
+				{ code: "GB", description: "Britain" },
+				{ code: "DE", description: "Germany" },
+				{ code: "IT", description: "Italy" },
+			],
 		});
 	});
 
@@ -702,6 +766,7 @@ describe("editing a Title", () => {
 		["made before 1880", { yearMade: 1879 }],
 		["with more than 5 stars", { rating: 6 }],
 		["in a Category twice", { categoryCodes: ["WAR", "WAR"] }],
+		["made in no Country", { countryCodes: [] }],
 	])("refuses details %s, changing nothing", async (_, refused) => {
 		const shop = await testShop();
 		await importedThirdMan(shop);
@@ -721,7 +786,12 @@ describe("editing a Title", () => {
 
 		expect(
 			await shop.call(() => titlePage({ data: { titleNumber: 1866 } })),
-		).toMatchObject({ name: "THE THIRD MAN", yearMade: 1948, rating: 4 });
+		).toMatchObject({
+			name: "THE THIRD MAN",
+			yearMade: 1948,
+			rating: 4,
+			countries: [{ code: "GB", description: "Britain" }],
+		});
 	});
 
 	test("changes no Title for a Title number no Title has", async () => {
