@@ -59,6 +59,7 @@ export type TestTitleLinks = {
 	otherLanguages?: string[];
 	/** In order. */
 	categories?: string[];
+	/** By ISO code: Britain (GB) unless given others, as every Title is made in at least one. */
 	countries?: string[];
 };
 
@@ -67,8 +68,8 @@ export type TestShop = {
 	member(fields?: Partial<Insertable<DB["shop.member"]>>): Promise<TestMember>;
 	/**
 	 * Adds a Title, with a made-up name unless given one, imported unless given an added-at time,
-	 * spoken in, in and made in the Languages, Categories and Countries given. Adds any of those
-	 * missing, and its Certification if that's missing.
+	 * spoken in and in the Languages and Categories given, and made in Britain (GB) unless given
+	 * other Countries. Adds any of those missing, and its Certification if that's missing.
 	 */
 	title(
 		fields?: Partial<Insertable<DB["title"]>>,
@@ -257,67 +258,77 @@ export async function testShop(): Promise<TestShop> {
 				mainLanguage,
 				otherLanguages = [],
 				categories = [],
-				countries = [],
+				countries = ["GB"],
 			} = {},
 		) {
 			const n = next();
 			if (fields.certification_code) {
 				await shop.certification(fields.certification_code);
 			}
-			const title = await db
-				.insertInto("title")
-				.values({
-					title_number: 20_000 + n,
-					name: `Made-Up Film ${n}`,
-					second_title: null,
-					sort_title: null,
-					description: null,
-					keywords: null,
-					certification_code: null,
-					year_made: 2001,
-					rating: null,
-					last_shown_on_tv: null,
-					tmdb_id: null,
-					tmdb_media_type: null,
-					tmdb_poster_path: null,
-					added_at: null,
-					...fields,
-				})
-				.returning("title_number")
-				.executeTakeFirstOrThrow();
-			const titleNumber = title.title_number;
-			for (const [code, isMain] of [
+			const languages = [
 				...(mainLanguage ? [[mainLanguage, true] as const] : []),
 				...otherLanguages.map((code) => [code, false] as const),
-			]) {
+			];
+			for (const [code] of languages) {
 				await shop.language(code);
-				await db
-					.insertInto("title_language")
-					.values({
-						title_number: titleNumber,
-						language_code: code,
-						is_main: isMain,
-					})
-					.execute();
 			}
-			for (const [index, code] of categories.entries()) {
+			for (const code of categories) {
 				await shop.category(code);
-				await db
-					.insertInto("title_category")
-					.values({
-						title_number: titleNumber,
-						category_code: code,
-						position: index + 1,
-					})
-					.execute();
 			}
 			for (const code of countries) {
 				await shop.country(code);
-				await db
-					.insertInto("title_country")
-					.values({ title_number: titleNumber, country_code: code })
-					.execute();
 			}
+			// With its links in one transaction: a Title must be made in a Country when it commits.
+			const titleNumber = await db.transaction().execute(async (trx) => {
+				const { title_number } = await trx
+					.insertInto("title")
+					.values({
+						title_number: 20_000 + n,
+						name: `Made-Up Film ${n}`,
+						second_title: null,
+						sort_title: null,
+						description: null,
+						keywords: null,
+						certification_code: null,
+						year_made: 2001,
+						rating: null,
+						last_shown_on_tv: null,
+						tmdb_id: null,
+						tmdb_media_type: null,
+						tmdb_poster_path: null,
+						added_at: null,
+						...fields,
+					})
+					.returning("title_number")
+					.executeTakeFirstOrThrow();
+				for (const [code, isMain] of languages) {
+					await trx
+						.insertInto("title_language")
+						.values({
+							title_number,
+							language_code: code,
+							is_main: isMain,
+						})
+						.execute();
+				}
+				for (const [index, code] of categories.entries()) {
+					await trx
+						.insertInto("title_category")
+						.values({
+							title_number,
+							category_code: code,
+							position: index + 1,
+						})
+						.execute();
+				}
+				for (const code of countries) {
+					await trx
+						.insertInto("title_country")
+						.values({ title_number, country_code: code })
+						.execute();
+				}
+				return title_number;
+			});
 			return { titleNumber };
 		},
 

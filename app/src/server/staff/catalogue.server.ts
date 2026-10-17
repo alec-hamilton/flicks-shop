@@ -369,16 +369,20 @@ export type TitleFormChoices = {
 	certifications: Choice[];
 	languages: Choice[];
 	categories: Choice[];
+	/** By ISO code. */
+	countries: Choice[];
 };
 
 /**
- * Every Certification, Language and Category, as the catalogue was imported with them, each by
- * description, then those with none.
+ * Every Certification, Language, Category and Country, as the catalogue was imported with them,
+ * each by description, then those with none.
  */
 export async function titleFormChoices(
 	db: ShopStaffDatabase,
 ): Promise<TitleFormChoices> {
-	const choices = (table: "certification" | "language" | "category") =>
+	const choices = (
+		table: "certification" | "language" | "category" | "country",
+	) =>
 		db
 			.selectFrom(table)
 			.select(["code", "description"])
@@ -389,6 +393,7 @@ export async function titleFormChoices(
 		certifications: (await choices("certification")).map(choiceFrom),
 		languages: (await choices("language")).map(choiceFrom),
 		categories: (await choices("category")).map(choiceFrom),
+		countries: (await choices("country")).map(choiceFrom),
 	};
 }
 
@@ -403,6 +408,8 @@ export type TitleDetails = {
 	mainLanguageCode: string | null;
 	/** The Categories it's in, in order. */
 	categoryCodes: string[];
+	/** The Countries it was made in, by ISO code: at least one. */
+	countryCodes: string[];
 	/** The film or series Staff picked on TMDB as the Title, or null for none. */
 	tmdbMatch: TmdbMatch | null;
 };
@@ -462,6 +469,7 @@ export async function addTitle(
 		}
 		await setMainLanguage(trx, titleNumber, details.mainLanguageCode);
 		await setCategories(trx, titleNumber, details.categoryCodes);
+		await setCountries(trx, titleNumber, details.countryCodes);
 		await creditFromTmdb(trx, titleNumber, matchDetails);
 		return { added: true, titleNumber };
 	});
@@ -520,9 +528,9 @@ export type TitleUpdated =
 
 /**
  * Changes the Title with this Title number as the Title form has it: everything but its Title
- * number, which never changes. Its sort title follows its name. Its second title, keywords,
- * Countries and other Languages, which aren't on the form, stay as they were. Refused, changing
- * nothing, if it would leave a Title spoken in other Languages without a main one.
+ * number, which never changes. Its sort title follows its name. Its second title, keywords and
+ * other Languages, which aren't on the form, stay as they were. Refused, changing nothing, if it
+ * would leave a Title spoken in other Languages without a main one.
  *
  * A new TMDB match gives it TMDB's poster, and TMDB's credits in place of the old match's, so
  * nothing changes if TMDB doesn't answer. With no match it has neither. A match that doesn't
@@ -576,6 +584,7 @@ export async function updateTitle(
 			.execute();
 		await setMainLanguage(trx, titleNumber, details.mainLanguageCode);
 		await setCategories(trx, titleNumber, details.categoryCodes);
+		await setCountries(trx, titleNumber, details.countryCodes);
 		if (matchChanged) {
 			await creditFromTmdb(trx, titleNumber, matchDetails);
 		}
@@ -646,6 +655,30 @@ async function setCategories(
 			)
 			.execute();
 	}
+}
+
+/**
+ * Makes these the Countries a Title was made in, and no others. The database refuses to commit a
+ * Title made in none.
+ */
+async function setCountries(
+	trx: Transaction<DB>,
+	titleNumber: number,
+	countryCodes: string[],
+): Promise<void> {
+	await trx
+		.deleteFrom("title_country")
+		.where("title_number", "=", titleNumber)
+		.execute();
+	await trx
+		.insertInto("title_country")
+		.values(
+			countryCodes.map((code) => ({
+				title_number: titleNumber,
+				country_code: code,
+			})),
+		)
+		.execute();
 }
 
 /** Text as typed, without spaces at either end, or null if nothing was. */

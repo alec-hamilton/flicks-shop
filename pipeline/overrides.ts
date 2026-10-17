@@ -271,6 +271,32 @@ const languageDecisions: OverrideFile = {
   },
 };
 
+/**
+ * Each row gives a Title a Country it was made in, by the Country's ISO code, beside any legacy
+ * gives it. A Title can have several rows, one for each Country.
+ */
+const countryDecisions: OverrideFile = {
+  file: "title-countries.csv",
+  columns: ["Title number", "ISO code"],
+  table: "override_country_decision",
+  tableColumns: { title_number: "integer", country_code: "text" },
+  read: (fields) => {
+    if (Object.values(fields).every((field) => field.trim() === "")) {
+      return null;
+    }
+    const titleNumber = readTitleNumber(fields["Title number"]);
+    if (typeof titleNumber !== "number") {
+      return titleNumber;
+    }
+    // ISO codes are uppercase, as the Country list has them.
+    const countryCode = fields["ISO code"].trim().toUpperCase();
+    if (countryCode === "") {
+      return { problem: "ISO code is blank" };
+    }
+    return { values: { title_number: titleNumber, country_code: countryCode } };
+  },
+};
+
 /** The kinds of lookup with placeholders, as the placeholder list names them. */
 const placeholderLookupKinds = ["Category", "Role"];
 
@@ -555,9 +581,9 @@ const shelfCheckDecisions: OverrideFile = {
 
 /**
  * Every override file, in the order overrides apply: Title merges, junk and keep decisions,
- * credit and person decisions, Language decisions, TMDB decisions, then website-edit
- * decisions. The transform's steps apply each where it belongs, in that order, so a decision
- * meets the catalogue the earlier ones made. Website-edit decisions don't exist yet.
+ * credit and person decisions, Language decisions, Country decisions, TMDB decisions, then
+ * website-edit decisions. The transform's steps apply each where it belongs, in that order, so a
+ * decision meets the catalogue the earlier ones made. Website-edit decisions don't exist yet.
  * Placeholder decisions only name lookups, which no other decision depends on.
  */
 const overrideFiles = [
@@ -568,6 +594,7 @@ const overrideFiles = [
   personDecisions,
   creditDecisions,
   languageDecisions,
+  countryDecisions,
   tmdbMatches,
   placeholderDecisions,
 ];

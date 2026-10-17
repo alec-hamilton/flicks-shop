@@ -62,6 +62,7 @@ function EditTitle() {
 					review: title.review ?? "",
 					mainLanguageCode: title.mainLanguage?.code ?? null,
 					categoryCodes: title.categories.map((category) => category.code),
+					countryCodes: title.countries.map((country) => country.code),
 					tmdbMatch: title.tmdbMatch,
 				}}
 				posterPath={title.posterPath}

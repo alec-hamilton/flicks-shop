@@ -238,9 +238,7 @@ describe("transform", () => {
       await runTransform();
 
       expect((await titles()).map((t) => t.title_number)).toEqual([1]);
-      expect(await rejects()).toEqual([
-        { source_table: "legacy.title", source_key: "2", reason },
-      ]);
+      expect(await leftOut("legacy.title", "rejected_row")).toEqual([["2", reason]]);
     });
 
     it("should reject a Title whose number is not positive", async () => {
@@ -251,12 +249,8 @@ describe("transform", () => {
 
       await runTransform();
 
-      expect(await rejects()).toEqual([
-        {
-          source_table: "legacy.title",
-          source_key: "-3",
-          reason: "Title number is not positive",
-        },
+      expect(await leftOut("legacy.title", "rejected_row")).toEqual([
+        ["-3", "Title number is not positive"],
       ]);
     });
 
@@ -547,6 +541,7 @@ describe("transform", () => {
             legacyNationality(1, 1234, "GB"),
             legacyNationality(2, 1235, "gb"),
             legacyNationality(3, 1235, "US"),
+            legacyNationality(4, 5679, "GB"),
           ],
           language: legacyLanguages,
           // 1234's one Release marks English as main, and 1235's two mark French. 5678 has none.
@@ -596,6 +591,8 @@ describe("transform", () => {
       expect(countries).toEqual([
         { title_number: 1234, country_code: "GB" },
         { title_number: 1234, country_code: "US" },
+        // A Title with no Countries of its own takes those of the Title merged into it.
+        { title_number: 5678, country_code: "GB" },
       ]);
       const { rows: languages } = await db.query(
         "select * from public.title_language order by title_number, language_code"
@@ -624,7 +621,7 @@ describe("transform", () => {
           }),
           expect.objectContaining({
             source: "legacy.nationality",
-            written: 2,
+            written: 3,
             dropped: { "Duplicate Country of the same Title": 1 },
             rejected: {},
           }),
@@ -1309,7 +1306,7 @@ describe("transform", () => {
               file: "junk-titles.csv",
               row: null,
               problem:
-                "Not an override file: they are possible-duplicate-titles.csv, junk-title-names.csv, bug-title-numbers.csv, junk-looking-titles-with-copies.csv, possible-duplicate-people.csv, duplicate-credits.csv, language-disagreements.csv, tmdb-matches.csv and placeholder-lookups.csv",
+                "Not an override file: they are possible-duplicate-titles.csv, junk-title-names.csv, bug-title-numbers.csv, junk-looking-titles-with-copies.csv, possible-duplicate-people.csv, duplicate-credits.csv, language-disagreements.csv, title-countries.csv, tmdb-matches.csv and placeholder-lookups.csv",
             },
           ],
         ],
@@ -1380,6 +1377,8 @@ describe("transform", () => {
           { source_table: "legacy.title", source_key: "2719", reason: "Title has no name" },
           { source_table: "legacy.release", source_key: "11", reason: "Title number is not a Title" },
           { source_table: "legacy.item", source_key: "2719-XA", reason: "Release was rejected" },
+          // Its Country.
+          { source_table: "legacy.nationality", source_key: "1", reason: "Title number is not a Title" },
         ]);
         expect(reviewLists[junkList].split("\n").slice(1)).toEqual([
           "2719,,,Name is blank,1,0,2719-XA,Keep,",
@@ -3988,6 +3987,133 @@ describe("transform", () => {
         })
       );
     });
+
+    it("should fail the run on Titles left with no Country, naming them", async () => {
+      await loadStagingFixture(
+        db,
+        withCopies([], {
+          title: [
+            legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" }),
+            legacyTitle({ titleid: 5678, title1: "BRIEF ENCOUNTER" }),
+            legacyTitle({ titleid: 9012, title1: "ODD MAN OUT" }),
+          ],
+          country: legacyCountries,
+          nationality: [
+            legacyNationality(1, 1234, "GB"),
+            // Not a Country, so it leaves its Title with none.
+            legacyNationality(2, 9012, "ZZ"),
+          ],
+        })
+      );
+
+      const { exitCode, report, summary } = await runTransform();
+
+      expect(exitCode).toBe(1);
+      expect(report.checks).toContainEqual({
+        name: "Every Title has at least one Country",
+        passed: false,
+        failures: 2,
+        examples: ["5678", "9012"],
+      });
+      expect(summary).toContain(
+        "FAIL  Every Title has at least one Country: 2 failing, e.g. 5678, 9012"
+      );
+      // The run commits what it wrote, for the report to account for.
+      expect(await titleCountries()).toEqual([[1234, "GB"]]);
+    });
+
+    const countryDecisions = "title-countries.csv";
+
+    it("should give each Title the Countries the Country override file names by ISO code, beside those legacy gives it", async () => {
+      await loadStagingFixture(
+        db,
+        withCopies([], {
+          country: legacyCountries,
+          nationality: [legacyNationality(1, 1234, "GB")],
+        })
+      );
+
+      const { exitCode, report } = await runTransform({
+        [countryDecisions]: "Title number,ISO code\n5678,us\n5678, gb-wls \n1234,GB\n1234,AT\n,\n",
+      });
+
+      expect(exitCode).toBe(0);
+      expect(report.invalidOverrides).toEqual([]);
+      expect(await titleCountries()).toEqual([
+        [1234, "AT"],
+        [1234, "GB"],
+        [5678, "GB-WLS"],
+        [5678, "US"],
+      ]);
+      // Only legacy's links are legacy's to account for.
+      expect(report.tables).toContainEqual({
+        source: "legacy.nationality",
+        target: "public.title_country",
+        read: 1,
+        written: 1,
+        dropped: {},
+        rejected: {},
+        difference: 0,
+        balanced: true,
+      });
+    });
+
+    it.each([
+      [
+        "naming an unknown Title",
+        "Title number,ISO code\n99,US\n",
+        [{ file: countryDecisions, row: 2, problem: "Title 99 is not in the catalogue" }],
+      ],
+      [
+        "naming a merged Title",
+        "Title number,ISO code\n9012,US\n",
+        [{ file: countryDecisions, row: 2, problem: "Title 9012 is merged into Title 1234" }],
+      ],
+      [
+        "naming an unknown ISO code",
+        "Title number,ISO code\n1234,zz\n",
+        [{ file: countryDecisions, row: 2, problem: 'ISO code "ZZ" is not a Country\'s' }],
+      ],
+      [
+        "with a blank ISO code",
+        "Title number,ISO code\n1234, \n",
+        [{ file: countryDecisions, row: 2, problem: "ISO code is blank" }],
+      ],
+      [
+        "with no ISO code column",
+        "Title number,Country\n1234,US\n",
+        [{ file: countryDecisions, row: 1, problem: "No ISO code column" }],
+      ],
+    ])(
+      "should fail the run on a Country decision %s, naming the file and row",
+      async (_, file, invalidOverrides) => {
+        await loadStagingFixture(
+          db,
+          withCopies([], {
+            title: [
+              legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" }),
+              legacyTitle({ titleid: 5678, title1: "BRIEF ENCOUNTER" }),
+              legacyTitle({ titleid: 9012, title1: "THE THIRD MAN" }),
+            ],
+            country: legacyCountries,
+            nationality: [legacyNationality(1, 1234, "GB"), legacyNationality(2, 5678, "GB")],
+          })
+        );
+
+        const { exitCode, report } = await runTransform({
+          "possible-duplicate-titles.csv": "Title number,Decision\n9012,1234\n",
+          [countryDecisions]: file,
+        });
+
+        expect(exitCode).toBe(1);
+        expect(report.invalidOverrides).toEqual(invalidOverrides);
+        // An invalid decision decides nothing.
+        expect(await titleCountries()).toEqual([
+          [1234, "GB"],
+          [5678, "GB"],
+        ]);
+      }
+    );
 
     it("should reject a legacy Country with a blank code", async () => {
       await loadStagingFixture(db, {
@@ -8601,7 +8727,8 @@ describe("transform", () => {
         ["legacy.setting", 0],
         ["legacy.titlecategory", 0],
         ["legacy.country", 0],
-        ["legacy.nationality", 0],
+        // Each Title's Country, which every fixture Title has.
+        ["legacy.nationality", 2],
         ["legacy.role", 0],
         ["legacy.person", 0],
         ["legacy.titleperson", 0],

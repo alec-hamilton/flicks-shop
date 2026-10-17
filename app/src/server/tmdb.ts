@@ -113,6 +113,11 @@ export type TmdbFilmDetails = {
 	poster_path: string | null;
 	/** YYYY-MM-DD, or empty when TMDB doesn't know it. */
 	release_date: string;
+	/**
+	 * TMDB's codes for the countries it was made in: ISO 3166-1 codes, e.g. GB, or TMDB's own for a
+	 * former country, e.g. YU (ADR-0008).
+	 */
+	origin_country: string[];
 	credits: TmdbCredits;
 	/** Its releases, by country. */
 	release_dates: { results: TmdbCountryReleases[] };
@@ -127,6 +132,11 @@ export type TmdbSeriesDetails = {
 	poster_path: string | null;
 	/** YYYY-MM-DD, or empty when TMDB doesn't know it. */
 	first_air_date: string;
+	/**
+	 * TMDB's codes for the countries it was made in: ISO 3166-1 codes, e.g. GB, or TMDB's own for a
+	 * former country, e.g. YU (ADR-0008).
+	 */
+	origin_country: string[];
 	credits: TmdbCredits;
 	/** Its ratings, by country. */
 	content_ratings: { results: TmdbContentRating[] };

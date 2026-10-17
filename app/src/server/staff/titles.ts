@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
 	categoryCodes,
+	countryCodes,
 	newTitleNumber,
 	starRating,
 	titleName,
@@ -44,16 +45,19 @@ export const searchTmdb = staffFn({ method: "GET" })
 	);
 
 /**
- * The Certificate TMDB has for a TMDB match's UK release, offered as the Title's when Staff pick
- * the match, if the shop has that Certificate.
+ * What picking a TMDB match fills in beyond what its search result has: the Certificate of its UK
+ * release and the Countries it was made in, as far as the shop has them.
  */
-export const tmdbCertificate = staffFn({ method: "GET" })
+export const tmdbPickDetails = staffFn({ method: "GET" })
 	.validator(z.object({ tmdbMatch }))
 	.handler(({ data, context }) =>
-		tmdbLookup.tmdbCertificate(context.db, context.tmdb, data.tmdbMatch),
+		tmdbLookup.tmdbPickDetails(context.db, context.tmdb, data.tmdbMatch),
 	);
 
-/** A Title's details, as the Title form has Staff type them. Only its name is needed. */
+/**
+ * A Title's details, as the Title form has Staff type them. Only its name and the Countries it was
+ * made in are needed.
+ */
 const titleDetails = {
 	name: titleName,
 	yearMade: yearMade.nullable(),
@@ -62,6 +66,7 @@ const titleDetails = {
 	review: z.string(),
 	mainLanguageCode: z.string().nullable(),
 	categoryCodes,
+	countryCodes,
 	tmdbMatch: tmdbMatch.nullable(),
 };
 

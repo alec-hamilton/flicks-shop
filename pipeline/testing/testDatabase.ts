@@ -14,6 +14,7 @@ import {
   type StagingRow,
 } from "../staging";
 import type { Clock, TmdbClient } from "../tmdb";
+import { legacyNationality } from "./fixtures";
 import { fakeClock } from "./tmdb";
 
 export function testDatabaseUrl(): string {
@@ -58,7 +59,8 @@ export const fixtureAsOf: AsOf = {
 
 /**
  * Replaces both staging schemas with exactly the fixtures' rows, the legacy data as of
- * `fixtureAsOf`.
+ * `fixtureAsOf`. A legacy fixture with no Title–Country links (`nationality`) of its own links
+ * each of its Titles to Britain, as every Title must be made in a Country.
  */
 export async function loadStagingFixture(
   client: Client,
@@ -66,7 +68,7 @@ export async function loadStagingFixture(
   website: WebsiteFixture = {}
 ): Promise<void> {
   for (const [schema, fixture] of [
-    ["legacy", legacy],
+    ["legacy", withCountries(legacy)],
     ["website", website],
   ] as const) {
     await createStaging(client, schema);
@@ -75,6 +77,22 @@ export async function loadStagingFixture(
     }
   }
   await recordAsOf(client, fixtureAsOf);
+}
+
+/**
+ * A legacy fixture with each of its Titles linked to Britain, under the old system's code for it,
+ * unless it has Title–Country links of its own.
+ */
+function withCountries(legacy: LegacyFixture): LegacyFixture {
+  if (legacy.nationality) {
+    return legacy;
+  }
+  return {
+    ...legacy,
+    nationality: (legacy.title ?? []).map((title, index) =>
+      legacyNationality(index + 1, title.titleid as number, "GB")
+    ),
+  };
 }
 
 export interface TransformRun {

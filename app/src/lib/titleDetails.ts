@@ -63,6 +63,14 @@ export const categoryCodes = z
 		message: "A Title is in each Category once.",
 	});
 
+/** The Countries a Title was made in, by ISO code, each once: at least one, in no order. */
+export const countryCodes = z
+	.array(z.string())
+	.min(1, "Choose the Country it was made in.")
+	.refine((codes) => new Set(codes).size === codes.length, {
+		message: "A Title is made in each Country once.",
+	});
+
 /**
  * A Title's Categories, in order, with one moved a place up or down, past the one next to it.
  * One already first or last stays where it is.

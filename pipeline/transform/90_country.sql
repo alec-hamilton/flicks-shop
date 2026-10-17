@@ -91,3 +91,42 @@ select title_number, country_code
   from country_link_candidate
  where drop_rule is null and reject_reason is null
  order by title_number, country_code;
+
+-- Country decisions (overrides/title-countries.csv), in their slot of the override order: each
+-- gives a Title a Country it was made in, by its ISO code, beside those legacy gives it, so a
+-- Title legacy gives none can have one. An invalid decision is recorded and fails the run; it
+-- decides nothing.
+create temp table country_decision on commit drop as
+select
+  d.*,
+  case
+    when m.old_title_number is not null
+      then format('Title %s is merged into Title %s', d.title_number, m.surviving_title_number)
+    when not exists (select 1 from public.title t where t.title_number = d.title_number)
+      then format('Title %s is not in the catalogue', d.title_number)
+    when not exists (select 1 from country_list l where l.code = d.country_code)
+      then format('ISO code "%s" is not a Country''s', d.country_code)
+  end as problem
+from override_country_decision d
+left join public.title_merge m on m.old_title_number = d.title_number;
+
+insert into pipeline.invalid_override (file, row_in_file, problem)
+select file, row_in_file, problem
+  from country_decision
+ where problem is not null
+ order by file, row_in_file;
+
+-- A Country legacy already gives the Title is its once, and legacy's.
+with decided as (
+  insert into public.title_country (title_number, country_code)
+  select distinct title_number, country_code
+    from country_decision
+   where problem is null
+   order by title_number, country_code
+  on conflict do nothing
+  returning title_number, country_code
+)
+insert into pipeline.decided_title_country (title_number, country_code)
+select title_number, country_code
+  from decided
+ order by title_number, country_code;
