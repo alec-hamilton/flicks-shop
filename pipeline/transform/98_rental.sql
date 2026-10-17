@@ -49,8 +49,13 @@ resolved as (
     l.source_row
   from labelled l
   left join shop.member sm on sm.id = l.memberid
-  -- The clean Copy of the same label, trimmed and uppercased, whose Release names the Title.
-  left join public.copy c on c.label = l.label
+  -- The clean Copy of the same label, trimmed and uppercased, whose Release names the Title,
+  -- unless the Rental is an earlier disc's, whose Copy the old system deleted. One still open
+  -- keeps the Copy all the same, so that the rules for open Rentals below decide it, rather than
+  -- ending it as Never returned for having no Copy.
+  left join public.copy c
+    on c.label = l.label
+   and (l.indate is null or not pg_temp.of_an_earlier_disc(l.outdate::date, c.bought_date))
   left join public.release r on r.id = c.release_id
   -- Otherwise the history-only exception to "labels are free text": the Title number the label
   -- starts with, written as the shop writes Title numbers, or the Title that survives it if it was

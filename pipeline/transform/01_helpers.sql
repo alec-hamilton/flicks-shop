@@ -50,6 +50,16 @@ language sql immutable as $$
   select local_time at time zone 'Europe/London'
 $$;
 
+-- Whether a Rental or note legacy recorded on `day`, in the shop's local time, is an earlier
+-- disc's: the old system reused the labels of Copies it deleted, so one from more than a week
+-- before the bought date of the Copy now labelled so wasn't of that Copy. A week allows for a
+-- bought date typed in late. Never when either day is unknown. pipeline/reconciliation.ts states
+-- this again for the report, so a change here goes there too.
+create or replace function pg_temp.of_an_earlier_disc(day date, bought_date date) returns boolean
+language sql immutable as $$
+  select coalesce(day < bought_date - 7, false)
+$$;
+
 -- A day as the 1997–2001 system recorded it, a count of days from 31 December 1967, as a date.
 create or replace function pg_temp.old_system_day(days integer) returns date
 language sql immutable as $$

@@ -23,6 +23,7 @@ with linked as (
     end as classified_as,
     -- The clean Copy of the same label, trimmed and uppercased, as for Rentals.
     c.id as copy_id,
+    c.bought_date,
     sm.id is not null as member_written,
     to_jsonb(s) as source_row
   from legacy.note s
@@ -42,6 +43,10 @@ classified as (
       when pg_temp.clean_text(l.notes) is null then 'blank note'
       when l.classified_as = 'notice board' then 'notice-board note'
       when l.classified_as = 'copy' and l.copy_id is null then 'Copy not in catalogue'
+      -- About an earlier disc with the label, which the old system deleted, so likewise.
+      when l.classified_as = 'copy'
+       and pg_temp.of_an_earlier_disc(l.createdate::date, l.bought_date)
+        then 'Copy note from over a week before its Copy was bought'
       when l.classified_as = 'deleted member' then 'Member deleted'
       -- Nothing left for it to go on.
       when l.classified_as = 'member' and coalesce(l.memberid, -1) = -1 then 'no Member'

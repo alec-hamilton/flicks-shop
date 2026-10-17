@@ -156,10 +156,20 @@ export interface Rentals {
   /** Rentals of a Copy in the catalogue. */
   withCopy: number;
   /**
+   * Of those, Rentals from 2001 onwards open in legacy though they went out over a week before
+   * their Copy was bought, so kept on it rather than taken as an earlier disc's.
+   */
+  openFromBeforeCopyBought: number;
+  /**
    * Rentals from 2001 onwards of a Copy no longer in the catalogue, which take their Title from
    * its label.
    */
   withoutCopy: number;
+  /**
+   * Of those, Rentals of an earlier disc with the label of a Copy in the catalogue: they went out
+   * over a week before that Copy was bought.
+   */
+  ofAnEarlierDisc: number;
   out: number;
   /** Rentals from 2001 onwards ended as Never returned. */
   neverReturned: number;
@@ -720,8 +730,17 @@ async function rentals(client: ClientBase): Promise<Rentals> {
   const { rows } = await client.query(
     `select count(*)::int as count,
             count(x.copy_id)::int as "withCopy",
+            -- An earlier disc's, as pg_temp.of_an_earlier_disc in transform/01_helpers.sql has it.
+            count(*) filter (where s.indate is null and s.outdate::date < c.bought_date - 7)::int
+              as "openFromBeforeCopyBought",
             count(*) filter (where x.copy_id is null and x.provenance = 'legacy_2001_onwards')::int
               as "withoutCopy",
+            -- No other Rental with no Copy has a Copy's label, which would have taken it.
+            count(*) filter (where x.copy_id is null
+                               and x.provenance = 'legacy_2001_onwards'
+                               and exists (select 1 from public.copy labelled
+                                            where labelled.label = upper(x.copy_label)))::int
+              as "ofAnEarlierDisc",
             count(*) filter (where x.ending is null)::int as out,
             count(*) filter (where x.ending = 'never_returned'
                                and x.provenance = 'legacy_2001_onwards')::int as "neverReturned",
@@ -758,7 +777,8 @@ async function rentals(client: ClientBase): Promise<Rentals> {
             ) as "pre2001"
        from shop.rental x
        left join legacy.member_rental s
-         on s.rentalid = x.id and x.provenance = 'legacy_2001_onwards'`
+         on s.rentalid = x.id and x.provenance = 'legacy_2001_onwards'
+       left join public.copy c on c.id = x.copy_id`
   );
   return rows[0];
 }

@@ -7001,6 +7001,104 @@ describe("transform", () => {
       ]);
     });
 
+    it("should give a Rental that went out over a week before its Copy was bought no Copy, as an earlier disc's with the same label, taking its Title from the label", async () => {
+      // In British Summer Time, so the day in Bristol starts an hour before the day in UTC.
+      const out = (outdate: string) => ({
+        outdate,
+        duedate: "2019-07-10 00:00:00",
+        indate: "2019-07-05 10:00:00",
+      });
+      await loadStagingFixture(
+        db,
+        withMembers({
+          item: [
+            legacyItem({ itemid: "1234-XA", releaseid: 10, boughtdate: "2019-07-10 00:00:00" }),
+            legacyItem({ itemid: "1234-XB", releaseid: 10, boughtdate: null }),
+            // Relabelled: its label names 1234, but its Release is 5678's.
+            legacyItem({ itemid: "1234-XC", releaseid: 20, boughtdate: "2019-07-10 00:00:00" }),
+          ],
+          member_rental: [
+            // 8 days before, in Bristol.
+            legacyMemberRental({ rentalid: 1, itemid: "1234-xa ", ...out("2019-07-02 23:30:00") }),
+            // 7 days before in Bristol, though 8 in UTC: a bought date typed in late.
+            legacyMemberRental({ rentalid: 2, itemid: "1234-XA", ...out("2019-07-03 00:30:00") }),
+            // A Copy with no bought date keeps all its Rentals.
+            legacyMemberRental({ rentalid: 3, itemid: "1234-XB", ...out("2019-07-02 23:30:00") }),
+            legacyMemberRental({ rentalid: 4, itemid: "1234-XC", ...out("2019-07-02 23:30:00") }),
+          ],
+        })
+      );
+
+      const { exitCode } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(
+        (await rentals()).map((r) => [r.id, r.title_number, r.copy, r.copy_label, r.ending])
+      ).toEqual([
+        [1, 1234, null, "1234-xa", "returned"],
+        [2, 1234, "1234-XA", "1234-XA", "returned"],
+        [3, 1234, "1234-XB", "1234-XB", "returned"],
+        [4, 1234, null, "1234-XC", "returned"],
+      ]);
+    });
+
+    it("should keep an open Rental on its Copy, Out, though it went out over a week before the Copy was bought", async () => {
+      await loadStagingFixture(
+        db,
+        withMembers({
+          item: [
+            legacyItem({ itemid: "1234-XA", releaseid: 10, boughtdate: "2026-10-07 00:00:00" }),
+          ],
+          member_rental: [
+            legacyMemberRental({ rentalid: 1, itemid: "1234-XA", ...outRecently, indate: null }),
+          ],
+        })
+      );
+
+      const { exitCode } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect((await rentals()).map((r) => [r.id, r.copy, r.ending])).toEqual([
+        [1, "1234-XA", null],
+      ]);
+    });
+
+    it("should report how many Rentals are an earlier disc's, and how many open ones it kept on their Copy though they went out over a week before it was bought", async () => {
+      await loadStagingFixture(
+        db,
+        withMembers({
+          item: [
+            legacyItem({ itemid: "1234-XA", releaseid: 10, boughtdate: "2026-10-07 00:00:00" }),
+          ],
+          member_rental: [
+            legacyMemberRental({ rentalid: 1, itemid: "1234-XA" }),
+            legacyMemberRental({ rentalid: 2, itemid: "1234-XA", ...outRecently, indate: null }),
+            // Hard-deleted.
+            legacyMemberRental({ rentalid: 3, itemid: "1234-XZ" }),
+          ],
+        })
+      );
+
+      const { report, summary } = await runTransform();
+
+      expect(report.rentals).toEqual(
+        expect.objectContaining({
+          withCopy: 1,
+          withoutCopy: 2,
+          ofAnEarlierDisc: 1,
+          openFromBeforeCopyBought: 1,
+        })
+      );
+      expect(summary).toContain(
+        [
+          "  1 of a Copy in the catalogue",
+          "    1 open in legacy, though it went out over a week before its Copy was bought",
+          "  2 of a Copy no longer in it, under its label's Title",
+          "    1 an earlier disc's, out over a week before the Copy with its label was bought",
+        ].join("\n")
+      );
+    });
+
     it("should give a Rental of a merged Title the Title that survives it, with a Copy or without", async () => {
       await loadStagingFixture(
         db,
@@ -7239,7 +7337,9 @@ describe("transform", () => {
       expect(report.rentals).toEqual({
         count: 5,
         withCopy: 4,
+        openFromBeforeCopyBought: 0,
         withoutCopy: 1,
+        ofAnEarlierDisc: 0,
         pre2001: { count: 0, neverReturned: 0, returnedBeforeOut: 0 },
         out: 1,
         neverReturned: 2,
@@ -7254,7 +7354,9 @@ describe("transform", () => {
           "Rentals",
           "  5 Rentals",
           "  4 of a Copy in the catalogue",
+          "    0 open in legacy, though it went out over a week before its Copy was bought",
           "  1 of a Copy no longer in it, under its label's Title",
+          "    0 an earlier disc's, out over a week before the Copy with its label was bought",
           "  1 Out",
           "  2 Never returned",
           "  Returned before going out, so taken as returned then: 1 on the same day, 1 on an earlier day",
@@ -7953,7 +8055,9 @@ describe("transform", () => {
         expect(report.rentals).toEqual({
           count: 4,
           withCopy: 1,
+          openFromBeforeCopyBought: 0,
           withoutCopy: 0,
+          ofAnEarlierDisc: 0,
           out: 0,
           // Only those from 2001 onwards: the pre-2001 ones are counted on their own.
           neverReturned: 0,
@@ -8324,6 +8428,40 @@ describe("transform", () => {
         expect.objectContaining({
           source: "legacy.note",
           dropped: { "Copy not in catalogue": 1 },
+          balanced: true,
+        })
+      );
+    });
+
+    it("should drop a note with Member -1 written over a week before its Copy was bought, as an earlier disc's", async () => {
+      // 1234-XA was bought on 15 September 2005.
+      const aboutCopy = { memberid: -1, itemid: "1234-XA" };
+      await loadStagingFixture(
+        db,
+        withRentals({
+          note: [
+            legacyNote({ noteid: 1, ...aboutCopy, createdate: "2005-09-07 18:00:00" }),
+            // A bought date typed in late.
+            legacyNote({ noteid: 2, ...aboutCopy, createdate: "2005-09-08 09:00:00" }),
+            legacyNote({ noteid: 3, ...aboutCopy, createdate: null }),
+          ],
+        })
+      );
+
+      const { exitCode, report } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect((await notes()).map((n) => [n.id, n.copy])).toEqual([
+        [2, "1234-XA"],
+        [3, "1234-XA"],
+      ]);
+      expect(await leftOut("legacy.note", "dropped_row")).toEqual([
+        ["1", "Copy note from over a week before its Copy was bought"],
+      ]);
+      expect(report.tables).toContainEqual(
+        expect.objectContaining({
+          source: "legacy.note",
+          dropped: { "Copy note from over a week before its Copy was bought": 1 },
           balanced: true,
         })
       );

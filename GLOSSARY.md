@@ -59,7 +59,7 @@ One physical disc or tape of a Release that the shop owns. Copies are what get r
 _Avoid_: Item, tape, Vtape, stock
 
 **Copy label**:
-The code handwritten on a Copy, usually its Title number followed by letters, e.g. `1234-XA`. It is what staff read off the disc, so it only changes when the disc is physically relabelled.
+The code handwritten on a Copy, usually its Title number followed by letters, e.g. `1234-XA`. It is what staff read off the disc, so it only changes when the disc is physically relabelled. The shop never gives a label to another Copy, even after removing its Copy. The old system did, so a Rental it recorded can carry an earlier disc's label.
 _Avoid_: Item ID, tape number
 
 **Copy state**:
