@@ -171,7 +171,9 @@ function formatRentals(rentals: Rentals): string[] {
   const {
     count,
     withCopy,
+    openFromBeforeCopyBought,
     withoutCopy,
+    ofAnEarlierDisc,
     pre2001,
     out,
     neverReturned,
@@ -184,7 +186,11 @@ function formatRentals(rentals: Rentals): string[] {
   return [
     `  ${formatQuantity(count, "Rental")}`,
     `  ${formatCount(withCopy)} of a Copy in the catalogue`,
+    `    ${formatCount(openFromBeforeCopyBought)} open in legacy, though it went out over a week ` +
+      "before its Copy was bought",
     `  ${formatCount(withoutCopy)} of a Copy no longer in it, under its label's Title`,
+    `    ${formatCount(ofAnEarlierDisc)} an earlier disc's, out over a week before the Copy ` +
+      "with its label was bought",
     `  ${formatCount(out)} Out`,
     `  ${formatCount(neverReturned)} Never returned`,
     "  Returned before going out, so taken as returned then: " +
