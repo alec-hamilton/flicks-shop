@@ -111,12 +111,12 @@ records nothing, and the run names its file and row. A later list can change a d
   is left without one, and the report counts it by original language. `transform` never calls
   TMDB.
 - **`placeholder-lookups.csv`** (Lookup, Code, Decision). The review list of lookup rows the
-  pipeline recreated for codes legacy uses but has no row for, for the developer: the Category
-  codes Titles use that legacy has no Category for, and the Role IDs credits use that legacy
-  has no Role for. Each is flagged as a placeholder. A Category is named from the legacy
-  category backup where it can be, and Role 3 is Supporting, as the old system's
-  `sp_load_roles` created it; that name is the default. A Decision is the name to give it
-  instead. The Lookup and Code must name a placeholder; a Role's Code is its ID.
+  pipeline recreated for codes legacy uses but has no row for, for the developer: the Role IDs
+  credits use that legacy has no Role for. Each is flagged as a placeholder. Role 3 is
+  Supporting, as the old system's `sp_load_roles` created it; that name is the default. A
+  Decision is the name to give it instead. The Lookup must be Role and the Code must name a
+  placeholder, by its ID. There are no placeholder Categories: a Title–Category link whose code
+  no Category has is a deleted Category's, and is dropped (ADR-0010).
 
 The "Case and spacing collisions" list, for the developer, has no override file. It lists the
 legacy lookup rows whose codes collide once trimmed and uppercased, which became one row with
@@ -161,5 +161,5 @@ decisions, Language decisions, Country decisions, TMDB decisions, website-edit d
 member decisions. A later decision meets the catalogue the earlier ones made, and within their
 slot person decisions apply before credit decisions. So a later decision naming a Title merged
 into another is invalid, and the report names the surviving Title to decide about instead.
-Placeholder decisions only name lookups, which no other decision depends on, so they have no
+Placeholder decisions only name Roles, which no other decision depends on, so they have no
 slot of their own.

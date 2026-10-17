@@ -103,13 +103,12 @@ function formatPopularity(popularity: Popularity): string[] {
 }
 
 function formatCategories(categories: Categories): string[] {
-  const { linksMatched, placeholders, adult } = categories;
+  const { linksMatched, adult } = categories;
   return [
     "  Title–Category links by how their code matched a Category",
     ...Object.entries(linksMatched).map(
       ([matched, n]) => `    ${formatCount(n)}: ${matched}`
     ),
-    `  ${formatQuantity(placeholders, "placeholder Category", "placeholder Categories")}`,
     `  Adult Categories: ${adult.length > 0 ? adult.join(", ") : "none"}`,
   ];
 }

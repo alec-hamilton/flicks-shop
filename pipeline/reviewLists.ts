@@ -97,8 +97,10 @@ export const languageDisagreements: ReviewList = {
 };
 
 /**
- * Lookup rows the transform recreates for codes legacy uses but has no row for. The default is
- * the name it gives them, if any; a decision is the name to give one instead.
+ * Lookup rows the transform recreates for codes legacy uses but has no row for: Roles, for the
+ * Role IDs credits use that legacy has no Role for. The default is the name it gives them, if
+ * any; a decision is the name to give one instead. Not Categories: a link to a deleted Category
+ * is dropped instead (ADR-0010).
  */
 export const placeholderLookups: ReviewList = {
   name: "placeholder-lookups",

@@ -23,10 +23,6 @@ export interface Category {
   code: string;
   description: string | null;
   /**
-   * Recreated for a code legacy Titles use but legacy has no category for. Its description is recovered from the legacy category backup where it can be, or a reviewer's name for it.
-   */
-  placeholder: boolean;
-  /**
    * Listed among the categories to browse. Legacy Display.
    */
   shown_in_browse: boolean;
