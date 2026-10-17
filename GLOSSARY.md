@@ -19,7 +19,7 @@ A language a Title is spoken in. Each Title has one main language and may have o
 _Avoid_: Spoken
 
 **Category**:
-A grouping Titles are browsed by: a genre, a theme, a director or a member of staff's favourites. A Title can be in several, in order.
+A grouping Titles are browsed by: a genre, a theme, a director or a member of staff's favourites. A Title can be in several, in order. No two Categories share a name.
 _Avoid_: Genre, tag
 
 **Country**:
