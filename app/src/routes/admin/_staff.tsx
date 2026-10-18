@@ -44,6 +44,13 @@ function StaffLayout() {
 							Titles
 						</Link>
 						<Link
+							to="/admin/categories"
+							className="text-sm underline-offset-4 hover:underline"
+							activeProps={{ className: "font-semibold" }}
+						>
+							Categories
+						</Link>
+						<Link
 							to="/admin/overdue"
 							className="text-sm underline-offset-4 hover:underline"
 							activeProps={{ className: "font-semibold" }}

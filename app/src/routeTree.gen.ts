@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminStaffRouteImport } from './routes/admin/_staff'
 import { Route as AdminSignedOutRouteImport } from './routes/admin/signed-out'
 import { Route as AdminStaffIndexRouteImport } from './routes/admin/_staff/index'
+import { Route as AdminStaffCategoriesRouteImport } from './routes/admin/_staff/categories'
 import { Route as AdminStaffMissingRouteImport } from './routes/admin/_staff/missing'
 import { Route as AdminStaffOverdueRouteImport } from './routes/admin/_staff/overdue'
 import { Route as AdminStaffCopiesCopyLabelRouteImport } from './routes/admin/_staff/copies.$copyLabel'
@@ -42,6 +43,11 @@ const AdminSignedOutRoute = AdminSignedOutRouteImport.update({
 const AdminStaffIndexRoute = AdminStaffIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AdminStaffRoute,
+} as any)
+const AdminStaffCategoriesRoute = AdminStaffCategoriesRouteImport.update({
+  id: '/categories',
+  path: '/categories',
   getParentRoute: () => AdminStaffRoute,
 } as any)
 const AdminStaffMissingRoute = AdminStaffMissingRouteImport.update({
@@ -104,6 +110,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminStaffRouteWithChildren
   '/admin/signed-out': typeof AdminSignedOutRoute
+  '/admin/categories': typeof AdminStaffCategoriesRoute
   '/admin/missing': typeof AdminStaffMissingRoute
   '/admin/overdue': typeof AdminStaffOverdueRoute
   '/admin/': typeof AdminStaffIndexRoute
@@ -119,6 +126,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin/signed-out': typeof AdminSignedOutRoute
+  '/admin/categories': typeof AdminStaffCategoriesRoute
   '/admin/missing': typeof AdminStaffMissingRoute
   '/admin/overdue': typeof AdminStaffOverdueRoute
   '/admin': typeof AdminStaffIndexRoute
@@ -136,6 +144,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/admin/_staff': typeof AdminStaffRouteWithChildren
   '/admin/signed-out': typeof AdminSignedOutRoute
+  '/admin/_staff/categories': typeof AdminStaffCategoriesRoute
   '/admin/_staff/missing': typeof AdminStaffMissingRoute
   '/admin/_staff/overdue': typeof AdminStaffOverdueRoute
   '/admin/_staff/': typeof AdminStaffIndexRoute
@@ -154,6 +163,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/admin/signed-out'
+    | '/admin/categories'
     | '/admin/missing'
     | '/admin/overdue'
     | '/admin/'
@@ -169,6 +179,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/admin/signed-out'
+    | '/admin/categories'
     | '/admin/missing'
     | '/admin/overdue'
     | '/admin'
@@ -185,6 +196,7 @@ export interface FileRouteTypes {
     | '/'
     | '/admin/_staff'
     | '/admin/signed-out'
+    | '/admin/_staff/categories'
     | '/admin/_staff/missing'
     | '/admin/_staff/overdue'
     | '/admin/_staff/'
@@ -232,6 +244,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/admin/'
       preLoaderRoute: typeof AdminStaffIndexRouteImport
+      parentRoute: typeof AdminStaffRoute
+    }
+    '/admin/_staff/categories': {
+      id: '/admin/_staff/categories'
+      path: '/categories'
+      fullPath: '/admin/categories'
+      preLoaderRoute: typeof AdminStaffCategoriesRouteImport
       parentRoute: typeof AdminStaffRoute
     }
     '/admin/_staff/missing': {
@@ -308,6 +327,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AdminStaffRouteChildren {
+  AdminStaffCategoriesRoute: typeof AdminStaffCategoriesRoute
   AdminStaffMissingRoute: typeof AdminStaffMissingRoute
   AdminStaffOverdueRoute: typeof AdminStaffOverdueRoute
   AdminStaffIndexRoute: typeof AdminStaffIndexRoute
@@ -322,6 +342,7 @@ interface AdminStaffRouteChildren {
 }
 
 const AdminStaffRouteChildren: AdminStaffRouteChildren = {
+  AdminStaffCategoriesRoute: AdminStaffCategoriesRoute,
   AdminStaffMissingRoute: AdminStaffMissingRoute,
   AdminStaffOverdueRoute: AdminStaffOverdueRoute,
   AdminStaffIndexRoute: AdminStaffIndexRoute,

@@ -125,6 +125,11 @@ export function formatStars(stars: number): string {
 	return stars === 1 ? "1 star" : `${stars} stars`;
 }
 
+/** How many Titles there are, as Staff read it: 1 Title, 9,784 Titles. */
+export function formatTitleCount(titles: number): string {
+	return titles === 1 ? "1 Title" : `${titles.toLocaleString("en-GB")} Titles`;
+}
+
 /**
  * How often a Copy has been rented, as Staff read it: Never, Once, on 10 Mar 2006, or 136 times,
  * last on 10 Mar 2006, by the day it last went out, given as YYYY-MM-DD.
