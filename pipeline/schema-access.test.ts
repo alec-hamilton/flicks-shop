@@ -12,7 +12,6 @@ import { connectTestDatabase, loadStagingFixture } from "./testing/testDatabase"
 const expectedAccess: Record<string, "read" | "none"> = {
   "legacy.as_of": "none",
   "legacy.category": "none",
-  "legacy.category_poo": "none",
   "legacy.certification": "none",
   "legacy.country": "none",
   "legacy.format": "none",

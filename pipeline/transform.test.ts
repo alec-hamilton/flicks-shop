@@ -10,7 +10,6 @@ import {
   legacyAdultCategoryList,
   legacyCategories,
   legacyCategory,
-  legacyCategoryBackup,
   legacyCertification,
   legacyCertifications,
   legacyCountries,
@@ -3361,7 +3360,6 @@ describe("transform", () => {
           shown_in_browse: true,
           staff_favourite: false,
           adult: false,
-          placeholder: false,
         },
         {
           code: "AD",
@@ -3369,7 +3367,6 @@ describe("transform", () => {
           shown_in_browse: true,
           staff_favourite: true,
           adult: false,
-          placeholder: false,
         },
         {
           code: "APO",
@@ -3377,7 +3374,6 @@ describe("transform", () => {
           shown_in_browse: false,
           staff_favourite: false,
           adult: false,
-          placeholder: false,
         },
       ]);
       expect(report.tables).toContainEqual({
@@ -3393,17 +3389,27 @@ describe("transform", () => {
     });
 
     it("should mark the Categories the adult category list names as adult, and account for the list", async () => {
-      await loadStagingFixture(db, {
-        category: legacyCategories,
-        setting: [legacyAdultCategoryList("sc, DR ,")],
-      });
+      await loadStagingFixture(
+        db,
+        withCopies([], {
+          title: [legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" })],
+          category: legacyCategories,
+          // TC is a deleted Category's code, which a Title still uses.
+          setting: [legacyAdultCategoryList("sc, DR ,TC")],
+          titlecategory: [legacyTitleCategory(1, 1234, "TC", 1)],
+        })
+      );
 
       const { exitCode, report } = await runTransform();
 
       expect(exitCode).toBe(0);
-      expect(
-        (await categories()).filter((c) => c.adult).map((c) => c.code)
-      ).toEqual(["DR", "SC"]);
+      expect((await categories()).map((c) => [c.code, c.adult])).toEqual([
+        ["AA", false],
+        ["AH", false],
+        ["DR", true],
+        ["SC", true],
+        ["WA", false],
+      ]);
       expect(report.tables).toContainEqual({
         source: "legacy.setting",
         target: null,
@@ -3475,6 +3481,50 @@ describe("transform", () => {
           difference: 0,
           balanced: true,
         });
+      });
+
+      it("should drop every link to a deleted Category under a rule of its own, whatever its Title, leaving a Title with only such links in no Category", async () => {
+        await loadStagingFixture(db, {
+          ...withTitleCategories([
+            legacyTitleCategory(1, 1234, "DR", 1),
+            legacyTitleCategory(2, 1234, "bi ", 2),
+            legacyTitleCategory(3, 5678, "BI", 1),
+            legacyTitleCategory(4, 5678, "%#", 2),
+            legacyTitleCategory(5, 999, "ZZ", 1),
+            legacyTitleCategory(6, 2719, "BI", 1),
+            legacyTitleCategory(7, 1234, "WA", 3),
+          ]),
+          title: [
+            legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" }),
+            legacyTitle({ titleid: 5678, title1: "BRIEF ENCOUNTER" }),
+            // A junk Title with no Copies, dropped.
+            legacyTitle({ titleid: 2719, title1: null }),
+          ],
+        });
+
+        const { exitCode, report, summary } = await runTransform();
+
+        expect(exitCode).toBe(0);
+        expect((await categories()).map((c) => c.code)).toEqual(["AA", "AH", "DR", "SC", "WA"]);
+        // Its deleted Category's link took no place in the Title's order.
+        expect(await titleCategories()).toEqual([
+          [1234, "DR", 1],
+          [1234, "WA", 2],
+        ]);
+        expect(report.tables).toContainEqual({
+          source: "legacy.titlecategory",
+          target: "public.title_category",
+          read: 7,
+          written: 2,
+          dropped: { "Category link to a deleted Category": 5 },
+          rejected: {},
+          difference: 0,
+          balanced: true,
+        });
+        expect(summary).toContain("    dropped 5: Category link to a deleted Category");
+        expect(report.reviewLists).toContainEqual(
+          expect.objectContaining({ title: "Placeholder lookups", rows: 0 })
+        );
       });
 
       it("should keep each Title's category order as the old system listed it: unranked first, then by rank, then in the order they were added", async () => {
@@ -3586,7 +3636,7 @@ describe("transform", () => {
       });
     });
 
-    it("should report how each link's code matched a Category, the placeholders and the adult Categories", async () => {
+    it("should report how each link's code matched a Category, and the adult Categories", async () => {
       await loadStagingFixture(
         db,
         withCopies([], {
@@ -3616,11 +3666,10 @@ describe("transform", () => {
         linksMatched: {
           exactly: 2,
           "once trimmed and uppercased": 2,
-          "to a placeholder": 2,
-          "not at all": 1,
+          "dropped as a deleted Category's": 2,
+          "with no code": 1,
         },
-        placeholders: 2,
-        adult: ["SC", "TC"],
+        adult: ["SC"],
       });
       expect(summary).toContain(
         [
@@ -3628,202 +3677,10 @@ describe("transform", () => {
           "  Title–Category links by how their code matched a Category",
           "    2: exactly",
           "    2: once trimmed and uppercased",
-          "    2: to a placeholder",
-          "    1: not at all",
-          "  2 placeholder Categories",
-          "  Adult Categories: SC, TC",
+          "    2: dropped as a deleted Category's",
+          "    1: with no code",
+          "  Adult Categories: SC",
         ].join("\n")
-      );
-    });
-
-    describe("with codes legacy has no Category for", () => {
-      const placeholderList = "review-lists/developer/placeholder-lookups.csv";
-      const decisions = "placeholder-lookups.csv";
-
-      /**
-       * Titles 9, 1234 and 5678 linked to the unknown codes BI, TC and %#, which the category
-       * backup describes but for %#, and to ZZ from a Title that doesn't exist.
-       */
-      function withUnknownCodes(): LegacyFixture {
-        return withCopies([], {
-          title: [
-            legacyTitle({ titleid: 9, title1: "THE LADYKILLERS" }),
-            legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" }),
-            legacyTitle({ titleid: 5678, title1: "BRIEF ENCOUNTER" }),
-          ],
-          category: legacyCategories,
-          category_poo: [
-            legacyCategoryBackup("bi", "Black Interest"),
-            legacyCategoryBackup("BI ", "Black Interest"),
-            legacyCategoryBackup("TC", " Time Code"),
-            legacyCategoryBackup("DR", "Dramas"),
-          ],
-          setting: [legacyAdultCategoryList("SC,TC")],
-          titlecategory: [
-            legacyTitleCategory(1, 1234, "bi ", 1),
-            legacyTitleCategory(2, 5678, "BI", 1),
-            legacyTitleCategory(3, 9, "%#", 1),
-            legacyTitleCategory(4, 1234, "tc", 2),
-            legacyTitleCategory(5, 1234, "DR", 3),
-            legacyTitleCategory(6, 999, "ZZ", 1),
-          ],
-        });
-      }
-
-      /** Each placeholder Category, as [code, description, adult]. */
-      async function placeholders() {
-        return (await categories())
-          .filter((c) => c.placeholder)
-          .map((c) => [c.code, c.description, c.adult]);
-      }
-
-      it("should recreate each as a flagged placeholder Category, with the description the category backup recovers, and list it for the developer", async () => {
-        await loadStagingFixture(db, withUnknownCodes());
-
-        const { exitCode, report, summary, reviewLists } = await runTransform();
-
-        expect(exitCode).toBe(0);
-        expect(await placeholders()).toEqual([
-          ["%#", null, false],
-          ["BI", "Black Interest", false],
-          ["TC", "Time Code", true],
-          // Its only link is rejected, but its code still resolves.
-          ["ZZ", null, false],
-        ]);
-        expect(
-          (await categories()).filter((c) => c.placeholder)
-        ).toContainEqual({
-          code: "BI",
-          description: "Black Interest",
-          shown_in_browse: false,
-          staff_favourite: false,
-          adult: false,
-          placeholder: true,
-        });
-        expect(report.tables).toContainEqual({
-          source: "legacy.category",
-          target: "public.category",
-          read: 5,
-          written: 5,
-          dropped: {},
-          rejected: {},
-          difference: 0,
-          balanced: true,
-        });
-        expect(report.tables).toContainEqual({
-          source: "legacy.category_poo",
-          target: null,
-          read: 4,
-          written: 0,
-          dropped: {
-            "The category backup only recovers placeholder Categories' descriptions": 4,
-          },
-          rejected: {},
-          difference: 0,
-          balanced: true,
-        });
-        expect(report.tables).toContainEqual(
-          expect.objectContaining({
-            source: "legacy.titlecategory",
-            written: 5,
-            rejected: { "Title number is not a Title": 1 },
-            balanced: true,
-          })
-        );
-        expect(reviewLists[placeholderList]).toEqual(
-          [
-            "﻿Lookup,Code,Name from,Titles,Example Titles,Default,Decision",
-            "Category,%#,,1,9 THE LADYKILLERS,,",
-            "Category,BI,Category backup,2,1234 THE THIRD MAN; 5678 BRIEF ENCOUNTER,Black Interest,",
-            "Category,TC,Category backup,1,1234 THE THIRD MAN,Time Code,",
-            "Category,ZZ,,0,,,",
-            "",
-          ].join("\n")
-        );
-        expect(report.reviewLists).toContainEqual({
-          file: placeholderList,
-          title: "Placeholder lookups",
-          audience: "developer",
-          rows: 4,
-        });
-        expect(summary).toContain(`  ${placeholderList}: 4 rows, for the developer`);
-      });
-
-      it("should give a placeholder Category the name a saved decision gives it, on every later run", async () => {
-        await loadStagingFixture(db, withUnknownCodes());
-        const listed = await runTransform();
-        // A decision copied forward twice says the same thing twice.
-        const filledIn = listed.reviewLists[placeholderList]
-          .replace("THE LADYKILLERS,,", "THE LADYKILLERS,, Assorted ")
-          .concat("category,bi ,,,,,Black Cinema\n")
-          .concat("Category,BI,,,,,Black Cinema\n");
-
-        for (const later of [1, 2]) {
-          const run = await runTransform({ [decisions]: filledIn });
-
-          expect([later, run.exitCode]).toEqual([later, 0]);
-          expect(run.report.invalidOverrides).toEqual([]);
-          expect(await placeholders()).toEqual([
-            ["%#", "Assorted", false],
-            ["BI", "Black Cinema", false],
-            ["TC", "Time Code", true],
-            ["ZZ", null, false],
-          ]);
-          // Still listed, with the name it would have without a decision.
-          expect(run.reviewLists[placeholderList]).toEqual(
-            listed.reviewLists[placeholderList]
-          );
-        }
-      });
-
-      it.each([
-        [
-          "naming a Category that isn't a placeholder",
-          "Lookup,Code,Decision\nCategory,dr,Dramas\nCategory,QQ,Queer Cinema\n",
-          [
-            { file: decisions, row: 2, problem: 'Category code "DR" is not a placeholder Category' },
-            { file: decisions, row: 3, problem: 'Category code "QQ" is not a placeholder Category' },
-          ],
-        ],
-        [
-          "naming a kind of lookup there are no placeholders of",
-          "Lookup,Code,Decision\nGenre,BI,Black Cinema\n",
-          [{ file: decisions, row: 2, problem: 'Lookup "Genre" is not Category or Role' }],
-        ],
-        [
-          "with a blank code",
-          "Lookup,Code,Decision\nCategory, ,Black Cinema\n",
-          [{ file: decisions, row: 2, problem: "Code is blank" }],
-        ],
-        [
-          "with no Code column",
-          "Lookup,Decision\nCategory,Black Cinema\n",
-          [{ file: decisions, row: 1, problem: "No Code column" }],
-        ],
-        [
-          "with contradictory rows",
-          "Lookup,Code,Decision\nCategory,BI,Black Cinema\ncategory,bi ,Black Cinema\nCategory,BI,Black Film\n",
-          [
-            { file: decisions, row: 2, problem: "Contradicts row 4" },
-            { file: decisions, row: 3, problem: "Contradicts row 4" },
-            { file: decisions, row: 4, problem: "Contradicts rows 2 and 3" },
-          ],
-        ],
-      ])(
-        "should fail the run on a placeholder decision %s, naming the file and row",
-        async (_, file, invalidOverrides) => {
-          await loadStagingFixture(db, withUnknownCodes());
-
-          const { exitCode, report } = await runTransform({ [decisions]: file });
-
-          expect(exitCode).toBe(1);
-          expect(report.invalidOverrides).toEqual(invalidOverrides);
-          // An invalid decision renames nothing.
-          expect(await placeholders()).toContainEqual(["BI", "Black Interest", false]);
-          expect((await categories()).map((c) => [c.code, c.description])).toContainEqual(
-            ["DR", "Drama"]
-          );
-        }
       );
     });
   });
@@ -4979,6 +4836,36 @@ describe("transform", () => {
           "Lookup,Code,Decision\nRole,SUP,Supporting\n",
           [{ file: decisions, row: 2, problem: 'Code "SUP" is not a whole number' }],
         ],
+        [
+          // A link to a deleted Category is dropped, so no Category is a placeholder (ADR-0010).
+          "naming a Category",
+          "Lookup,Code,Decision\nCategory,BI,Black Cinema\n",
+          [{ file: decisions, row: 2, problem: 'Lookup "Category" is not Role' }],
+        ],
+        [
+          "naming a kind of lookup there are no placeholders of",
+          "Lookup,Code,Decision\nGenre,BI,Black Cinema\n",
+          [{ file: decisions, row: 2, problem: 'Lookup "Genre" is not Role' }],
+        ],
+        [
+          "with a blank code",
+          "Lookup,Code,Decision\nRole, ,Supporting actor\n",
+          [{ file: decisions, row: 2, problem: "Code is blank" }],
+        ],
+        [
+          "with no Code column",
+          "Lookup,Decision\nRole,Supporting actor\n",
+          [{ file: decisions, row: 1, problem: "No Code column" }],
+        ],
+        [
+          "with contradictory rows",
+          "Lookup,Code,Decision\nRole,12,Cinematographer\nrole, 12 ,Cinematographer\nRole,12,Camera\n",
+          [
+            { file: decisions, row: 2, problem: "Contradicts row 4" },
+            { file: decisions, row: 3, problem: "Contradicts row 4" },
+            { file: decisions, row: 4, problem: "Contradicts rows 2 and 3" },
+          ],
+        ],
       ])(
         "should fail the run on a placeholder decision %s, naming the file and row",
         async (_, file, invalidOverrides) => {
@@ -5547,7 +5434,6 @@ describe("transform", () => {
         legacySpoken(5, 77, "GB"),
       ],
       category: [...legacyCategories, legacyCategory("dr ", "Dramas")],
-      category_poo: [legacyCategoryBackup("BI", "Black Interest")],
       setting: [legacyAdultCategoryList("SC,TC")],
       titlecategory: [
         legacyTitleCategory(1, 1, "WA", 2),
@@ -5635,7 +5521,7 @@ describe("transform", () => {
       expect.objectContaining({ title: "Language disagreements", rows: 1 })
     );
     expect(first.report.reviewLists).toContainEqual(
-      expect.objectContaining({ title: "Placeholder lookups", rows: 5 })
+      expect.objectContaining({ title: "Placeholder lookups", rows: 2 })
     );
     expect(first.report.reviewLists).toContainEqual(
       expect.objectContaining({ title: "Duplicate credits", rows: 1 })
@@ -8861,7 +8747,6 @@ describe("transform", () => {
         ["legacy.language", 0],
         ["legacy.spoken", 0],
         ["legacy.category", 0],
-        ["legacy.category_poo", 0],
         ["legacy.setting", 0],
         ["legacy.titlecategory", 0],
         ["legacy.country", 0],

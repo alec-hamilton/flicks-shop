@@ -297,28 +297,22 @@ const countryDecisions: OverrideFile = {
   },
 };
 
-/** The kinds of lookup with placeholders, as the placeholder list names them. */
-const placeholderLookupKinds = ["Category", "Role"];
-
 /**
- * A placeholder's legacy code as the transform normalises it: a Category code trimmed and
- * uppercased, a Role ID as a whole number. Or what is wrong with it.
+ * The kinds of lookup with placeholders, as the placeholder list names them. Not Categories: a
+ * link to a deleted Category is dropped instead (ADR-0010).
  */
-function readPlaceholderCode(
-  lookup: string,
-  text: string
-): string | { problem: string } {
+const placeholderLookupKinds = ["Role"];
+
+/** A placeholder's legacy code as the transform normalises it, a Role ID as a whole number. */
+function readPlaceholderCode(text: string): string | { problem: string } {
   if (text.trim() === "") {
     return { problem: "Code is blank" };
   }
-  if (lookup === "Role") {
-    const id = readWholeNumber("Code", text);
-    return typeof id === "number" ? String(id) : id;
-  }
-  return text.trim().toUpperCase();
+  const id = readWholeNumber("Code", text);
+  return typeof id === "number" ? String(id) : id;
 }
 
-/** Each decision names a placeholder lookup, by its kind and legacy code. */
+/** Each decision names a placeholder Role, by its kind of lookup and legacy ID. */
 const placeholderDecisions: OverrideFile = {
   file: reviewListFile(placeholderLookups),
   columns: ["Lookup", "Code", "Decision"],
@@ -338,7 +332,7 @@ const placeholderDecisions: OverrideFile = {
         problem: `Lookup "${written}" is not ${placeholderLookupKinds.join(" or ")}`,
       };
     }
-    const code = readPlaceholderCode(lookup, fields.Code);
+    const code = readPlaceholderCode(fields.Code);
     if (typeof code !== "string") {
       return code;
     }
@@ -584,7 +578,7 @@ const shelfCheckDecisions: OverrideFile = {
  * credit and person decisions, Language decisions, Country decisions, TMDB decisions, then
  * website-edit decisions. The transform's steps apply each where it belongs, in that order, so a
  * decision meets the catalogue the earlier ones made. Website-edit decisions don't exist yet.
- * Placeholder decisions only name lookups, which no other decision depends on.
+ * Placeholder decisions only name Roles, which no other decision depends on.
  */
 const overrideFiles = [
   titleMergeDecisions,

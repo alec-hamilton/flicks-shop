@@ -143,14 +143,6 @@ export const legacyCategories: StagingRow[] = [
   legacyCategory("SC ", "Soft Core", { display: 0 }),
 ];
 
-/** A row of the legacy category backup (`Category_poo`), which holds old Category descriptions. */
-export function legacyCategoryBackup(
-  categoryid: string,
-  description: string | null
-): StagingRow {
-  return { categoryid, description };
-}
-
 /** A legacy Title–Category link (`TitleCategory`), at its place in the Title's order. */
 export function legacyTitleCategory(
   id: number,

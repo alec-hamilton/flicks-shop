@@ -77,12 +77,10 @@ export interface Popularity {
 export interface Categories {
   /**
    * Every legacy Title–Category link, written or not, by how its code matched a Category:
-   * exactly as legacy wrote both, only once trimmed and uppercased, to a placeholder, or not at
-   * all.
+   * exactly as legacy wrote both, only once trimmed and uppercased, or not at all: a deleted
+   * Category's code, whose link is dropped (ADR-0010), or no code: blank, 0 or -1.
    */
   linksMatched: Record<string, number>;
-  /** Categories recreated for codes legacy has no Category for. */
-  placeholders: number;
   /** The codes of the adult Categories. */
   adult: string[];
 }
@@ -633,16 +631,27 @@ async function popularity(
   };
 }
 
+/**
+ * The rule the transform drops a legacy Title–Category link by when its code is no Category's: a
+ * deleted Category's (transform/80_category.sql, ADR-0010).
+ */
+const deletedCategoryRule = "Category link to a deleted Category";
+
 async function categories(client: ClientBase): Promise<Categories> {
   const { rows: matched } = await client.query(
     `select matched, count(*)::int as n
        from (
          select case
+                  when exists (
+                         select 1 from pipeline.dropped_row d
+                          where d.source_table = 'legacy.titlecategory'
+                            and d.source_key = l.id::text
+                            and d.rule = $1)
+                    then 3
                   when c.code is null then 4
                   when exists (
                          select 1 from legacy.category x where x.categoryid = l.categoryid)
                     then 1
-                  when c.placeholder then 3
                   else 2
                 end as rank
            from legacy.titlecategory l
@@ -651,20 +660,20 @@ async function categories(client: ClientBase): Promise<Categories> {
        join (values
          (1, 'exactly'),
          (2, 'once trimmed and uppercased'),
-         (3, 'to a placeholder'),
-         (4, 'not at all')
+         (3, 'dropped as a deleted Category''s'),
+         (4, 'with no code')
        ) as m (rank, matched) using (rank)
       group by rank, matched
-      order by rank`
+      order by rank`,
+    [deletedCategoryRule]
   );
   const { rows } = await client.query(
-    `select count(*) filter (where placeholder)::int as placeholders,
-            coalesce(array_agg(code order by code collate "C") filter (where adult), '{}') as adult
+    `select coalesce(array_agg(code order by code collate "C") filter (where adult), '{}')
+              as adult
        from public.category`
   );
   return {
     linksMatched: Object.fromEntries(matched.map((r) => [r.matched, r.n])),
-    placeholders: rows[0].placeholders,
     adult: rows[0].adult,
   };
 }

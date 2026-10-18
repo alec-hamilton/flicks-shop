@@ -184,8 +184,6 @@ export const legacyTables: StagingTable[] = inSchema("legacy", [
     name: "category",
     source: "CFusion.category",
     target: "public.category",
-    // The rest are placeholders the transform recreates for codes legacy has no Category for.
-    writtenWhere: "not placeholder",
     // Display puts a Category on the old site's browse list. Dropped: CatType, which is F (film)
     // for every Category in the October 2026 backup; IsKey, which is always empty; and
     // RentalCount, a rental counter.
@@ -195,18 +193,6 @@ export const legacyTables: StagingTable[] = inSchema("legacy", [
       column("Display", "integer"),
       column("StaffFave", "boolean"),
     ],
-  },
-  {
-    // The legacy category backup, an old copy of the Category table. It still describes some of
-    // the codes Titles use that the Category table has lost, so it recovers the descriptions of
-    // their placeholders.
-    name: "category_poo",
-    source: "CFusion.Category_poo",
-    target: null,
-    // It holds most rows twice, but copying them as distinct rows would let SQL Server, ignoring
-    // case and trailing spaces, pick which spelling of a code survives. Dropped: CatType and
-    // Display, the same for every row.
-    columns: [column("CategoryID", "text"), column("Description", "text")],
   },
   {
     // Only the Setting listing the adult category codes. The others are the old site's colours,

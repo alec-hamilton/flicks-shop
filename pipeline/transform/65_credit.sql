@@ -35,8 +35,10 @@ left join (
 where l.id is not null
   and not exists (select 1 from public.role r where r.id = l.id);
 
--- Placeholder decisions, with what is wrong with each, if anything. An invalid decision is
--- recorded and fails the run; it decides nothing.
+-- Placeholder decisions (overrides/placeholder-lookups.csv), with what is wrong with each, if
+-- anything. They only name Roles, which no other decision depends on, so their slot in the
+-- override order doesn't matter. An invalid decision is recorded and fails the run; it decides
+-- nothing.
 create temp table placeholder_role_decision on commit drop as
 select
   d.*,

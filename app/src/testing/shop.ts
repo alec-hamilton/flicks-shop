@@ -367,7 +367,6 @@ export async function testShop(): Promise<TestShop> {
 					shown_in_browse: true,
 					staff_favourite: false,
 					adult: false,
-					placeholder: false,
 				})
 				.onConflict((conflict) => conflict.doNothing())
 				.execute();

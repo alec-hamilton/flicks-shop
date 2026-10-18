@@ -103,9 +103,8 @@ describe("clean schema constraints", () => {
     /** Title 1234 in Drama (DR), then War (WA). */
     const dramaThenWar = [
       ...titles([1234, "THE THIRD MAN"]),
-      `insert into public.category
-         (code, description, shown_in_browse, staff_favourite, adult, placeholder)
-       values ('DR', 'Drama', true, false, false, false), ('WA', 'War', true, false, false, false)`,
+      `insert into public.category (code, description, shown_in_browse, staff_favourite, adult)
+       values ('DR', 'Drama', true, false, false), ('WA', 'War', true, false, false)`,
       `insert into public.title_category (title_number, category_code, position)
        values (1234, 'DR', 1), (1234, 'WA', 2)`,
     ];
