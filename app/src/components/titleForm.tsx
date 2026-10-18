@@ -24,6 +24,7 @@ import {
 	pickTmdbCandidate,
 } from "#/lib/tmdbMatch";
 import type {
+	CategoryChoice,
 	Choice,
 	TitleDetails,
 	TitleFormChoices,
@@ -94,7 +95,7 @@ export function TitleForm({
 			rating: title.rating === null ? "" : String(title.rating),
 			review: title.review,
 			mainLanguageCode: title.mainLanguageCode ?? "",
-			categoryCodes: title.categoryCodes,
+			categoryIds: title.categoryIds,
 			countryCodes: title.countryCodes,
 			tmdbMatch: title.tmdbMatch,
 		},
@@ -114,7 +115,7 @@ export function TitleForm({
 						rating: value.rating === "" ? null : Number(value.rating),
 						review: value.review,
 						mainLanguageCode: value.mainLanguageCode || null,
-						categoryCodes: value.categoryCodes,
+						categoryIds: value.categoryIds,
 						countryCodes: value.countryCodes,
 						tmdbMatch: value.tmdbMatch,
 					})) ?? null,
@@ -290,12 +291,12 @@ export function TitleForm({
 					}}
 				/>
 			) : null}
-			<form.Field name="categoryCodes">
+			<form.Field name="categoryIds">
 				{(field) => (
 					<CategoriesField
-						codes={field.state.value}
+						ids={field.state.value}
 						choices={choices.categories}
-						onChange={(codes) => field.handleChange(codes)}
+						onChange={(ids) => field.handleChange(ids)}
 					/>
 				)}
 			</form.Field>
@@ -351,40 +352,37 @@ function TmdbOffer({
 
 /** The Categories a Title is in, in order, which Staff add to, reorder and remove from. */
 function CategoriesField({
-	codes,
+	ids,
 	choices,
 	onChange,
 }: {
-	codes: string[];
-	choices: Choice[];
-	onChange: (codes: string[]) => void;
+	ids: number[];
+	choices: CategoryChoice[];
+	onChange: (ids: number[]) => void;
 }) {
-	const byCode = new Map(choices.map((choice) => [choice.code, choice]));
-	const name = (code: string) => {
-		const choice = byCode.get(code);
-		return choice ? choiceName(choice) : code;
-	};
+	const byId = new Map(choices.map((choice) => [choice.id, choice.name]));
+	const name = (id: number) => byId.get(id) ?? "Unknown Category";
 
 	return (
 		<fieldset className="space-y-2">
 			<legend className="text-sm leading-none font-medium">Categories</legend>
-			{codes.length === 0 ? (
+			{ids.length === 0 ? (
 				<p className="text-sm text-muted-foreground">In no Categories.</p>
 			) : (
 				<ol className="space-y-1">
-					{codes.map((code, index) => (
-						<li key={code} className="flex items-center gap-2">
+					{ids.map((id, index) => (
+						<li key={id} className="flex items-center gap-2">
 							<span className="w-6 text-right text-sm text-muted-foreground tabular-nums">
 								{index + 1}.
 							</span>
-							<span className="flex-1">{name(code)}</span>
+							<span className="flex-1">{name(id)}</span>
 							<Button
 								type="button"
 								variant="ghost"
 								size="icon-sm"
-								aria-label={`Move ${name(code)} up`}
+								aria-label={`Move ${name(id)} up`}
 								disabled={index === 0}
-								onClick={() => onChange(movedCategory(codes, code, -1))}
+								onClick={() => onChange(movedCategory(ids, id, -1))}
 							>
 								<ArrowUpIcon />
 							</Button>
@@ -392,9 +390,9 @@ function CategoriesField({
 								type="button"
 								variant="ghost"
 								size="icon-sm"
-								aria-label={`Move ${name(code)} down`}
-								disabled={index === codes.length - 1}
-								onClick={() => onChange(movedCategory(codes, code, 1))}
+								aria-label={`Move ${name(id)} down`}
+								disabled={index === ids.length - 1}
+								onClick={() => onChange(movedCategory(ids, id, 1))}
 							>
 								<ArrowDownIcon />
 							</Button>
@@ -402,10 +400,8 @@ function CategoriesField({
 								type="button"
 								variant="ghost"
 								size="icon-sm"
-								aria-label={`Remove ${name(code)}`}
-								onClick={() =>
-									onChange(codes.filter((other) => other !== code))
-								}
+								aria-label={`Remove ${name(id)}`}
+								onClick={() => onChange(ids.filter((other) => other !== id))}
 							>
 								<XIcon />
 							</Button>
@@ -415,9 +411,12 @@ function CategoriesField({
 			)}
 			<AddChoice
 				label="Add a Category"
-				choices={choices}
-				chosen={codes}
-				onAdd={(code) => onChange([...codes, code])}
+				choices={choices.map((choice) => ({
+					key: choice.id,
+					name: choice.name,
+				}))}
+				chosen={ids}
+				onAdd={(id) => onChange([...ids, id])}
 			/>
 		</fieldset>
 	);
@@ -471,7 +470,10 @@ function CountriesField({
 			)}
 			<AddChoice
 				label="Add a Country"
-				choices={choices}
+				choices={choices.map((choice) => ({
+					key: choice.code,
+					name: choiceName(choice),
+				}))}
 				chosen={codes}
 				onAdd={(code) => onChange([...codes, code])}
 			/>
@@ -489,34 +491,38 @@ function CountriesField({
 }
 
 /** A drop-down that adds one of the choices not yet chosen, as `label` says. */
-function AddChoice({
+function AddChoice<Key extends string | number>({
 	label,
 	choices,
 	chosen,
 	onAdd,
 }: {
 	label: string;
-	choices: Choice[];
-	/** The codes of those chosen already. */
-	chosen: string[];
-	onAdd: (code: string) => void;
+	/** Each by its key, with its name as Staff read it. */
+	choices: { key: Key; name: string }[];
+	/** The keys of those chosen already. */
+	chosen: Key[];
+	onAdd: (key: Key) => void;
 }) {
 	return (
 		<NativeSelect
 			aria-label={label}
 			value=""
 			onChange={(event) => {
-				if (event.target.value !== "") {
-					onAdd(event.target.value);
+				const choice = choices.find(
+					(choice) => String(choice.key) === event.target.value,
+				);
+				if (choice) {
+					onAdd(choice.key);
 				}
 			}}
 		>
 			<option value="">{label}…</option>
 			{choices
-				.filter((choice) => !chosen.includes(choice.code))
+				.filter((choice) => !chosen.includes(choice.key))
 				.map((choice) => (
-					<option key={choice.code} value={choice.code}>
-						{choiceName(choice)}
+					<option key={choice.key} value={choice.key}>
+						{choice.name}
 					</option>
 				))}
 		</NativeSelect>

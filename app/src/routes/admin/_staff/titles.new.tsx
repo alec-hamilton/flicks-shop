@@ -33,7 +33,7 @@ function AddTitle() {
 					rating: null,
 					review: "",
 					mainLanguageCode: null,
-					categoryCodes: [],
+					categoryIds: [],
 					countryCodes: [],
 					tmdbMatch: null,
 				}}

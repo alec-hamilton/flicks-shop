@@ -56,10 +56,10 @@ export const tmdbMatch = z.object({
 
 export type TmdbMatch = z.infer<typeof tmdbMatch>;
 
-/** The Categories a Title is in, in order, each once. */
-export const categoryCodes = z
-	.array(z.string())
-	.refine((codes) => new Set(codes).size === codes.length, {
+/** The Categories a Title is in, by number, in order, each once. */
+export const categoryIds = z
+	.array(z.int32())
+	.refine((ids) => new Set(ids).size === ids.length, {
 		message: "A Title is in each Category once.",
 	});
 
@@ -76,15 +76,15 @@ export const countryCodes = z
  * One already first or last stays where it is.
  */
 export function movedCategory(
-	categoryCodes: string[],
-	code: string,
+	categoryIds: number[],
+	id: number,
 	by: -1 | 1,
-): string[] {
-	const from = categoryCodes.indexOf(code);
+): number[] {
+	const from = categoryIds.indexOf(id);
 	const to = from + by;
-	if (from === -1 || to < 0 || to >= categoryCodes.length) {
-		return categoryCodes;
+	if (from === -1 || to < 0 || to >= categoryIds.length) {
+		return categoryIds;
 	}
-	const others = categoryCodes.filter((other) => other !== code);
-	return [...others.slice(0, to), code, ...others.slice(to)];
+	const others = categoryIds.filter((other) => other !== id);
+	return [...others.slice(0, to), id, ...others.slice(to)];
 }

@@ -116,7 +116,7 @@ records nothing, and the run names its file and row. A later list can change a d
   Supporting, as the old system's `sp_load_roles` created it; that name is the default. A
   Decision is the name to give it instead. The Lookup must be Role and the Code must name a
   placeholder, by its ID. There are no placeholder Categories: a Title–Category link whose code
-  no Category has is a deleted Category's, and is dropped (ADR-0010).
+  no legacy Category has is a deleted Category's, and is dropped (ADR-0010).
 
 The "Case and spacing collisions" list, for the developer, has no override file. It lists the
 legacy lookup rows whose codes collide once trimmed and uppercased, which became one row with

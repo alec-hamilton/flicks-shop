@@ -1,6 +1,6 @@
 import { z } from "zod";
 import {
-	categoryCodes,
+	categoryIds,
 	countryCodes,
 	newTitleNumber,
 	starRating,
@@ -65,7 +65,7 @@ const titleDetails = {
 	rating: starRating.nullable(),
 	review: z.string(),
 	mainLanguageCode: z.string().nullable(),
-	categoryCodes,
+	categoryIds,
 	countryCodes,
 	tmdbMatch: tmdbMatch.nullable(),
 };

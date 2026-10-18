@@ -99,32 +99,63 @@ describe("clean schema constraints", () => {
     });
   });
 
+  /** Adds Categories by name. */
+  function categories(...names: (string | null)[]): string {
+    return `insert into public.category (description, shown_in_browse, staff_favourite, adult)
+            values ${names
+              .map((name) => `(${name === null ? "null" : `'${name}'`}, true, false, false)`)
+              .join(", ")}`;
+  }
+
+  describe("Categories", () => {
+    it("should allow Categories with different names", async () => {
+      expect(await attempt([categories("Film noir", "Film", "Noir")])).toBeNull();
+    });
+
+    it.each([
+      ["no name", [categories(null)], "23502"],
+      ["a blank name", [categories("  ")], "23514"],
+      ["another's name", [categories("Film noir", "Film noir")], "23505"],
+      ["another's name in other case", [categories("Film noir", "FILM NOIR")], "23505"],
+      [
+        "another's name with other spacing",
+        [categories("Film noir", " Film   noir ")],
+        "23505",
+      ],
+      [
+        "its name changed to another's",
+        [
+          categories("Film noir", "Drama"),
+          "update public.category set description = 'film noir' where description = 'Drama'",
+        ],
+        "23505",
+      ],
+    ])("should refuse a Category with %s", async (_, statements, refused) => {
+      expect(await attempt(statements)).toBe(refused);
+    });
+  });
+
   describe("a Title's Categories", () => {
-    /** Title 1234 in Drama (DR), then War (WA). */
+    /** Title 1234 in Drama, then War. */
     const dramaThenWar = [
       ...titles([1234, "THE THIRD MAN"]),
-      `insert into public.category (code, description, shown_in_browse, staff_favourite, adult)
-       values ('DR', 'Drama', true, false, false), ('WA', 'War', true, false, false)`,
-      `insert into public.title_category (title_number, category_code, position)
-       values (1234, 'DR', 1), (1234, 'WA', 2)`,
+      categories("Drama", "War"),
+      `insert into public.title_category (title_number, category_id, position)
+       select 1234, id, row_number() over (order by id) from public.category`,
     ];
 
     it("should allow a Title's Categories reordered within a transaction", async () => {
       expect(
         await attempt([
           ...dramaThenWar,
-          "update public.title_category set position = 2 where category_code = 'DR'",
-          "update public.title_category set position = 1 where category_code = 'WA'",
+          "update public.title_category set position = 3 - position",
         ])
       ).toBeNull();
     });
 
     it("should refuse a Title with two Categories in the same place", async () => {
       expect(
-        await attempt([
-          ...dramaThenWar,
-          "update public.title_category set position = 1 where category_code = 'WA'",
-        ])
+        await attempt([...dramaThenWar, "update public.title_category set position = 1"])
       ).toBe("23505");
     });
   });

@@ -61,7 +61,7 @@ function EditTitle() {
 					rating: title.rating,
 					review: title.review ?? "",
 					mainLanguageCode: title.mainLanguage?.code ?? null,
-					categoryCodes: title.categories.map((category) => category.code),
+					categoryIds: title.categories.map((category) => category.id),
 					countryCodes: title.countries.map((country) => country.code),
 					tmdbMatch: title.tmdbMatch,
 				}}

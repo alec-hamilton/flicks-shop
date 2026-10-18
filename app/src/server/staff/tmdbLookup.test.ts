@@ -32,7 +32,7 @@ const blankDetails = {
 	rating: null,
 	review: "",
 	mainLanguageCode: null,
-	categoryCodes: [],
+	categoryIds: [],
 	countryCodes: ["GB"],
 	tmdbMatch: null,
 };

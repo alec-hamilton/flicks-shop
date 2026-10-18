@@ -36,6 +36,7 @@ const expectedAccess: Record<string, "read" | "none"> = {
   "legacy.titlecategory": "none",
   "legacy.titleperson": "none",
   "pipeline.attributed_rental": "none",
+  "pipeline.category_old_code": "none",
   "pipeline.decided_title_country": "none",
   "pipeline.dropped_row": "none",
   "pipeline.invalid_override": "none",
