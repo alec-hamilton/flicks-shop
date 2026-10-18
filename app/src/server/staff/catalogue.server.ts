@@ -108,10 +108,16 @@ function searchFound(
 	};
 }
 
-/** A Certification, Language, Category, Country or Format, as Staff pick it and read it. */
+/** A Certification, Language, Country or Format, as Staff pick it and read it. */
 export type Choice = {
 	code: string;
 	description: string | null;
+};
+
+/** A Category, as Staff pick it and read it: by its name. */
+export type CategoryChoice = {
+	id: number;
+	name: string;
 };
 
 /** What Staff see about a Title. */
@@ -131,7 +137,7 @@ export type TitlePage = {
 	/** The other Languages it's spoken in, by description. */
 	otherLanguages: Choice[];
 	/** The Categories it's in, in order. */
-	categories: Choice[];
+	categories: CategoryChoice[];
 	/** The Countries it was made in, by description. */
 	countries: Choice[];
 	keywords: string | null;
@@ -218,15 +224,13 @@ export async function titlePage(
 		otherLanguages: languages
 			.filter((language) => !language.is_main)
 			.map(choiceFrom),
-		categories: (
-			await db
-				.selectFrom("title_category")
-				.innerJoin("category", "category.code", "title_category.category_code")
-				.select(["category.code", "category.description"])
-				.where("title_category.title_number", "=", titleNumber)
-				.orderBy("title_category.position")
-				.execute()
-		).map(choiceFrom),
+		categories: await db
+			.selectFrom("title_category")
+			.innerJoin("category", "category.id", "title_category.category_id")
+			.select(["category.id", "category.description as name"])
+			.where("title_category.title_number", "=", titleNumber)
+			.orderBy("title_category.position")
+			.execute(),
 		countries: (
 			await db
 				.selectFrom("title_country")
@@ -368,21 +372,20 @@ export async function suggestedTitleNumber(
 export type TitleFormChoices = {
 	certifications: Choice[];
 	languages: Choice[];
-	categories: Choice[];
+	/** By name. */
+	categories: CategoryChoice[];
 	/** By ISO code. */
 	countries: Choice[];
 };
 
 /**
- * Every Certification, Language, Category and Country, as the catalogue was imported with them,
- * each by description, then those with none.
+ * Every Certification, Language and Country, as the catalogue was imported with them, each by
+ * description, then those with none, and every Category, by name.
  */
 export async function titleFormChoices(
 	db: ShopStaffDatabase,
 ): Promise<TitleFormChoices> {
-	const choices = (
-		table: "certification" | "language" | "category" | "country",
-	) =>
+	const choices = (table: "certification" | "language" | "country") =>
 		db
 			.selectFrom(table)
 			.select(["code", "description"])
@@ -392,7 +395,12 @@ export async function titleFormChoices(
 	return {
 		certifications: (await choices("certification")).map(choiceFrom),
 		languages: (await choices("language")).map(choiceFrom),
-		categories: (await choices("category")).map(choiceFrom),
+		categories: await db
+			.selectFrom("category")
+			.select(["id", "description as name"])
+			.orderBy("description")
+			.orderBy("id")
+			.execute(),
 		countries: (await choices("country")).map(choiceFrom),
 	};
 }
@@ -406,8 +414,8 @@ export type TitleDetails = {
 	rating: number | null;
 	review: string;
 	mainLanguageCode: string | null;
-	/** The Categories it's in, in order. */
-	categoryCodes: string[];
+	/** The Categories it's in, by number, in order. */
+	categoryIds: number[];
 	/** The Countries it was made in, by ISO code: at least one. */
 	countryCodes: string[];
 	/** The film or series Staff picked on TMDB as the Title, or null for none. */
@@ -468,7 +476,7 @@ export async function addTitle(
 			return { added: false, reason: "titleNumberInUse" };
 		}
 		await setMainLanguage(trx, titleNumber, details.mainLanguageCode);
-		await setCategories(trx, titleNumber, details.categoryCodes);
+		await setCategories(trx, titleNumber, details.categoryIds);
 		await setCountries(trx, titleNumber, details.countryCodes);
 		await creditFromTmdb(trx, titleNumber, matchDetails);
 		return { added: true, titleNumber };
@@ -583,7 +591,7 @@ export async function updateTitle(
 			.where("title_number", "=", titleNumber)
 			.execute();
 		await setMainLanguage(trx, titleNumber, details.mainLanguageCode);
-		await setCategories(trx, titleNumber, details.categoryCodes);
+		await setCategories(trx, titleNumber, details.categoryIds);
 		await setCountries(trx, titleNumber, details.countryCodes);
 		if (matchChanged) {
 			await creditFromTmdb(trx, titleNumber, matchDetails);
@@ -633,23 +641,23 @@ async function setMainLanguage(
 	}
 }
 
-/** Puts a Title in these Categories, in this order, and no others. */
+/** Puts a Title in these Categories, by number, in this order, and no others. */
 async function setCategories(
 	trx: Transaction<DB>,
 	titleNumber: number,
-	categoryCodes: string[],
+	categoryIds: number[],
 ): Promise<void> {
 	await trx
 		.deleteFrom("title_category")
 		.where("title_number", "=", titleNumber)
 		.execute();
-	if (categoryCodes.length > 0) {
+	if (categoryIds.length > 0) {
 		await trx
 			.insertInto("title_category")
 			.values(
-				categoryCodes.map((code, index) => ({
+				categoryIds.map((id, index) => ({
 					title_number: titleNumber,
-					category_code: code,
+					category_id: id,
 					position: index + 1,
 				})),
 			)

@@ -53,11 +53,15 @@ export type TestPerson = {
 	id: number;
 };
 
-/** What an imported Title is spoken in, in and made in, by the codes of each. */
+export type TestCategory = {
+	id: number;
+};
+
+/** What an imported Title is spoken in, in and made in: by the codes of each, but Categories by name. */
 export type TestTitleLinks = {
 	mainLanguage?: string;
 	otherLanguages?: string[];
-	/** In order. */
+	/** By name, in order. */
 	categories?: string[];
 	/** By ISO code: Britain (GB) unless given others, as every Title is made in at least one. */
 	countries?: string[];
@@ -88,8 +92,8 @@ export type TestShop = {
 		description?: string | null,
 		iso6391Code?: string | null,
 	): Promise<void>;
-	/** Adds a Category, described by its code unless given a description, unless it's there. */
-	category(code: string, description?: string | null): Promise<void>;
+	/** Adds a Category by its name, unless one has it, and gives back the one with that name. */
+	category(name: string): Promise<TestCategory>;
 	/** Adds a Country under its ISO code, described by it unless given a description, unless it's there. */
 	country(code: string, description?: string): Promise<void>;
 	/** Adds a Format, described by its code unless given a description, unless it's there. */
@@ -272,8 +276,9 @@ export async function testShop(): Promise<TestShop> {
 			for (const [code] of languages) {
 				await shop.language(code);
 			}
-			for (const code of categories) {
-				await shop.category(code);
+			const categoryIds: number[] = [];
+			for (const name of categories) {
+				categoryIds.push((await shop.category(name)).id);
 			}
 			for (const code of countries) {
 				await shop.country(code);
@@ -311,12 +316,12 @@ export async function testShop(): Promise<TestShop> {
 						})
 						.execute();
 				}
-				for (const [index, code] of categories.entries()) {
+				for (const [index, categoryId] of categoryIds.entries()) {
 					await trx
 						.insertInto("title_category")
 						.values({
 							title_number,
-							category_code: code,
+							category_id: categoryId,
 							position: index + 1,
 						})
 						.execute();
@@ -358,18 +363,25 @@ export async function testShop(): Promise<TestShop> {
 				.execute();
 		},
 
-		async category(code, description = code) {
-			await db
+		async category(name) {
+			const existing = await db
+				.selectFrom("category")
+				.select("id")
+				.where("description", "=", name)
+				.executeTakeFirst();
+			if (existing) {
+				return existing;
+			}
+			return await db
 				.insertInto("category")
 				.values({
-					code,
-					description,
+					description: name,
 					shown_in_browse: true,
 					staff_favourite: false,
 					adult: false,
 				})
-				.onConflict((conflict) => conflict.doNothing())
-				.execute();
+				.returning("id")
+				.executeTakeFirstOrThrow();
 		},
 
 		async country(code, description = code) {

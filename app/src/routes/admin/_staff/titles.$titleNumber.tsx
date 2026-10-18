@@ -105,7 +105,9 @@ function TitlePage() {
 					) : null}
 					<dt className="text-muted-foreground">Categories</dt>
 					<dd>
-						{title.categories.length === 0 ? "None" : names(title.categories)}
+						{title.categories.length === 0
+							? "None"
+							: title.categories.map((category) => category.name).join(", ")}
 					</dd>
 					<dt className="text-muted-foreground">Countries</dt>
 					<dd>

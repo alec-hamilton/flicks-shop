@@ -576,13 +576,16 @@ describe("transform", () => {
           .map(([title, , person, , role, , group, chosen]) => [title, person, role, group, chosen])
       ).toEqual([["1234", "102", "1", "1 (billed 1); 3 (billed 1)", "1"]]);
       const { rows: categories } = await db.query(
-        "select * from public.title_category order by title_number, position"
+        `select t.title_number, c.description, t.position
+           from public.title_category t
+           join public.category c on c.id = t.category_id
+          order by t.title_number, t.position`
       );
       // Its own Categories first, in its own order.
       expect(categories).toEqual([
-        { title_number: 1234, category_code: "DR", position: 1 },
-        { title_number: 1234, category_code: "WA", position: 2 },
-        { title_number: 1234, category_code: "AA", position: 3 },
+        { title_number: 1234, description: "Drama", position: 1 },
+        { title_number: 1234, description: "War", position: 2 },
+        { title_number: 1234, description: "Action/Adventure", position: 3 },
       ]);
       const { rows: countries } = await db.query(
         "select * from public.title_country order by title_number, country_code"
@@ -3336,16 +3339,16 @@ describe("transform", () => {
 
   describe("Categories", () => {
     async function categories() {
-      const { rows } = await db.query("select * from public.category order by code");
+      const { rows } = await db.query("select * from public.category order by id");
       return rows;
     }
 
-    it("should key each Category by its legacy code trimmed and uppercased, keeping its shown-in-browse and staff-favourite flags", async () => {
+    it("should number each Category in the order of its legacy code trimmed and uppercased, keeping its name and its shown-in-browse and staff-favourite flags but not the code", async () => {
       await loadStagingFixture(db, {
         category: [
-          legacyCategory("AA ", "Action/Adventure"),
-          legacyCategory("AD ", " Adam's Faves", { stafffave: true }),
           legacyCategory("Apo", "Apocalypse", { display: 0, stafffave: null }),
+          legacyCategory("AD ", " Adam's Faves", { stafffave: true }),
+          legacyCategory("AA ", "Action/Adventure"),
           legacyCategory(" ", "Blank"),
         ],
       });
@@ -3355,27 +3358,33 @@ describe("transform", () => {
       expect(exitCode).toBe(0);
       expect(await categories()).toEqual([
         {
-          code: "AA",
+          id: 1,
           description: "Action/Adventure",
           shown_in_browse: true,
           staff_favourite: false,
           adult: false,
         },
         {
-          code: "AD",
+          id: 2,
           description: "Adam's Faves",
           shown_in_browse: true,
           staff_favourite: true,
           adult: false,
         },
         {
-          code: "APO",
+          id: 3,
           description: "Apocalypse",
           shown_in_browse: false,
           staff_favourite: false,
           adult: false,
         },
       ]);
+      // A Category added after a load is numbered after them.
+      const { rows: sequences } = await db.query(
+        `select last_value from pg_sequences
+          where schemaname = 'public' and sequencename = 'category_id_seq'`
+      );
+      expect(sequences).toEqual([{ last_value: "3" }]);
       expect(report.tables).toContainEqual({
         source: "legacy.category",
         target: "public.category",
@@ -3385,6 +3394,137 @@ describe("transform", () => {
         rejected: { "Category code is blank or a placeholder": 1 },
         difference: 0,
         balanced: true,
+      });
+    });
+
+    describe("names", () => {
+      const categoryNames =
+        "Every legacy Category has a name, and no two share one ignoring case and spacing";
+
+      it("should fail the run on legacy Categories with no name, naming them, and reject their links", async () => {
+        await loadStagingFixture(
+          db,
+          withCopies([], {
+            title: [legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" })],
+            category: [
+              ...legacyCategories,
+              legacyCategory("bi ", " "),
+              legacyCategory("ZZ", null),
+              // Its code is blank, so it's rejected for that alone.
+              legacyCategory(" ", null),
+            ],
+            titlecategory: [
+              legacyTitleCategory(1, 1234, "DR", 1),
+              legacyTitleCategory(2, 1234, "BI", 2),
+            ],
+          })
+        );
+
+        const { exitCode, report, summary } = await runTransform();
+
+        expect(exitCode).toBe(1);
+        expect(report.checks).toContainEqual({
+          name: categoryNames,
+          passed: false,
+          failures: 2,
+          examples: ["BI: no name", "ZZ: no name"],
+        });
+        expect(summary).toContain(
+          `FAIL  ${categoryNames}: 2 failing, e.g. BI: no name, ZZ: no name`
+        );
+        expect((await categories()).map((c) => c.description)).toEqual([
+          "Action/Adventure",
+          "Art House",
+          "Drama",
+          "Soft Core",
+          "War",
+        ]);
+        expect(report.tables).toContainEqual({
+          source: "legacy.category",
+          target: "public.category",
+          read: 8,
+          written: 5,
+          dropped: {},
+          rejected: {
+            "Category code is blank or a placeholder": 1,
+            "Category has no name": 2,
+          },
+          difference: 0,
+          balanced: true,
+        });
+        expect(report.tables).toContainEqual({
+          source: "legacy.titlecategory",
+          target: "public.title_category",
+          read: 2,
+          written: 1,
+          dropped: {},
+          rejected: { "Category was rejected": 1 },
+          difference: 0,
+          balanced: true,
+        });
+      });
+
+      it("should fail the run on legacy Categories whose names differ only in case or spacing, naming them together, and reject their links", async () => {
+        await loadStagingFixture(
+          db,
+          withCopies([], {
+            title: [legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" })],
+            category: [
+              legacyCategory("NOIR", "film noir"),
+              legacyCategory("AC", "Action"),
+              legacyCategory("DR", "Drama"),
+              legacyCategory("FN", "Film  Noir"),
+              legacyCategory("ACT", " ACTION "),
+              // A duplicate of AC's code, dropped, so its name is no Category's.
+              legacyCategory("ac ", "Drama"),
+            ],
+            titlecategory: [
+              legacyTitleCategory(1, 1234, "DR", 1),
+              legacyTitleCategory(2, 1234, "act", 2),
+            ],
+          })
+        );
+
+        const { exitCode, report } = await runTransform();
+
+        expect(exitCode).toBe(1);
+        expect(report.checks).toContainEqual({
+          name: categoryNames,
+          passed: false,
+          failures: 4,
+          examples: [
+            'AC: "Action"',
+            'ACT: " ACTION "',
+            'FN: "Film  Noir"',
+            'NOIR: "film noir"',
+          ],
+        });
+        expect((await categories()).map((c) => c.description)).toEqual(["Drama"]);
+        expect(report.tables).toContainEqual({
+          source: "legacy.category",
+          target: "public.category",
+          read: 6,
+          written: 1,
+          dropped: { "Duplicate Category code once trimmed and uppercased": 1 },
+          rejected: {
+            "Category name is another Category's, ignoring case and spacing": 4,
+          },
+          difference: 0,
+          balanced: true,
+        });
+        expect(report.tables).toContainEqual(
+          expect.objectContaining({
+            source: "legacy.titlecategory",
+            written: 1,
+            rejected: { "Category was rejected": 1 },
+            balanced: true,
+          })
+        );
+        // Its link matched a legacy Category, if not one written.
+        expect(report.categories.linksMatched).toEqual({
+          exactly: 1,
+          "once trimmed and uppercased": 1,
+        });
       });
     });
 
@@ -3403,12 +3543,12 @@ describe("transform", () => {
       const { exitCode, report } = await runTransform();
 
       expect(exitCode).toBe(0);
-      expect((await categories()).map((c) => [c.code, c.adult])).toEqual([
-        ["AA", false],
-        ["AH", false],
-        ["DR", true],
-        ["SC", true],
-        ["WA", false],
+      expect((await categories()).map((c) => [c.description, c.adult])).toEqual([
+        ["Action/Adventure", false],
+        ["Art House", false],
+        ["Drama", true],
+        ["Soft Core", true],
+        ["War", false],
       ]);
       expect(report.tables).toContainEqual({
         source: "legacy.setting",
@@ -3423,12 +3563,15 @@ describe("transform", () => {
     });
 
     describe("on Titles", () => {
-      /** Each Title's Categories in order, as [Title number, Category code, position]. */
+      /** Each Title's Categories in order, as [Title number, Category name, position]. */
       async function titleCategories() {
         const { rows } = await db.query(
-          "select * from public.title_category order by title_number, position"
+          `select t.title_number, c.description, t.position
+             from public.title_category t
+             join public.category c on c.id = t.category_id
+            order by t.title_number, t.position`
         );
-        return rows.map((r) => [r.title_number, r.category_code, r.position]);
+        return rows.map((r) => [r.title_number, r.description, r.position]);
       }
 
       /** Titles 9, 1234 and 5678, the given Categories and the given Title–Category links. */
@@ -3447,7 +3590,7 @@ describe("transform", () => {
         });
       }
 
-      it("should link each Title to its Categories, resolving codes that differ only by case or spacing", async () => {
+      it("should link each Title to its Categories by their old codes, resolving codes that differ only by case or spacing", async () => {
         await loadStagingFixture(
           db,
           withTitleCategories(
@@ -3464,12 +3607,12 @@ describe("transform", () => {
         const { exitCode, report } = await runTransform();
 
         expect(exitCode).toBe(0);
-        expect((await categories()).map((c) => c.code)).toEqual(["AC", "DR"]);
+        expect((await categories()).map((c) => c.description)).toEqual(["Action", "Drama"]);
         expect(await titleCategories()).toEqual([
-          [9, "AC", 1],
-          [1234, "AC", 1],
-          [5678, "AC", 1],
-          [5678, "DR", 2],
+          [9, "Action", 1],
+          [1234, "Action", 1],
+          [5678, "Action", 1],
+          [5678, "Drama", 2],
         ]);
         expect(report.tables).toContainEqual({
           source: "legacy.titlecategory",
@@ -3505,11 +3648,17 @@ describe("transform", () => {
         const { exitCode, report, summary } = await runTransform();
 
         expect(exitCode).toBe(0);
-        expect((await categories()).map((c) => c.code)).toEqual(["AA", "AH", "DR", "SC", "WA"]);
+        expect((await categories()).map((c) => c.description)).toEqual([
+          "Action/Adventure",
+          "Art House",
+          "Drama",
+          "Soft Core",
+          "War",
+        ]);
         // Its deleted Category's link took no place in the Title's order.
         expect(await titleCategories()).toEqual([
-          [1234, "DR", 1],
-          [1234, "WA", 2],
+          [1234, "Drama", 1],
+          [1234, "War", 2],
         ]);
         expect(report.tables).toContainEqual({
           source: "legacy.titlecategory",
@@ -3544,12 +3693,12 @@ describe("transform", () => {
 
         expect(exitCode).toBe(0);
         expect(await titleCategories()).toEqual([
-          [1234, "DR", 1],
-          [1234, "SC", 2],
-          [1234, "AA", 3],
-          [1234, "WA", 4],
-          [1234, "AH", 5],
-          [5678, "DR", 1],
+          [1234, "Drama", 1],
+          [1234, "Soft Core", 2],
+          [1234, "Action/Adventure", 3],
+          [1234, "War", 4],
+          [1234, "Art House", 5],
+          [5678, "Drama", 1],
         ]);
       });
 
@@ -3569,9 +3718,9 @@ describe("transform", () => {
 
         expect(exitCode).toBe(0);
         expect(await titleCategories()).toEqual([
-          [1234, "WA", 1],
-          [1234, "DR", 2],
-          [5678, "DR", 1],
+          [1234, "War", 1],
+          [1234, "Drama", 2],
+          [5678, "Drama", 1],
         ]);
         expect(report.tables).toContainEqual({
           source: "legacy.titlecategory",
@@ -3609,7 +3758,7 @@ describe("transform", () => {
         const { exitCode, report } = await runTransform();
 
         expect(exitCode).toBe(0);
-        expect(await titleCategories()).toEqual([[1234, "DR", 1]]);
+        expect(await titleCategories()).toEqual([[1234, "Drama", 1]]);
         expect(report.tables).toContainEqual({
           source: "legacy.titlecategory",
           target: "public.title_category",
@@ -3669,7 +3818,7 @@ describe("transform", () => {
           "dropped as a deleted Category's": 2,
           "with no code": 1,
         },
-        adult: ["SC"],
+        adult: ["Soft Core"],
       });
       expect(summary).toContain(
         [
@@ -3679,7 +3828,7 @@ describe("transform", () => {
           "    2: once trimmed and uppercased",
           "    2: dropped as a deleted Category's",
           "    1: with no code",
-          "  Adult Categories: SC",
+          "  Adult Categories: Soft Core",
         ].join("\n")
       );
     });
@@ -5299,19 +5448,22 @@ describe("transform", () => {
 
       expect(exitCode).toBe(0);
       const { rows: categories } = await db.query(
-        "select code, description, shown_in_browse from public.category order by code"
+        "select description, shown_in_browse from public.category order by id"
       );
       expect(categories).toEqual([
-        { code: "AC", description: "Action", shown_in_browse: true },
-        { code: "DR", description: "Drama", shown_in_browse: true },
+        { description: "Action", shown_in_browse: true },
+        { description: "Drama", shown_in_browse: true },
       ]);
       const { rows: links } = await db.query(
-        "select title_number, category_code from public.title_category order by title_number"
+        `select t.title_number, c.description
+           from public.title_category t
+           join public.category c on c.id = t.category_id
+          order by t.title_number`
       );
       expect(links).toEqual([
-        { title_number: 9, category_code: "AC" },
-        { title_number: 1234, category_code: "AC" },
-        { title_number: 5678, category_code: "AC" },
+        { title_number: 9, description: "Action" },
+        { title_number: 1234, description: "Action" },
+        { title_number: 5678, description: "Action" },
       ]);
       expect(report.tables).toContainEqual(
         expect.objectContaining({
@@ -5494,7 +5646,7 @@ describe("transform", () => {
         "select * from public.copy order by id",
         "select * from public.language order by code",
         "select * from public.title_language order by title_number, language_code",
-        "select * from public.category order by code",
+        "select * from public.category order by id",
         "select * from public.title_category order by title_number, position",
         "select * from public.country order by code",
         "select * from public.title_country order by title_number, country_code",

@@ -20,8 +20,14 @@ export interface Category {
    * Named by the old system's list of adult categories, which it kept out of a Member's history. How to treat them is the website's choice.
    */
   adult: boolean;
-  code: string;
-  description: string | null;
+  /**
+   * Its name, e.g. Drama. No two Categories share one, ignoring case and spacing.
+   */
+  description: string;
+  /**
+   * The internal key. An imported Category is numbered in the order of its legacy code; others are numbered after them. Not shown to Staff.
+   */
+  id: Generated<number>;
   /**
    * Listed among the categories to browse. Legacy Display.
    */
@@ -376,7 +382,7 @@ export interface Title {
 }
 
 export interface TitleCategory {
-  category_code: string;
+  category_id: number;
   /**
    * Its place in the Title's order of Categories, 1 first, as the old system listed them.
    */

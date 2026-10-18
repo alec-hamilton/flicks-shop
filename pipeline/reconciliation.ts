@@ -76,12 +76,12 @@ export interface Popularity {
 /** The Categories, and how the codes of the Title–Category links matched them. */
 export interface Categories {
   /**
-   * Every legacy Title–Category link, written or not, by how its code matched a Category:
-   * exactly as legacy wrote both, only once trimmed and uppercased, or not at all: a deleted
-   * Category's code, whose link is dropped (ADR-0010), or no code: blank, 0 or -1.
+   * Every legacy Title–Category link, written or not, by how its code matched a legacy Category's
+   * old code: exactly as legacy wrote both, only once trimmed and uppercased, or not at all: a
+   * deleted Category's code, whose link is dropped (ADR-0010), or no code: blank, 0 or -1.
    */
   linksMatched: Record<string, number>;
-  /** The codes of the adult Categories. */
+  /** The names of the adult Categories. */
   adult: string[];
 }
 
@@ -428,6 +428,23 @@ const hardChecks = [
        order by 1`,
   },
   {
+    // The database refuses such a Category, so the transform rejects it and its links, and this
+    // check names it, rather than the run failing at commit (ADR-0009). Those sharing a name are
+    // listed together.
+    name: "Every legacy Category has a name, and no two share one ignoring case and spacing",
+    failingKeys: `
+      select case r.reason
+               when 'Category has no name' then format('%s: no name', upper(btrim(r.source_key)))
+               -- Quoted, so a difference in spacing shows.
+               else format('%s: %s', upper(btrim(r.source_key)), r.source_row->'description')
+             end as key
+        from pipeline.rejected_row r
+       where r.source_table = 'legacy.category'
+         and r.reason in ('Category has no name',
+                          'Category name is another Category''s, ignoring case and spacing')
+       order by r.id`,
+  },
+  {
     // The database checks it at commit, which the transform leaves to this check, so the run
     // reports such Titles (pipeline/transform.ts). An override file can give one a Country.
     name: "Every Title has at least one Country",
@@ -648,14 +665,14 @@ async function categories(client: ClientBase): Promise<Categories> {
                             and d.source_key = l.id::text
                             and d.rule = $1)
                     then 3
-                  when c.code is null then 4
+                  -- Blank, 0 and -1 are no code, as transform/01_helpers.sql has it.
+                  when coalesce(upper(btrim(l.categoryid)), '') in ('', '0', '-1') then 4
                   when exists (
                          select 1 from legacy.category x where x.categoryid = l.categoryid)
                     then 1
                   else 2
                 end as rank
            from legacy.titlecategory l
-           left join public.category c on c.code = upper(btrim(l.categoryid))
        ) l
        join (values
          (1, 'exactly'),
@@ -668,8 +685,8 @@ async function categories(client: ClientBase): Promise<Categories> {
     [deletedCategoryRule]
   );
   const { rows } = await client.query(
-    `select coalesce(array_agg(code order by code collate "C") filter (where adult), '{}')
-              as adult
+    `select coalesce(array_agg(description order by description collate "C")
+                       filter (where adult), '{}') as adult
        from public.category`
   );
   return {
