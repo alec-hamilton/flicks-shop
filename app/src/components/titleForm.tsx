@@ -1,6 +1,7 @@
 import { type AnyFieldApi, useForm } from "@tanstack/react-form";
 import { type ReactNode, useState } from "react";
 import { CategoriesSelect } from "#/components/categoriesSelect";
+import { Stars } from "#/components/stars";
 import { problemWith, TextField } from "#/components/textField";
 import {
 	type ShownMatch,
@@ -19,9 +20,12 @@ import {
 } from "#/components/ui/field";
 import { CloseGlyph } from "#/components/ui/glyphs";
 import {
-	NativeSelect,
-	NativeSelectOption,
-} from "#/components/ui/native-select";
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "#/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "#/components/ui/toggle-group";
 import { useStaffFn } from "#/components/useStaffFn";
 import { choiceName, formatStars } from "#/lib/format";
@@ -333,7 +337,7 @@ export function TitleForm({
 								none="No rating"
 								choices={Array.from({ length: mostStars }, (_, index) => ({
 									value: String(index + 1),
-									label: "★".repeat(index + 1),
+									label: <Stars stars={index + 1} />,
 									name: formatStars(index + 1),
 								}))}
 							/>
@@ -528,27 +532,29 @@ function AddChoice<Key extends string | number>({
 	onAdd: (key: Key) => void;
 }) {
 	return (
-		<NativeSelect
-			aria-label={label}
+		// Never holding a value, so it shows what it's for again once a choice is added.
+		<Select
 			value=""
-			onChange={(event) => {
-				const choice = choices.find(
-					(choice) => String(choice.key) === event.target.value,
-				);
+			onValueChange={(value) => {
+				const choice = choices.find((choice) => String(choice.key) === value);
 				if (choice) {
 					onAdd(choice.key);
 				}
 			}}
 		>
-			<NativeSelectOption value="">{label}…</NativeSelectOption>
-			{choices
-				.filter((choice) => !chosen.includes(choice.key))
-				.map((choice) => (
-					<NativeSelectOption key={choice.key} value={choice.key}>
-						{choice.name}
-					</NativeSelectOption>
-				))}
-		</NativeSelect>
+			<SelectTrigger aria-label={label} className="w-72">
+				<SelectValue placeholder={`${label}…`} />
+			</SelectTrigger>
+			<SelectContent>
+				{choices
+					.filter((choice) => !chosen.includes(choice.key))
+					.map((choice) => (
+						<SelectItem key={choice.key} value={String(choice.key)}>
+							{choice.name}
+						</SelectItem>
+					))}
+			</SelectContent>
+		</Select>
 	);
 }
 
@@ -568,25 +574,30 @@ function SelectField({
 	return (
 		<Field>
 			<FieldLabel htmlFor={field.name}>{label}</FieldLabel>
-			<NativeSelect
-				id={field.name}
+			<Select
 				name={field.name}
-				value={field.state.value}
-				onBlur={field.handleBlur}
-				onChange={(event) => field.handleChange(event.target.value)}
+				value={field.state.value === "" ? noneChoice : field.state.value}
+				onValueChange={(value) =>
+					field.handleChange(value === noneChoice ? "" : value)
+				}
 			>
-				<NativeSelectOption value="">{none}</NativeSelectOption>
-				{choices.map((choice) => (
-					<NativeSelectOption key={choice.code} value={choice.code}>
-						{choiceName(choice)}
-					</NativeSelectOption>
-				))}
-			</NativeSelect>
+				<SelectTrigger id={field.name} onBlur={field.handleBlur}>
+					<SelectValue />
+				</SelectTrigger>
+				<SelectContent>
+					<SelectItem value={noneChoice}>{none}</SelectItem>
+					{choices.map((choice) => (
+						<SelectItem key={choice.code} value={choice.code}>
+							{choiceName(choice)}
+						</SelectItem>
+					))}
+				</SelectContent>
+			</Select>
 		</Field>
 	);
 }
 
-/** The one-click choice for none, as Radix takes "" for nothing picked. */
+/** The choice for none in a drop-down or the one-click choices, as Radix takes "" for nothing picked. */
 const noneChoice = "none";
 
 /**
@@ -604,8 +615,8 @@ function OneClickField({
 	legend: string;
 	/** What the choice for none says. */
 	none: string;
-	/** Each with its name for screen readers where its label doesn't say it, as ★★★ doesn't. */
-	choices: { value: string; label: string; name?: string }[];
+	/** Each with its name for screen readers where its label doesn't say it, as stars don't. */
+	choices: { value: string; label: ReactNode; name?: string }[];
 }) {
 	const legendId = `${field.name}-legend`;
 	const value: string = field.state.value;

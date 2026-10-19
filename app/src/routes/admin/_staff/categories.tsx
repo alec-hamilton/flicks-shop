@@ -1,7 +1,7 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
-import { PageNote } from "#/components/pageNote";
+import { PageHeading } from "#/components/pageHeading";
 import { Button } from "#/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "#/components/ui/card";
 import {
@@ -25,7 +25,7 @@ import {
 	TableRow,
 } from "#/components/ui/table";
 import { useStaffFn } from "#/components/useStaffFn";
-import { formatTitleCount, windowTitle } from "#/lib/format";
+import { formatTitleCount } from "#/lib/format";
 import {
 	addCategory,
 	categories,
@@ -43,17 +43,6 @@ import type {
  */
 export const Route = createFileRoute("/admin/_staff/categories")({
 	loader: () => categories(),
-	head: ({ loaderData }) => ({
-		meta: [
-			{
-				title: windowTitle(
-					loaderData?.length === 1
-						? "1 Category"
-						: `${loaderData?.length ?? 0} Categories`,
-				),
-			},
-		],
-	}),
 	component: Categories,
 });
 
@@ -62,9 +51,9 @@ function Categories() {
 
 	return (
 		<div className="space-y-4">
-			<PageNote>
-				By name. Titles are put in Categories on the Title form.
-			</PageNote>
+			<PageHeading aside="By name. Titles are put in Categories on the Title form.">
+				{listed.length === 1 ? "1 Category" : `${listed.length} Categories`}
+			</PageHeading>
 			<AddCategory />
 			{listed.length === 0 ? (
 				<p className="text-muted-foreground">
@@ -291,7 +280,7 @@ function DeleteCategory({ category }: { category: ListedCategory }) {
 				</Button>
 			</DialogTrigger>
 			<DialogContent>
-				<DialogHeader>
+				<DialogHeader destructive>
 					<DialogTitle>Delete {category.name}?</DialogTitle>
 					<DialogDescription>
 						{category.titleCount === 0

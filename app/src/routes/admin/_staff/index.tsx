@@ -1,7 +1,7 @@
 import { useForm } from "@tanstack/react-form";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
-import { PageNote } from "#/components/pageNote";
+import { PageHeading } from "#/components/pageHeading";
 import { Alert, AlertDescription } from "#/components/ui/alert";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
@@ -28,12 +28,7 @@ import {
 	TableRow,
 } from "#/components/ui/table";
 import { useStaffFn } from "#/components/useStaffFn";
-import {
-	formatAddressOnOneLine,
-	formatDay,
-	memberName,
-	windowTitle,
-} from "#/lib/format";
+import { formatAddressOnOneLine, formatDay, memberName } from "#/lib/format";
 import { cn } from "#/lib/utils";
 import { changeCopyState } from "#/server/staff/copies";
 import { findCopyOut, today } from "#/server/staff/counter";
@@ -51,7 +46,6 @@ import { findMember } from "#/server/staff/members";
  */
 export const Route = createFileRoute("/admin/_staff/")({
 	loader: async () => ({ today: await today() }),
-	head: () => ({ meta: [{ title: windowTitle("Counter") }] }),
 	component: Home,
 });
 
@@ -67,8 +61,9 @@ function Home() {
 
 	return (
 		<div className="space-y-6">
-			<PageNote>{formatDay(loaded.today)}</PageNote>
-			<div className="grid grid-cols-[repeat(auto-fit,minmax(min(340px,100%),1fr))] items-start gap-6">
+			<PageHeading aside={formatDay(loaded.today)}>Counter</PageHeading>
+			{/* Side by side, the two boxes are always as tall as each other. */}
+			<div className="grid grid-cols-[repeat(auto-fit,minmax(min(340px,100%),1fr))] gap-6">
 				<FindMember results={results} onResults={setResults} />
 				<ReturnCopy />
 			</div>
@@ -146,7 +141,7 @@ function FindMember({
 	});
 
 	return (
-		<Card>
+		<Card className="h-full">
 			<CardHeader className="border-b">
 				<CardTitle className="text-lg leading-8">
 					<h2>Find a Member</h2>
@@ -276,8 +271,10 @@ function ReturnCopy() {
 	});
 
 	return (
-		<Card>
-			<CardHeader className="border-b">
+		<Card className="h-full">
+			{/* As tall as Find a Member's header, with its Add a Member button, so the two boxes'
+			    inputs line up. */}
+			<CardHeader className="min-h-8 border-b">
 				<CardTitle className="text-lg leading-8">
 					<h2>Return a Copy</h2>
 				</CardTitle>

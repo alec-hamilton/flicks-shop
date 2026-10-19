@@ -11,6 +11,8 @@ const badgeVariants = cva(
 			variant: {
 				default: "text-foreground",
 				secondary: "text-foreground",
+				// Set aside, such as a Retired Copy: greyed, as the rest of its row is.
+				muted: "text-bevel-dark",
 				// Wrong: missing, stolen or damaged, or refused.
 				destructive: "text-destructive",
 				outline: "text-foreground",

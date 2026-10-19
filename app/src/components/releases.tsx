@@ -33,9 +33,12 @@ import {
 	FieldLabel,
 } from "#/components/ui/field";
 import {
-	NativeSelect,
-	NativeSelectOption,
-} from "#/components/ui/native-select";
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "#/components/ui/select";
 import {
 	Table,
 	TableBody,
@@ -339,24 +342,29 @@ function AddRelease({
 					</DialogHeader>
 					<Field>
 						<FieldLabel htmlFor="release-format">Format</FieldLabel>
-						<NativeSelect
-							id="release-format"
-							autoFocus
+						<Select
 							value={formatCode}
-							aria-describedby="release-format-hint"
-							aria-invalid={refusal !== null && formatCode === ""}
-							onChange={(event) => {
-								setFormatCode(event.target.value);
+							onValueChange={(value) => {
+								setFormatCode(value);
 								setRefusal(null);
 							}}
 						>
-							<NativeSelectOption value="">Pick a Format…</NativeSelectOption>
-							{choices.formats.map((format) => (
-								<NativeSelectOption key={format.code} value={format.code}>
-									{choiceName(format)}
-								</NativeSelectOption>
-							))}
-						</NativeSelect>
+							<SelectTrigger
+								id="release-format"
+								autoFocus
+								aria-describedby="release-format-hint"
+								aria-invalid={refusal !== null && formatCode === ""}
+							>
+								<SelectValue placeholder="Pick a Format…" />
+							</SelectTrigger>
+							<SelectContent>
+								{choices.formats.map((format) => (
+									<SelectItem key={format.code} value={format.code}>
+										{choiceName(format)}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
 						<FieldDescription id="release-format-hint">
 							Only Formats it has no Release in yet.
 						</FieldDescription>
@@ -437,7 +445,7 @@ function RemoveRelease({
 				</Button>
 			</DialogTrigger>
 			<DialogContent>
-				<DialogHeader>
+				<DialogHeader destructive>
 					<DialogTitle>
 						Remove the {choiceName(release.format)} Release?
 					</DialogTitle>

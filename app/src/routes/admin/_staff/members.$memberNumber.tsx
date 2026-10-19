@@ -25,7 +25,6 @@ import {
 	formatShortDay,
 	memberNameOrNumber,
 	phonesOf,
-	windowTitle,
 } from "#/lib/format";
 import { parseMemberNumber } from "#/lib/memberNumber";
 import { cn } from "#/lib/utils";
@@ -56,15 +55,6 @@ export const Route = createFileRoute("/admin/_staff/members/$memberNumber")({
 		}
 		return page;
 	},
-	head: ({ loaderData }) => ({
-		meta: [
-			{
-				title: windowTitle(
-					loaderData ? memberNameOrNumber(loaderData) : "No such Member",
-				),
-			},
-		],
-	}),
 	component: MemberPage,
 	notFoundComponent: NoSuchMember,
 });
@@ -163,6 +153,7 @@ function MemberHeader({
 					Member {member.memberNumber}
 					{member.joinDate ? <> · joined {formatDay(member.joinDate)}</> : null}
 				</p>
+				<h1 className="text-2xl font-bold">{memberNameOrNumber(member)}</h1>
 				<p className="flex flex-wrap gap-x-6 gap-y-1">
 					<span>
 						{member.address

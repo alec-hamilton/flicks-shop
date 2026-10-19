@@ -2,7 +2,6 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { TitleForm } from "#/components/titleForm";
 import { Button } from "#/components/ui/button";
 import { useStaffFn } from "#/components/useStaffFn";
-import { windowTitle } from "#/lib/format";
 import {
 	addTitle,
 	suggestedTitleNumber,
@@ -15,7 +14,6 @@ export const Route = createFileRoute("/admin/_staff/titles/new")({
 		suggested: await suggestedTitleNumber(),
 		choices: await titleFormChoices(),
 	}),
-	head: () => ({ meta: [{ title: windowTitle("Add a Title") }] }),
 	component: AddTitle,
 });
 
@@ -26,6 +24,7 @@ function AddTitle() {
 
 	return (
 		<article className="space-y-6">
+			<h1 className="text-2xl font-bold">Add a Title</h1>
 			<TitleForm
 				title={{
 					titleNumber: suggested,

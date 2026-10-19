@@ -5,7 +5,6 @@ import {
 	Outlet,
 	redirect,
 	useLocation,
-	useRouterState,
 } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { DownloadCatalogueSpreadsheet } from "#/components/catalogueSpreadsheet";
@@ -16,9 +15,17 @@ import {
 	StatusBar,
 	StatusBarPanel,
 	TitleBar,
+	TitleBarText,
 	Window,
 	WindowControls,
 } from "#/components/ui/window";
+// The toolbar's icons are Windows 98's, from https://win98icons.alexmeub.com.
+import calendarIcon from "#/icons/calendar.png";
+import folderIcon from "#/icons/directory_closed.png";
+import homeIcon from "#/icons/home.png";
+import magnifyingGlassIcon from "#/icons/magnifying_glass.png";
+import mediaPlayerIcon from "#/icons/media_player.png";
+import notepadFileIcon from "#/icons/notepad_file.png";
 import { cn } from "#/lib/utils";
 import { currentStaff } from "#/server/staff/currentStaff";
 import { listCounts } from "#/server/staff/lists";
@@ -56,15 +63,6 @@ function StaffLayout() {
 	const { staff } = Route.useRouteContext();
 	const { counts } = Route.useLoaderData();
 	const { pathname } = useLocation();
-	// Each page's route sets its title in its head, for the browser's tab; the title bar shows the
-	// same, as the page's h1. The deepest route's title wins, as it does for the tab.
-	const title = useRouterState({
-		select: (state) =>
-			state.matches
-				.flatMap((match) => match.meta ?? [])
-				.reverse()
-				.find((tag) => tag?.title)?.title ?? "20th Century Flicks",
-	});
 	const under = (...paths: string[]) =>
 		paths.some((path) => pathname === path || pathname.startsWith(`${path}/`));
 	return (
@@ -78,7 +76,7 @@ function StaffLayout() {
 						aria-hidden="true"
 						className="shrink-0"
 					/>
-					<h1 className="min-w-0 flex-1 truncate">{title}</h1>
+					<TitleBarText>20th Century Flicks</TitleBarText>
 					<WindowControls />
 				</TitleBar>
 				<nav
@@ -87,6 +85,7 @@ function StaffLayout() {
 				>
 					<NavItem
 						to="/admin"
+						icon={homeIcon}
 						current={
 							pathname.replace(/\/$/, "") === "/admin" ||
 							under("/admin/members")
@@ -96,15 +95,21 @@ function StaffLayout() {
 					</NavItem>
 					<NavItem
 						to="/admin/titles"
+						icon={mediaPlayerIcon}
 						current={under("/admin/titles", "/admin/copies")}
 					>
 						Titles
 					</NavItem>
-					<NavItem to="/admin/categories" current={under("/admin/categories")}>
+					<NavItem
+						to="/admin/categories"
+						icon={folderIcon}
+						current={under("/admin/categories")}
+					>
 						Categories
 					</NavItem>
 					<NavItem
 						to="/admin/overdue"
+						icon={calendarIcon}
 						current={under("/admin/overdue")}
 						count={counts?.overdue}
 						countClassName="text-overdue"
@@ -113,20 +118,26 @@ function StaffLayout() {
 					</NavItem>
 					<NavItem
 						to="/admin/missing"
+						icon={magnifyingGlassIcon}
 						current={under("/admin/missing")}
 						count={counts?.missing}
 					>
 						Missing
 					</NavItem>
 					<div className="ml-auto">
-						<DownloadCatalogueSpreadsheet label="Catalogue CSV" />
+						<DownloadCatalogueSpreadsheet
+							label="Catalogue CSV"
+							icon={<ToolbarIcon src={notepadFileIcon} />}
+						/>
 					</div>
 				</nav>
 				<Separator />
+				{/* Positioned, so what's absolutely positioned inside, such as the hidden select Radix
+				    puts in a form, scrolls with it rather than stretching the page past the window. */}
 				<main
 					id="window-content"
 					data-scroll-restoration-id="window-content"
-					className="min-h-0 flex-1 overflow-y-auto px-3 py-4"
+					className="relative min-h-0 flex-1 overflow-y-auto px-3 py-4"
 				>
 					<Outlet />
 				</main>
@@ -144,6 +155,7 @@ function StaffLayout() {
 /** One of the nav's pages, a toolbar button that stays down while Staff are on it or a page under it. */
 function NavItem({
 	to,
+	icon,
 	current,
 	count,
 	countClassName,
@@ -155,6 +167,8 @@ function NavItem({
 		| "/admin/categories"
 		| "/admin/overdue"
 		| "/admin/missing";
+	/** The page's icon, a 16-pixel image. */
+	icon: string;
 	current: boolean;
 	/** How long the page's list is, if it has one and it's known. */
 	count?: number;
@@ -174,6 +188,7 @@ function NavItem({
 				"text-foreground no-underline",
 			)}
 		>
+			<ToolbarIcon src={icon} />
 			{children}
 			{count !== undefined ? (
 				<span>
@@ -181,5 +196,18 @@ function NavItem({
 				</span>
 			) : null}
 		</Link>
+	);
+}
+
+/** A toolbar button's 16-pixel icon, at one and a half times its size as the text is. */
+function ToolbarIcon({ src }: { src: string }) {
+	return (
+		<img
+			src={src}
+			alt=""
+			width={24}
+			height={24}
+			className="shrink-0 [image-rendering:pixelated]"
+		/>
 	);
 }

@@ -1,3 +1,4 @@
+import { Warning } from "@react95/icons/Warning";
 import { cn } from "cn";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import type * as React from "react";
@@ -84,13 +85,39 @@ function DialogContent({
 	);
 }
 
-function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
+/**
+ * What the dialog says, under its title bar. A dialog whose action can't be undone shows Windows
+ * 95's warning icon beside it, as a message box does.
+ */
+function DialogHeader({
+	className,
+	destructive = false,
+	children,
+	...props
+}: React.ComponentProps<"div"> & { destructive?: boolean }) {
 	return (
 		<div
 			data-slot="dialog-header"
-			className={cn("flex flex-col gap-2 text-left", className)}
+			className={cn(
+				destructive
+					? "grid grid-cols-[48px_1fr] items-start gap-x-3 gap-y-2"
+					: "flex flex-col gap-2",
+				"text-left",
+				className,
+			)}
 			{...props}
-		/>
+		>
+			{destructive ? (
+				<Warning
+					variant="32x32_4"
+					width={48}
+					height={48}
+					aria-hidden="true"
+					className="row-span-2"
+				/>
+			) : null}
+			{children}
+		</div>
 	);
 }
 

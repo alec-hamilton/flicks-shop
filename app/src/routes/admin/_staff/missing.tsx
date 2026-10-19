@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { PageNote } from "#/components/pageNote";
+import { PageHeading } from "#/components/pageHeading";
 import { Button } from "#/components/ui/button";
 import {
 	Table,
@@ -9,7 +9,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "#/components/ui/table";
-import { choiceName, windowTitle } from "#/lib/format";
+import { choiceName } from "#/lib/format";
 import { missingCopies } from "#/server/staff/lists";
 
 /**
@@ -18,17 +18,6 @@ import { missingCopies } from "#/server/staff/lists";
  */
 export const Route = createFileRoute("/admin/_staff/missing")({
 	loader: () => missingCopies(),
-	head: ({ loaderData }) => ({
-		meta: [
-			{
-				title: windowTitle(
-					loaderData?.length === 1
-						? "1 missing Copy"
-						: `${loaderData?.length ?? 0} missing Copies`,
-				),
-			},
-		],
-	}),
 	component: MissingCopies,
 });
 
@@ -37,9 +26,17 @@ function MissingCopies() {
 
 	return (
 		<div className="space-y-4">
-			{copies.length === 0 ? null : (
-				<PageNote>By Title. Found one? Open it and set it in stock.</PageNote>
-			)}
+			<PageHeading
+				aside={
+					copies.length === 0
+						? undefined
+						: "By Title. Found one? Open it and set it in stock."
+				}
+			>
+				{copies.length === 1
+					? "1 missing Copy"
+					: `${copies.length} missing Copies`}
+			</PageHeading>
 			{copies.length === 0 ? (
 				<p className="text-muted-foreground">No Copies are missing.</p>
 			) : (

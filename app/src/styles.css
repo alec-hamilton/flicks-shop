@@ -1,10 +1,11 @@
 @import 'tailwindcss';
 
 /*
- * The admin looks like Windows 95 in its Eggplant colour scheme. Everything here applies only while
- * the admin's desktop (`.win95`, from the /admin route) is on the page, so the public website can
- * choose its own look when it moves in. `:root:has()` rather than `.win95` itself, so dialogs,
- * popovers and toasts, which Radix and Sonner put straight in <body>, are covered too.
+ * The admin looks like Windows 95 in its classic colour scheme. Everything here applies only under
+ * the `win95` class, which the root route puts on <html> while an /admin page is open, so the public
+ * website can choose its own look when it moves in. On <html> rather than the admin's own element,
+ * so dialogs, popovers and toasts, which Radix and Sonner put straight in <body>, are covered too,
+ * and not through :root:has(), behind which Chrome ignores the scrollbar buttons' :start and :end.
  *
  * The font is the "MS Sans Serif" FontStruction by "lou"
  * (https://fontstruct.com/fontstructions/show/1384746), licensed CC BY-SA 3.0
@@ -24,19 +25,19 @@
   font-style: normal;
 }
 
-:root:has(.win95) {
-  /* The Eggplant scheme, as React95's eggplant theme has it. */
-  --w95-material: #89b0a8;
-  --w95-text: #050608;
-  --w95-lightest: #cee8e3;
-  --w95-light: #a2c7c0;
-  --w95-dark: #526d67;
-  --w95-darkest: #050608;
+:root.win95 {
+  /* The Windows Standard scheme: silver windows, a navy title bar, on a teal desktop. */
+  --w95-material: #c0c0c0;
+  --w95-text: #000000;
+  --w95-lightest: #ffffff;
+  --w95-light: #dfdfdf;
+  --w95-dark: #808080;
+  --w95-darkest: #000000;
   --w95-canvas: #ffffff;
-  --w95-header: #4b8178;
+  --w95-header: #000080;
   --w95-header-text: #ffffff;
-  --w95-desktop: #400040;
-  --w95-link: #1034a6;
+  --w95-desktop: #008080;
+  --w95-link: #0000ff;
 
   --background: var(--w95-material);
   --foreground: var(--w95-text);
@@ -49,7 +50,7 @@
   --secondary: var(--w95-material);
   --secondary-foreground: var(--w95-text);
   --muted: var(--w95-light);
-  /* Grey text is hard to read on sage, so what other themes mute is black here. */
+  /* Grey text is hard to read on silver, so what other themes mute is black here. */
   --muted-foreground: var(--w95-text);
   --accent: var(--w95-header);
   --accent-foreground: var(--w95-header-text);
@@ -64,8 +65,9 @@
   --info: #000080;
   --success: #008000;
 
-  /* One size and no rounding: Windows 95 has neither headings nor rounded corners. 16px is where
-     the pixel font's pixels land on whole screen pixels of a Retina display. */
+  /* One size for everything but a page's heading, which is twice it, and no rounding. 16px is
+     where the pixel font's pixels land on whole screen pixels of a Retina display; at 32px they
+     land on whole pixels of any screen. */
   --text-xs: 16px;
   --text-xs--line-height: 20px;
   --text-sm: 16px;
@@ -78,8 +80,8 @@
   --text-xl--line-height: 20px;
   --text-2xl: 16px;
   --text-2xl--line-height: 20px;
-  --text-3xl: 16px;
-  --text-3xl--line-height: 20px;
+  --text-3xl: 32px;
+  --text-3xl--line-height: 40px;
   --radius-xs: 0;
   --radius-sm: 0;
   --radius-md: 0;
@@ -226,35 +228,35 @@
 }
 
 @layer base {
-  :root:has(.win95) * {
+  .win95 * {
     @apply border-border;
   }
 
   /* Nothing animates. Radix sees no animation and opens and closes at once. */
-  :root:has(.win95) *,
-  :root:has(.win95) ::before,
-  :root:has(.win95) ::after {
+  .win95 *,
+  .win95 ::before,
+  .win95 ::after {
     animation: none !important;
     transition: none !important;
   }
 
-  :root:has(.win95) body {
+  .win95 body {
     margin: 0;
     background-color: var(--w95-desktop);
   }
 
-  :root:has(.win95) ::selection {
+  .win95 ::selection {
     background-color: var(--w95-header);
     color: var(--w95-header-text);
   }
 
-  :root:has(.win95) :focus-visible {
+  .win95 :focus-visible {
     outline: 1px dotted var(--w95-darkest);
     outline-offset: 2px;
   }
 
   /* In the base layer, so a link styled as a button or a nav item takes its own colours. */
-  :root:has(.win95) a {
+  .win95 a {
     color: var(--w95-link);
     text-decoration-line: underline;
     text-decoration-thickness: 1.5px;
@@ -262,23 +264,23 @@
   }
 
   /* A link drawn as a button is coloured as buttons are, not as links. */
-  :root:has(.win95) a[data-slot='button'] {
+  .win95 a[data-slot='button'] {
     color: inherit;
     text-decoration-line: none;
   }
 
-  :root:has(.win95) ::placeholder {
+  .win95 ::placeholder {
     color: var(--w95-dark);
     opacity: 1;
   }
 
   /* Scrollbars, in Chrome, Edge and Safari. Firefox draws its own, coloured to match. */
-  :root:has(.win95) ::-webkit-scrollbar {
+  .win95 ::-webkit-scrollbar {
     width: 24px;
     height: 24px;
   }
 
-  :root:has(.win95) ::-webkit-scrollbar-track {
+  .win95 ::-webkit-scrollbar-track {
     background-color: var(--w95-lightest);
     background-image:
       linear-gradient(45deg, var(--w95-material) 25%, transparent 25%, transparent 75%, var(--w95-material) 75%),
@@ -289,8 +291,7 @@
       2px 2px;
   }
 
-  :root:has(.win95) ::-webkit-scrollbar-thumb,
-  :root:has(.win95) ::-webkit-scrollbar-button:single-button {
+  .win95 ::-webkit-scrollbar-thumb {
     background-color: var(--w95-material);
     box-shadow:
       inset -2px -2px var(--w95-darkest),
@@ -299,43 +300,70 @@
       inset 4px 4px var(--w95-lightest);
   }
 
-  :root:has(.win95) ::-webkit-scrollbar-button:single-button {
+  /* An arrow button at each end of the bar: the one that goes back at the start and the one that
+     goes on at the end. Chrome draws buttons only when this plain rule sizes them, and then draws
+     both at each end, so the two that point the wrong way are hidden below. */
+  .win95 ::-webkit-scrollbar-button {
     display: block;
     width: 24px;
     height: 24px;
+    background-color: var(--w95-material);
     background-repeat: no-repeat;
     background-position: center;
+    box-shadow:
+      inset -2px -2px var(--w95-darkest),
+      inset 2px 2px var(--w95-light),
+      inset -4px -4px var(--w95-dark),
+      inset 4px 4px var(--w95-lightest);
   }
 
-  :root:has(.win95) ::-webkit-scrollbar-button:single-button:vertical:decrement {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='8' viewBox='0 0 7 4' shape-rendering='crispEdges'%3E%3Cpath fill='%23050608' d='M3 0h1v1H3zM2 1h3v1H2zM1 2h5v1H1zM0 3h7v1H0z'/%3E%3C/svg%3E");
+  .win95 ::-webkit-scrollbar-button:vertical:start:increment,
+  .win95 ::-webkit-scrollbar-button:vertical:end:decrement,
+  .win95 ::-webkit-scrollbar-button:horizontal:start:increment,
+  .win95 ::-webkit-scrollbar-button:horizontal:end:decrement {
+    display: none;
   }
 
-  :root:has(.win95) ::-webkit-scrollbar-button:single-button:vertical:increment {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='8' viewBox='0 0 7 4' shape-rendering='crispEdges'%3E%3Cpath fill='%23050608' d='M0 0h7v1H0zM1 1h5v1H1zM2 2h3v1H2zM3 3h1v1H3z'/%3E%3C/svg%3E");
+  .win95 ::-webkit-scrollbar-button:vertical:start:decrement {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='8' viewBox='0 0 7 4' shape-rendering='crispEdges'%3E%3Cpath fill='%23000000' d='M3 0h1v1H3zM2 1h3v1H2zM1 2h5v1H1zM0 3h7v1H0z'/%3E%3C/svg%3E");
   }
 
-  :root:has(.win95) ::-webkit-scrollbar-button:single-button:horizontal:decrement {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='14' viewBox='0 0 4 7' shape-rendering='crispEdges'%3E%3Cpath fill='%23050608' d='M0 3h1v1H0zM1 2h1v3H1zM2 1h1v5H2zM3 0h1v7H3z'/%3E%3C/svg%3E");
+  .win95 ::-webkit-scrollbar-button:vertical:end:increment {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='8' viewBox='0 0 7 4' shape-rendering='crispEdges'%3E%3Cpath fill='%23000000' d='M0 0h7v1H0zM1 1h5v1H1zM2 2h3v1H2zM3 3h1v1H3z'/%3E%3C/svg%3E");
   }
 
-  :root:has(.win95) ::-webkit-scrollbar-button:single-button:horizontal:increment {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='14' viewBox='0 0 4 7' shape-rendering='crispEdges'%3E%3Cpath fill='%23050608' d='M0 0h1v7H0zM1 1h1v5H1zM2 2h1v3H2zM3 3h1v1H3z'/%3E%3C/svg%3E");
+  .win95 ::-webkit-scrollbar-button:horizontal:start:decrement {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='14' viewBox='0 0 4 7' shape-rendering='crispEdges'%3E%3Cpath fill='%23000000' d='M0 3h1v1H0zM1 2h1v3H1zM2 1h1v5H2zM3 0h1v7H3z'/%3E%3C/svg%3E");
   }
 
-  :root:has(.win95) ::-webkit-scrollbar-button:single-button:active {
+  .win95 ::-webkit-scrollbar-button:horizontal:end:increment {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='14' viewBox='0 0 4 7' shape-rendering='crispEdges'%3E%3Cpath fill='%23000000' d='M0 0h1v7H0zM1 1h1v5H1zM2 2h1v3H2zM3 3h1v1H3z'/%3E%3C/svg%3E");
+  }
+
+  .win95 ::-webkit-scrollbar-button:active {
+    background-position: calc(50% + 1px) calc(50% + 1px);
     box-shadow:
       inset 2px 2px var(--w95-dark),
       inset -2px -2px var(--w95-dark);
   }
 
-  :root:has(.win95) ::-webkit-scrollbar-corner {
+  .win95 ::-webkit-scrollbar-corner {
     background-color: var(--w95-material);
   }
 
   @supports (-moz-appearance: none) {
-    :root:has(.win95) * {
+    .win95 * {
       scrollbar-color: var(--w95-material) var(--w95-lightest);
     }
   }
+}
+
+/* Radix hides a select list's scrollbar, from a style of its own outside any layer; a Windows 95
+   list shows one. */
+.win95 [data-radix-select-viewport] {
+  scrollbar-width: auto;
+}
+
+.win95 [data-radix-select-viewport]::-webkit-scrollbar {
+  display: block;
 }

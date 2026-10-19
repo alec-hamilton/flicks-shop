@@ -102,7 +102,7 @@ export function NeverReturnedForm({
 			}}
 			className="space-y-4"
 		>
-			<DialogHeader>
+			<DialogHeader destructive>
 				<DialogTitle>End as Never returned</DialogTitle>
 				<DialogDescription>
 					The shop stops expecting it back: it's no longer Out, and its Copy

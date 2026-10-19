@@ -1,10 +1,7 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 import faviconUrl from "../../favicon.svg?url";
 
-/**
- * Everything under /admin: the Windows 95 desktop the admin's windows sit on. Its `win95` class is
- * what switches the Windows 95 look on (styles.css).
- */
+/** Everything under /admin: the Windows 95 desktop the admin's windows sit on. */
 export const Route = createFileRoute("/admin")({
 	head: () => ({
 		meta: [{ title: "20th Century Flicks" }],
@@ -15,7 +12,7 @@ export const Route = createFileRoute("/admin")({
 
 function Desktop() {
 	return (
-		<div className="win95 flex min-h-dvh justify-center bg-desktop">
+		<div className="flex min-h-dvh justify-center bg-desktop">
 			<Outlet />
 		</div>
 	);

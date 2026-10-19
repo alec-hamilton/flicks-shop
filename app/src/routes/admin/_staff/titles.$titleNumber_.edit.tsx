@@ -7,7 +7,6 @@ import {
 import { TitleForm } from "#/components/titleForm";
 import { Button } from "#/components/ui/button";
 import { useStaffFn } from "#/components/useStaffFn";
-import { windowTitle } from "#/lib/format";
 import { parseTitleNumber } from "#/lib/titleNumber";
 import {
 	titleFormChoices,
@@ -29,15 +28,6 @@ export const Route = createFileRoute("/admin/_staff/titles/$titleNumber_/edit")(
 			}
 			return { title: page, choices: await titleFormChoices() };
 		},
-		head: ({ loaderData }) => ({
-			meta: [
-				{
-					title: windowTitle(
-						loaderData ? loaderData.title.name : "No such Title",
-					),
-				},
-			],
-		}),
 		component: EditTitle,
 		notFoundComponent: NoSuchTitle,
 	},
@@ -59,7 +49,10 @@ function EditTitle() {
 
 	return (
 		<article className="space-y-6">
-			<p>Title {title.titleNumber}</p>
+			<header>
+				<h1 className="text-3xl font-bold">{title.name}</h1>
+				<p className="text-muted-foreground">Title {title.titleNumber}</p>
+			</header>
 			<TitleForm
 				title={{
 					titleNumber: title.titleNumber,

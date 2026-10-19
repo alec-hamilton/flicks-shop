@@ -76,6 +76,18 @@ const MAXIMISE = [
 	"#########",
 ];
 
+const STAR = [
+	"....#....",
+	"....#....",
+	"...###...",
+	"#########",
+	".#######.",
+	"..#####..",
+	"..#####..",
+	".##...##.",
+	".#.....#.",
+];
+
 /** A select's or a combo box's arrow. */
 function ArrowDownGlyph(props: GlyphProps) {
 	return <Glyph rows={ARROW_DOWN} {...props} />;
@@ -93,6 +105,11 @@ function CheckGlyph(props: GlyphProps) {
 /** A window's close button, and anything else that takes something away. */
 function CloseGlyph(props: GlyphProps) {
 	return <Glyph rows={CLOSE} {...props} />;
+}
+
+/** One star of a star rating, drawn to sit beside the pixel font's text. */
+function StarGlyph(props: GlyphProps) {
+	return <Glyph rows={STAR} {...props} />;
 }
 
 function MinimiseGlyph(props: GlyphProps) {
@@ -217,4 +234,5 @@ export {
 	MaximiseGlyph,
 	MinimiseGlyph,
 	RadioGlyph,
+	StarGlyph,
 };
