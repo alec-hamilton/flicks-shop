@@ -8,7 +8,12 @@ import {
 	CommandItem,
 	CommandList,
 } from "#/components/ui/command";
-import { Field, FieldDescription, FieldLabel } from "#/components/ui/field";
+import {
+	Field,
+	FieldDescription,
+	FieldError,
+	FieldLabel,
+} from "#/components/ui/field";
 import { ArrowDownGlyph, CheckGlyph, CloseGlyph } from "#/components/ui/glyphs";
 import {
 	Popover,
@@ -16,23 +21,34 @@ import {
 	PopoverContent,
 	PopoverTrigger,
 } from "#/components/ui/popover";
-import type { CategoryChoice } from "#/server/staff/catalogue.server";
 
 /**
- * The Categories a Title is in, in order, which Staff pick by typing a few letters of each, in a
- * Windows 95 combo box: small raised buttons in the order picked, the first the main Category, each
- * with an × that removes it. Staff change the order by removing one and adding it again, at the end.
+ * Some of a list's choices, such as a Title's Categories, which Staff pick by typing a few letters
+ * of each, in a Windows 95 combo box: small raised buttons for those picked, each with an × that
+ * removes it. A choice Staff add goes at the end of `picked`, and Backspace in an empty search
+ * removes the last one shown.
  */
-export function CategoriesSelect({
-	ids,
+export function MultiSelect<Key extends string | number>({
+	label,
+	noun,
+	picked,
 	choices,
+	hint,
+	errors = [],
 	onChange,
 }: {
-	/** The Categories picked, by number, in order. */
-	ids: number[];
-	/** By name. */
-	choices: CategoryChoice[];
-	onChange: (ids: number[]) => void;
+	label: string;
+	/** What one choice is called, Category, as the search says. */
+	noun: string;
+	/** The keys of those picked, in the order shown. */
+	picked: Key[];
+	/** Each by its key, with its name as Staff read it, in the order the list shows them. */
+	choices: { key: Key; name: string }[];
+	/** Shown under it. */
+	hint?: string;
+	/** What's wrong with what's picked, shown under it. */
+	errors?: string[];
+	onChange: (picked: Key[]) => void;
 }) {
 	const [open, setOpen] = useState(false);
 	const [search, setSearch] = useState("");
@@ -40,19 +56,28 @@ export function CategoriesSelect({
 	const searchRef = useRef<HTMLInputElement>(null);
 	const triggerId = useId();
 	const hintId = useId();
-	const byId = new Map(choices.map((choice) => [choice.id, choice.name]));
-	const name = (id: number) => byId.get(id) ?? "Unknown Category";
+	const errorsId = useId();
+	const byKey = new Map(choices.map((choice) => [choice.key, choice.name]));
+	const name = (key: Key) => byKey.get(key) ?? `Unknown ${noun}`;
+	const describedBy = [
+		errors.length > 0 ? errorsId : null,
+		hint ? hintId : null,
+	]
+		.filter(Boolean)
+		.join(" ");
 
-	function toggle(id: number) {
+	function toggle(key: Key) {
 		onChange(
-			ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id],
+			picked.includes(key)
+				? picked.filter((other) => other !== key)
+				: [...picked, key],
 		);
 		setSearch("");
 	}
 
 	return (
-		<Field>
-			<FieldLabel htmlFor={triggerId}>Categories</FieldLabel>
+		<Field data-invalid={errors.length > 0}>
+			<FieldLabel htmlFor={triggerId}>{label}</FieldLabel>
 			<Popover
 				open={open}
 				onOpenChange={(open) => {
@@ -64,20 +89,20 @@ export function CategoriesSelect({
 			>
 				<PopoverAnchor asChild>
 					<div className="flex min-h-9 w-full flex-wrap items-center gap-1 bg-canvas p-1 bevel-field">
-						{ids.map((id) => (
+						{picked.map((key) => (
 							<span
-								key={id}
+								key={key}
 								className="inline-flex h-7 items-center gap-1 bg-material pr-1 pl-2 whitespace-nowrap bevel-raised"
 							>
-								{name(id)}
+								{name(key)}
 								<Button
 									type="button"
 									variant="ghost"
 									size="icon-xs"
 									className="size-5"
-									aria-label={`Remove ${name(id)}`}
+									aria-label={`Remove ${name(key)}`}
 									onClick={() => {
-										onChange(ids.filter((other) => other !== id));
+										onChange(picked.filter((other) => other !== key));
 										triggerRef.current?.focus();
 									}}
 								>
@@ -90,7 +115,8 @@ export function CategoriesSelect({
 								ref={triggerRef}
 								id={triggerId}
 								type="button"
-								aria-describedby={hintId}
+								aria-invalid={errors.length > 0}
+								aria-describedby={describedBy || undefined}
 								className="flex h-7 min-w-40 flex-1 items-center justify-between gap-2 pl-1.5 text-left outline-none focus-visible:focus-dotted focus-visible:outline-offset-[-2px]"
 								onKeyDown={(event) => {
 									// Typing on it starts the search, as its placeholder says.
@@ -108,7 +134,7 @@ export function CategoriesSelect({
 								}}
 							>
 								<span className="text-bevel-dark">
-									{ids.length === 0 ? "Type to find a Category" : null}
+									{picked.length === 0 ? `Type to find a ${noun}` : null}
 								</span>
 								<span
 									aria-hidden="true"
@@ -131,45 +157,45 @@ export function CategoriesSelect({
 						input?.setSelectionRange(input.value.length, input.value.length);
 					}}
 				>
-					<Command filter={categoryMatch}>
+					<Command filter={nameMatch}>
 						<CommandInput
 							ref={searchRef}
-							aria-label="Find a Category"
-							placeholder="Type to find a Category"
+							aria-label={`Find a ${noun}`}
+							placeholder={`Type to find a ${noun}`}
 							value={search}
 							onValueChange={setSearch}
 							onKeyDown={(event) => {
 								if (
 									event.key === "Backspace" &&
 									search === "" &&
-									ids.length > 0
+									picked.length > 0
 								) {
-									onChange(ids.slice(0, -1));
+									onChange(picked.slice(0, -1));
 								}
 							}}
 						/>
 						<CommandList>
 							<CommandEmpty>
-								No Category has “{search}” in its name.
+								No {noun} has “{search}” in its name.
 							</CommandEmpty>
 							<CommandGroup>
 								{choices.map((choice) => {
-									const picked = ids.includes(choice.id);
+									const isPicked = picked.includes(choice.key);
 									return (
 										<CommandItem
-											key={choice.id}
-											value={String(choice.id)}
+											key={choice.key}
+											value={String(choice.key)}
 											keywords={[choice.name]}
-											onSelect={() => toggle(choice.id)}
+											onSelect={() => toggle(choice.key)}
 										>
 											<span
 												aria-hidden="true"
 												className="flex size-[18px] shrink-0 items-center justify-center bg-canvas text-foreground bevel-status"
 											>
-												{picked ? <CheckGlyph scale={1.5} /> : null}
+												{isPicked ? <CheckGlyph scale={1.5} /> : null}
 											</span>
 											{choice.name}
-											{picked ? (
+											{isPicked ? (
 												<span className="sr-only">, picked</span>
 											) : null}
 										</CommandItem>
@@ -180,21 +206,21 @@ export function CategoriesSelect({
 					</Command>
 				</PopoverContent>
 			</Popover>
-			<FieldDescription id={hintId}>
-				Type a few letters, then click or press Enter to add. Keep typing to add
-				more. The first is the main Category. To change the order, remove it and
-				add it again.
-			</FieldDescription>
+			<FieldError
+				id={errorsId}
+				errors={errors.map((message) => ({ message }))}
+			/>
+			{hint ? <FieldDescription id={hintId}>{hint}</FieldDescription> : null}
 		</Field>
 	);
 }
 
 /**
- * How well a Category matches what Staff typed, ignoring case and accents, for the list to show
- * the best first: one whose name starts with it, then one with a word that does, then one with it
+ * How well a choice matches what Staff typed, ignoring case and accents, for the list to show the
+ * best first: one whose name starts with it, then one with a word that does, then one with it
  * inside a word, and not one without it at all.
  */
-function categoryMatch(
+function nameMatch(
 	_value: string,
 	search: string,
 	keywords: string[] = [],

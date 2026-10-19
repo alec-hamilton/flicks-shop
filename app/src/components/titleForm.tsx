@@ -1,6 +1,6 @@
 import { type AnyFieldApi, useForm } from "@tanstack/react-form";
 import { type ReactNode, useState } from "react";
-import { CategoriesSelect } from "#/components/categoriesSelect";
+import { MultiSelect } from "#/components/multiSelect";
 import { Stars } from "#/components/stars";
 import { problemWith, TextField } from "#/components/textField";
 import {
@@ -13,12 +13,10 @@ import { Button } from "#/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "#/components/ui/card";
 import {
 	Field,
-	FieldError,
 	FieldLabel,
 	FieldLegend,
 	FieldSet,
 } from "#/components/ui/field";
-import { CloseGlyph } from "#/components/ui/glyphs";
 import {
 	Select,
 	SelectContent,
@@ -29,7 +27,6 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "#/components/ui/toggle-group";
 import { useStaffFn } from "#/components/useStaffFn";
 import { choiceName, formatStars } from "#/lib/format";
-import { sortTitle } from "#/lib/sortTitle";
 import {
 	countryCodes,
 	mostStars,
@@ -45,6 +42,7 @@ import {
 	pickTmdbCandidate,
 	tmdbPosterUrl,
 } from "#/lib/tmdbMatch";
+import { cn } from "#/lib/utils";
 import type {
 	Choice,
 	TitleDetails,
@@ -84,9 +82,10 @@ type TitleFormProps = {
 
 /**
  * The Title form, the website admin's, in two steps. First the name and year made, which Staff
- * look up on TMDB to pick the Title's TMDB match. Then the details to check: the Title number when
- * adding, main Language, certificate, star rating, review, Categories in order and Countries, beside
- * the match's poster. Only a name and a Country are needed. A choice left blank is saved as none.
+ * look up on TMDB to pick the Title's TMDB match. Then the details to check, beside the match's
+ * poster: the Title number when adding, main Language and Countries in a row, then certificate, star
+ * rating, review and Categories in order. Only a name and a Country are needed. A choice left blank
+ * is saved as none.
  * Picking a TMDB match puts in TMDB's name and year, fills in what else TMDB has that Staff left
  * blank, and offers the rest, but for Countries Staff have chosen.
  */
@@ -172,14 +171,7 @@ export function TitleForm({
 								}}
 								listeners={{ onChange: lookup.end }}
 							>
-								{(field) => (
-									<TextField
-										field={field}
-										label="Name"
-										hint={sortsAs(field.state.value)}
-										required
-									/>
-								)}
+								{(field) => <TextField field={field} label="Name" required />}
 							</form.Field>
 						}
 						yearMade={
@@ -229,10 +221,7 @@ export function TitleForm({
 							);
 							form.setFieldValue("tmdbMatch", picked.tmdbMatch);
 							for (const name of pickedFields) {
-								// Without the listeners, so what the lookup found stays, marked picked.
-								form.setFieldValue(name, picked[name], {
-									dontRunListeners: true,
-								});
+								form.setFieldValue(name, picked[name]);
 							}
 							setOffers(picked.offers);
 							setShownMatch(candidate);
@@ -248,13 +237,18 @@ export function TitleForm({
 
 			<section
 				aria-labelledby="check-the-details"
-				className="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_300px]"
+				className="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_220px]"
 			>
 				<div className="flex min-w-0 flex-col gap-5">
 					<h2 id="check-the-details" className="text-lg font-semibold">
 						2. Check the details
 					</h2>
-					<div className="grid gap-4 sm:grid-cols-2">
+					<div
+						className={cn(
+							"grid items-start gap-4",
+							adding ? "sm:grid-cols-3" : "sm:grid-cols-2",
+						)}
+					>
 						{adding ? (
 							<form.Field
 								name="titleNumber"
@@ -283,6 +277,16 @@ export function TitleForm({
 									none="None"
 									choices={choices.languages}
 								/>
+							)}
+						</form.Field>
+						<form.Field
+							name="countryCodes"
+							validators={{
+								onSubmit: ({ value }) => problemWith(countryCodes, value),
+							}}
+						>
+							{(field) => (
+								<CountriesField field={field} choices={choices.countries} />
 							)}
 						</form.Field>
 					</div>
@@ -360,21 +364,17 @@ export function TitleForm({
 					) : null}
 					<form.Field name="categoryIds">
 						{(field) => (
-							<CategoriesSelect
-								ids={field.state.value}
-								choices={choices.categories}
+							<MultiSelect
+								label="Categories"
+								noun="Category"
+								picked={field.state.value}
+								choices={choices.categories.map((choice) => ({
+									key: choice.id,
+									name: choice.name,
+								}))}
+								hint="Type a few letters, then click or press Enter to add. Keep typing to add more. The first is the main Category. To change the order, remove it and add it again."
 								onChange={(ids) => field.handleChange(ids)}
 							/>
-						)}
-					</form.Field>
-					<form.Field
-						name="countryCodes"
-						validators={{
-							onSubmit: ({ value }) => problemWith(countryCodes, value),
-						}}
-					>
-						{(field) => (
-							<CountriesField field={field} choices={choices.countries} />
 						)}
 					</form.Field>
 				</div>
@@ -400,18 +400,6 @@ export function TitleForm({
 			</div>
 		</form>
 	);
-}
-
-/**
- * The hint under the name when lists sort it as something else: how they sort it, and why.
- * Nothing for a name they sort as typed.
- */
-function sortsAs(name: string): string | undefined {
-	const typed = name.trim();
-	const sorted = sortTitle(typed);
-	return sorted === typed
-		? undefined
-		: `Sorts as “${sorted}”. A leading The, A, Le… moves to the end.`;
 }
 
 /** The TMDB match's poster, large, or a blank in its place where there's none. */
@@ -455,7 +443,7 @@ function TmdbOffer({
 }
 
 /**
- * The Countries a Title was made in, in no order, so listed by name, which Staff add to and remove
+ * The Countries a Title was made in, in no order, so shown by name, which Staff add to and remove
  * from. Every Title needs at least one.
  */
 function CountriesField({
@@ -467,94 +455,20 @@ function CountriesField({
 	choices: Choice[];
 }) {
 	const codes: string[] = field.state.value;
-	const errors: string[] = field.state.meta.errors;
-	const onChange = (codes: string[]) => field.handleChange(codes);
-	const chosen = choices.filter((choice) => codes.includes(choice.code));
-
 	return (
-		<FieldSet
-			className="min-w-0 gap-3"
-			aria-invalid={errors.length > 0}
-			aria-describedby={errors.length > 0 ? `${field.name}-errors` : undefined}
-		>
-			<FieldLegend variant="label">Countries</FieldLegend>
-			{chosen.length === 0 ? (
-				<p className="text-sm text-muted-foreground">Made in no Country.</p>
-			) : (
-				<ul className="space-y-1">
-					{chosen.map((choice) => (
-						<li key={choice.code} className="flex items-center gap-2">
-							<span className="flex-1">{choiceName(choice)}</span>
-							<Button
-								type="button"
-								variant="ghost"
-								size="icon-sm"
-								aria-label={`Remove ${choiceName(choice)}`}
-								onClick={() =>
-									onChange(codes.filter((other) => other !== choice.code))
-								}
-							>
-								<CloseGlyph scale={1} />
-							</Button>
-						</li>
-					))}
-				</ul>
-			)}
-			<AddChoice
-				label="Add a Country"
-				choices={choices.map((choice) => ({
-					key: choice.code,
-					name: choiceName(choice),
-				}))}
-				chosen={codes}
-				onAdd={(code) => onChange([...codes, code])}
-			/>
-			<FieldError
-				id={`${field.name}-errors`}
-				errors={errors.map((message) => ({ message }))}
-			/>
-		</FieldSet>
-	);
-}
-
-/** A drop-down that adds one of the choices not yet chosen, as `label` says. */
-function AddChoice<Key extends string | number>({
-	label,
-	choices,
-	chosen,
-	onAdd,
-}: {
-	label: string;
-	/** Each by its key, with its name as Staff read it. */
-	choices: { key: Key; name: string }[];
-	/** The keys of those chosen already. */
-	chosen: Key[];
-	onAdd: (key: Key) => void;
-}) {
-	return (
-		// Never holding a value, so it shows what it's for again once a choice is added.
-		<Select
-			value=""
-			onValueChange={(value) => {
-				const choice = choices.find((choice) => String(choice.key) === value);
-				if (choice) {
-					onAdd(choice.key);
-				}
-			}}
-		>
-			<SelectTrigger aria-label={label} className="w-72">
-				<SelectValue placeholder={`${label}…`} />
-			</SelectTrigger>
-			<SelectContent>
-				{choices
-					.filter((choice) => !chosen.includes(choice.key))
-					.map((choice) => (
-						<SelectItem key={choice.key} value={String(choice.key)}>
-							{choice.name}
-						</SelectItem>
-					))}
-			</SelectContent>
-		</Select>
+		<MultiSelect
+			label="Countries"
+			noun="Country"
+			picked={choices
+				.filter((choice) => codes.includes(choice.code))
+				.map((choice) => choice.code)}
+			choices={choices.map((choice) => ({
+				key: choice.code,
+				name: choiceName(choice),
+			}))}
+			errors={field.state.meta.errors}
+			onChange={(codes) => field.handleChange(codes)}
+		/>
 	);
 }
 

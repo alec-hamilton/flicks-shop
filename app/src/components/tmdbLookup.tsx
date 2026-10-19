@@ -50,8 +50,8 @@ export function useTmdbLookup(): TmdbLookupState {
 /**
  * The Title form's TMDB lookup: the name and year made Staff type, which they look up on TMDB to
  * pick the film or series the Title is from what TMDB has, and the TMDB match that gives, which
- * they can remove. What a lookup found stays, the pick marked, until Staff change the name or year
- * made or look up again.
+ * they can remove. What a lookup found stays until Staff pick from it, change the name or year made
+ * or look up again, and looking up again marks the match already picked.
  */
 export function TmdbLookup({
 	lookup: { lookup, setLookup },
@@ -125,9 +125,9 @@ export function TmdbLookup({
 				</div>
 			</div>
 			{shown ? (
-				<div className="flex max-w-3xl flex-wrap items-center gap-3">
+				<div className="flex flex-wrap items-center gap-3">
 					<Poster path={shown.posterPath} />
-					<div className="min-w-0 flex-1 space-y-1">
+					<div className="min-w-0 space-y-1">
 						<p className="text-sm font-medium">TMDB match</p>
 						<p>{matchName(shown)}</p>
 						<a
@@ -139,7 +139,13 @@ export function TmdbLookup({
 							See it on TMDB
 						</a>
 					</div>
-					<Button type="button" variant="ghost" size="sm" onClick={onRemove}>
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						className="ml-3"
+						onClick={onRemove}
+					>
 						Remove match
 					</Button>
 				</div>
@@ -152,16 +158,12 @@ export function TmdbLookup({
 					setPicking(candidate);
 					try {
 						await onPick(candidate);
+						setLookup({ state: "idle" });
 					} finally {
 						setPicking(null);
 					}
 				}}
 			/>
-			<p className="text-sm text-muted-foreground">
-				The pick fills in the poster, and the certificate, review, main Language
-				and Countries below where they're blank. Saving takes its credits from
-				TMDB. Skip it if the film isn't on TMDB.
-			</p>
 		</div>
 	);
 }
