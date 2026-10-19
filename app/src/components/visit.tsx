@@ -738,7 +738,7 @@ function GoingOut({
 			</CardHeader>
 			{lines > 0 ? (
 				// Not a form, so Enter in a price, Due date or note box doesn't confirm the visit.
-				<Table className="[&_td]:align-top [&_td:first-child]:pl-6 [&_th:first-child]:pl-6 [&_td:last-child]:pr-6 [&_th:last-child]:pr-6">
+				<Table className="[&_td]:align-top [&_td:first-child]:pl-6 [&_th:first-child]:pl-6">
 					<TableHeader>
 						<TableRow>
 							<TableHead>Title and Copy</TableHead>
@@ -892,7 +892,8 @@ function VisitLine({
 						value={line.price}
 						aria-invalid={!priceValid}
 						onChange={(event) => onChange({ price: event.target.value })}
-						className="w-24 tabular-nums"
+						// Room for 100.00, so the line fits without scrolling.
+						className="w-16 tabular-nums"
 					/>
 				</TableCell>
 				<TableCell>
@@ -1106,8 +1107,8 @@ function UnknownLabel({
 }
 
 /**
- * The money side of the visit: what the Member has to pay, the payment and its note, an
- * adjustment, and a note about the Member.
+ * The money side of the visit, a line each: what the Member has to pay, the payment and its note,
+ * an adjustment, and a note about the Member.
  */
 function Money({
 	visit,
@@ -1154,22 +1155,12 @@ function Money({
 						</Button>
 					) : null}
 				</div>
-				<div className="grid gap-6 sm:grid-cols-2">
-					<PaymentFields
-						payment={visit.payment}
-						problem={visit.paymentProblem}
-						disabled={confirming}
-						onChange={visit.changePayment}
-					/>
-					<div className="space-y-3">
-						<h3 className="text-sm leading-snug font-medium">Adjustment</h3>
-						<AdjustmentLine
-							adjustment={visit.adjustment}
-							disabled={confirming}
-							onAdjust={visit.adjust}
-						/>
-					</div>
-				</div>
+				<PaymentFields
+					payment={visit.payment}
+					problem={visit.paymentProblem}
+					disabled={confirming}
+					onChange={visit.changePayment}
+				/>
 				{visit.largePayment && visit.paymentPence !== null ? (
 					<LargePaymentCheck
 						paymentPence={visit.paymentPence}
@@ -1178,6 +1169,14 @@ function Money({
 						onCheck={visit.checkPayment}
 					/>
 				) : null}
+				<div className="space-y-2">
+					<h3 className="text-sm leading-snug font-medium">Adjustment</h3>
+					<AdjustmentLine
+						adjustment={visit.adjustment}
+						disabled={confirming}
+						onAdjust={visit.adjust}
+					/>
+				</div>
 				<Field>
 					<FieldLabel htmlFor="member-note">Note about this Member</FieldLabel>
 					<Textarea
@@ -1194,7 +1193,7 @@ function Money({
 	);
 }
 
-/** The payment: its amount, negative for a refund, and a note. */
+/** The payment: its amount, negative for a refund, and a note, on one line. */
 function PaymentFields({
 	payment,
 	problem,
@@ -1209,7 +1208,8 @@ function PaymentFields({
 	return (
 		<Field>
 			<FieldLabel htmlFor="payment-amount">Payment</FieldLabel>
-			<div>
+			{/* The amount and its note on one line, as they're one payment. */}
+			<div className="flex gap-2">
 				<Input
 					id="payment-amount"
 					autoComplete="off"
@@ -1219,7 +1219,19 @@ function PaymentFields({
 					aria-invalid={problem === "notAnAmount" || problem === "noAmount"}
 					disabled={disabled}
 					onChange={(event) => onChange({ amount: event.target.value })}
-					className="w-28 tabular-nums"
+					className="w-28 shrink-0 tabular-nums"
+				/>
+				<Label htmlFor="payment-note" className="sr-only">
+					Note on the payment
+				</Label>
+				<Input
+					id="payment-note"
+					autoComplete="off"
+					placeholder="Note, such as “Online top-up, 14 Oct”, with your initials"
+					value={payment.note}
+					disabled={disabled}
+					onChange={(event) => onChange({ note: event.target.value })}
+					className="min-w-0 flex-1"
 				/>
 			</div>
 			{problem === "notAnAmount" ? (
@@ -1234,17 +1246,6 @@ function PaymentFields({
 					refund.
 				</FieldDescription>
 			)}
-			<Label htmlFor="payment-note" className="sr-only">
-				Note on the payment
-			</Label>
-			<Input
-				id="payment-note"
-				autoComplete="off"
-				placeholder="Note, such as “Online top-up, 14 Oct”, with your initials"
-				value={payment.note}
-				disabled={disabled}
-				onChange={(event) => onChange({ note: event.target.value })}
-			/>
 		</Field>
 	);
 }
@@ -1283,8 +1284,8 @@ function LargePaymentCheck({
 }
 
 /**
- * The adjustment added, with ways to change or remove it, or a way to add one: a dialog, since
- * most visits have none.
+ * The adjustment added, with ways to change or remove it, or that there's none and a way to add
+ * one: a dialog, since most visits have none.
  */
 function AdjustmentLine({
 	adjustment,
@@ -1322,7 +1323,7 @@ function AdjustmentLine({
 					</DialogTrigger>
 					<Button
 						type="button"
-						variant="ghost"
+						variant="outline"
 						size="sm"
 						disabled={disabled}
 						onClick={() => onAdjust(null)}
@@ -1331,11 +1332,19 @@ function AdjustmentLine({
 					</Button>
 				</div>
 			) : (
-				<DialogTrigger asChild>
-					<Button type="button" variant="outline" size="sm" disabled={disabled}>
-						Adjust Balance…
-					</Button>
-				</DialogTrigger>
+				<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+					<p className="text-muted-foreground">None.</p>
+					<DialogTrigger asChild>
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							disabled={disabled}
+						>
+							Adjust Balance…
+						</Button>
+					</DialogTrigger>
+				</div>
 			)}
 			<DialogContent>
 				<AdjustmentForm
