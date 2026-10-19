@@ -3,7 +3,10 @@ import { cn } from "cn";
 import { Slot } from "radix-ui";
 import type * as React from "react";
 
-/** A small read-only box sunk into the window, its text coloured by what it says. */
+/**
+ * A small read-only box sunk into the window, filled with the colour of what it says, white on it
+ * as on a row Windows highlights. One with nothing to colour, such as a Category, stays white.
+ */
 const badgeVariants = cva(
 	"inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden bg-canvas px-1.5 py-0.5 whitespace-nowrap bevel-status [&>svg]:pointer-events-none",
 	{
@@ -11,18 +14,18 @@ const badgeVariants = cva(
 			variant: {
 				default: "text-foreground",
 				secondary: "text-foreground",
-				// Set aside, such as a Retired Copy: greyed, as the rest of its row is.
-				muted: "text-bevel-dark",
+				// Set aside, such as a Retired Copy: grey, as the rest of its row is greyed.
+				muted: "bg-bevel-dark text-canvas",
 				// Wrong: missing, stolen or damaged, or refused.
-				destructive: "text-destructive",
+				destructive: "bg-destructive text-canvas",
 				outline: "text-foreground",
 				ghost: "bg-transparent shadow-none",
 				// Overdue, and nothing else.
-				overdue: "text-overdue",
+				overdue: "bg-overdue text-canvas",
 				// Out, or something else worth knowing that isn't wrong.
-				info: "text-info",
+				info: "bg-info text-canvas",
 				// A Copy in stock, ready to rent.
-				success: "text-success",
+				success: "bg-success text-canvas",
 				link: "bg-transparent text-[var(--w95-link)] underline shadow-none",
 			},
 		},

@@ -235,153 +235,154 @@ export function TitleForm({
 				</CardContent>
 			</Card>
 
-			<section
-				aria-labelledby="check-the-details"
-				className="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_220px]"
-			>
-				<div className="flex min-w-0 flex-col gap-5">
-					<h2 id="check-the-details" className="text-lg font-semibold">
-						2. Check the details
-					</h2>
-					<div
-						className={cn(
-							"grid items-start gap-4",
-							adding ? "sm:grid-cols-3" : "sm:grid-cols-2",
-						)}
-					>
-						{adding ? (
-							<form.Field
-								name="titleNumber"
-								validators={{
-									onSubmit: ({ value }) =>
-										parseTitleNumber(value) === null
-											? titleNumberProblem
-											: undefined,
-								}}
-							>
+			<Card>
+				<CardHeader className="border-b">
+					<CardTitle className="text-lg">
+						<h2>2. Check the details</h2>
+					</CardTitle>
+				</CardHeader>
+				<CardContent className="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_220px]">
+					<div className="flex min-w-0 flex-col gap-5">
+						<div
+							className={cn(
+								"grid items-start gap-4",
+								adding ? "sm:grid-cols-3" : "sm:grid-cols-2",
+							)}
+						>
+							{adding ? (
+								<form.Field
+									name="titleNumber"
+									validators={{
+										onSubmit: ({ value }) =>
+											parseTitleNumber(value) === null
+												? titleNumberProblem
+												: undefined,
+									}}
+								>
+									{(field) => (
+										<TextField
+											field={field}
+											label="Title number"
+											hint="Next in the new-film run. Any unused number works, such as one below 20000 to fill a gap in the back catalogue."
+											inputMode="numeric"
+										/>
+									)}
+								</form.Field>
+							) : null}
+							<form.Field name="mainLanguageCode">
 								{(field) => (
-									<TextField
+									<SelectField
 										field={field}
-										label="Title number"
-										hint="Next in the new-film run. Any unused number works, such as one below 20000 to fill a gap in the back catalogue."
-										inputMode="numeric"
+										label="Main Language"
+										none="None"
+										choices={choices.languages}
 									/>
 								)}
 							</form.Field>
+							<form.Field
+								name="countryCodes"
+								validators={{
+									onSubmit: ({ value }) => problemWith(countryCodes, value),
+								}}
+							>
+								{(field) => (
+									<CountriesField field={field} choices={choices.countries} />
+								)}
+							</form.Field>
+						</div>
+						{offers.mainLanguage ? (
+							<TmdbOffer
+								offer={`TMDB's original language is ${choiceName(offers.mainLanguage)}.`}
+								use={`Use ${choiceName(offers.mainLanguage)}`}
+								onUse={() => {
+									if (offers.mainLanguage) {
+										form.setFieldValue(
+											"mainLanguageCode",
+											offers.mainLanguage.code,
+										);
+									}
+									setOffers({ ...offers, mainLanguage: null });
+								}}
+							/>
 						) : null}
-						<form.Field name="mainLanguageCode">
+						<form.Field name="certificationCode">
 							{(field) => (
-								<SelectField
+								<OneClickField
 									field={field}
-									label="Main Language"
+									legend="Certificate"
 									none="None"
-									choices={choices.languages}
+									choices={choices.certifications.map((choice) => ({
+										value: choice.code,
+										label: choiceName(choice),
+									}))}
 								/>
 							)}
 						</form.Field>
-						<form.Field
-							name="countryCodes"
-							validators={{
-								onSubmit: ({ value }) => problemWith(countryCodes, value),
-							}}
-						>
+						{offers.certification ? (
+							<TmdbOffer
+								offer={`TMDB's UK certificate is ${choiceName(offers.certification)}.`}
+								use={`Use ${choiceName(offers.certification)}`}
+								onUse={() => {
+									if (offers.certification) {
+										form.setFieldValue(
+											"certificationCode",
+											offers.certification.code,
+										);
+									}
+									setOffers({ ...offers, certification: null });
+								}}
+							/>
+						) : null}
+						<form.Field name="rating">
 							{(field) => (
-								<CountriesField field={field} choices={choices.countries} />
+								<OneClickField
+									field={field}
+									legend="Star rating"
+									none="No rating"
+									choices={Array.from({ length: mostStars }, (_, index) => ({
+										value: String(index + 1),
+										label: <Stars stars={index + 1} />,
+										name: formatStars(index + 1),
+									}))}
+								/>
+							)}
+						</form.Field>
+						<form.Field name="review">
+							{(field) => <TextField field={field} label="Review" lines={8} />}
+						</form.Field>
+						{offers.review ? (
+							<TmdbOffer
+								offer={`TMDB's overview: ${offers.review}`}
+								use="Use TMDB's overview"
+								onUse={() => {
+									if (offers.review) {
+										form.setFieldValue("review", offers.review);
+									}
+									setOffers({ ...offers, review: null });
+								}}
+							/>
+						) : null}
+						<form.Field name="categoryIds">
+							{(field) => (
+								<MultiSelect
+									label="Categories"
+									noun="Category"
+									picked={field.state.value}
+									choices={choices.categories.map((choice) => ({
+										key: choice.id,
+										name: choice.name,
+									}))}
+									hint="Type a few letters, then click or press Enter to add. Keep typing to add more. The first is the main Category. To change the order, remove it and add it again."
+									onChange={(ids) => field.handleChange(ids)}
+								/>
 							)}
 						</form.Field>
 					</div>
-					{offers.mainLanguage ? (
-						<TmdbOffer
-							offer={`TMDB's original language is ${choiceName(offers.mainLanguage)}.`}
-							use={`Use ${choiceName(offers.mainLanguage)}`}
-							onUse={() => {
-								if (offers.mainLanguage) {
-									form.setFieldValue(
-										"mainLanguageCode",
-										offers.mainLanguage.code,
-									);
-								}
-								setOffers({ ...offers, mainLanguage: null });
-							}}
-						/>
-					) : null}
-					<form.Field name="certificationCode">
-						{(field) => (
-							<OneClickField
-								field={field}
-								legend="Certificate"
-								none="None"
-								choices={choices.certifications.map((choice) => ({
-									value: choice.code,
-									label: choiceName(choice),
-								}))}
-							/>
-						)}
-					</form.Field>
-					{offers.certification ? (
-						<TmdbOffer
-							offer={`TMDB's UK certificate is ${choiceName(offers.certification)}.`}
-							use={`Use ${choiceName(offers.certification)}`}
-							onUse={() => {
-								if (offers.certification) {
-									form.setFieldValue(
-										"certificationCode",
-										offers.certification.code,
-									);
-								}
-								setOffers({ ...offers, certification: null });
-							}}
-						/>
-					) : null}
-					<form.Field name="rating">
-						{(field) => (
-							<OneClickField
-								field={field}
-								legend="Star rating"
-								none="No rating"
-								choices={Array.from({ length: mostStars }, (_, index) => ({
-									value: String(index + 1),
-									label: <Stars stars={index + 1} />,
-									name: formatStars(index + 1),
-								}))}
-							/>
-						)}
-					</form.Field>
-					<form.Field name="review">
-						{(field) => <TextField field={field} label="Review" lines={8} />}
-					</form.Field>
-					{offers.review ? (
-						<TmdbOffer
-							offer={`TMDB's overview: ${offers.review}`}
-							use="Use TMDB's overview"
-							onUse={() => {
-								if (offers.review) {
-									form.setFieldValue("review", offers.review);
-								}
-								setOffers({ ...offers, review: null });
-							}}
-						/>
-					) : null}
-					<form.Field name="categoryIds">
-						{(field) => (
-							<MultiSelect
-								label="Categories"
-								noun="Category"
-								picked={field.state.value}
-								choices={choices.categories.map((choice) => ({
-									key: choice.id,
-									name: choice.name,
-								}))}
-								hint="Type a few letters, then click or press Enter to add. Keep typing to add more. The first is the main Category. To change the order, remove it and add it again."
-								onChange={(ids) => field.handleChange(ids)}
-							/>
-						)}
-					</form.Field>
-				</div>
-				<aside className="hidden lg:block">
-					<Poster path={shownMatch?.posterPath ?? null} />
-				</aside>
-			</section>
+					<aside className="hidden lg:block">
+						<Poster path={shownMatch?.posterPath ?? null} />
+					</aside>
+				</CardContent>
+			</Card>
 
 			{refusal ? (
 				<Alert variant="destructive">

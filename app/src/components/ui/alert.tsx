@@ -1,16 +1,17 @@
 import { Forbidden } from "@react95/icons/Forbidden";
 import { InfoBubble } from "@react95/icons/InfoBubble";
-import { Warning } from "@react95/icons/Warning";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import type * as React from "react";
+import { Icon } from "#/components/ui/icon";
+import warningIcon from "#/icons/warning.png";
 
 /**
  * Something Staff should read, as a Windows 95 message box says it: black text beside the box's
  * icon, which carries what kind of message it is.
  */
 const alertVariants = cva(
-	"relative grid w-full grid-cols-[48px_1fr] items-start gap-x-3 gap-y-1 bg-material px-4 py-3 text-foreground bevel-etched",
+	"relative grid w-full grid-cols-[auto_1fr] items-start gap-x-3 gap-y-1 bg-material px-4 py-3 text-foreground bevel-etched",
 	{
 		variants: {
 			variant: {
@@ -27,10 +28,30 @@ const alertVariants = cva(
 	},
 );
 
+/**
+ * Each kind's icon: a message box's, but for Overdue, which is a line beside each Overdue Copy,
+ * Windows 98's small warning.
+ */
 const alertIcons = {
-	default: InfoBubble,
-	destructive: Forbidden,
-	overdue: Warning,
+	default: (
+		<InfoBubble
+			variant="32x32_4"
+			width={48}
+			height={48}
+			aria-hidden="true"
+			className="row-span-2"
+		/>
+	),
+	destructive: (
+		<Forbidden
+			variant="32x32_4"
+			width={48}
+			height={48}
+			aria-hidden="true"
+			className="row-span-2"
+		/>
+	),
+	overdue: <Icon src={warningIcon} className="self-center" />,
 };
 
 function Alert({
@@ -39,7 +60,6 @@ function Alert({
 	children,
 	...props
 }: React.ComponentProps<"div"> & VariantProps<typeof alertVariants>) {
-	const Icon = alertIcons[variant ?? "default"];
 	return (
 		<div
 			data-slot="alert"
@@ -47,13 +67,7 @@ function Alert({
 			className={cn(alertVariants({ variant }), className)}
 			{...props}
 		>
-			<Icon
-				variant="32x32_4"
-				width={48}
-				height={48}
-				aria-hidden="true"
-				className="row-span-2"
-			/>
+			{alertIcons[variant ?? "default"]}
 			{children}
 		</div>
 	);
