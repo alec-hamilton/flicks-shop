@@ -1,6 +1,9 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Card, CardContent, CardHeader } from "#/components/card";
+import { PageHeading } from "#/components/pageHeading";
+import { Table } from "#/components/table";
 import { Button } from "#/components/ui/button";
 import {
 	Dialog,
@@ -40,37 +43,34 @@ function Categories() {
 	const listed = Route.useLoaderData();
 
 	return (
-		<div className="space-y-6">
-			<h1 className="text-3xl font-bold">
-				Categories{" "}
-				<span className="text-xl font-normal text-muted-foreground">
-					({listed.length})
-				</span>
-			</h1>
+		<div className="space-y-4">
+			<PageHeading aside="By name. Titles are put in Categories on the Title form.">
+				{listed.length === 1 ? "1 Category" : `${listed.length} Categories`}
+			</PageHeading>
 			<AddCategory />
 			{listed.length === 0 ? (
 				<p className="text-muted-foreground">
 					The catalogue has no Categories.
 				</p>
 			) : (
-				<table className="w-full text-left text-sm">
-					<thead className="text-muted-foreground">
+				<Table>
+					<thead>
 						<tr>
-							<th className="py-1 font-medium">Category</th>
-							<th className="py-1 font-medium">Titles in it</th>
-							<th className="py-1">
+							<th>Category</th>
+							<th className="text-right">Titles in it</th>
+							<th>
 								<span className="sr-only">Actions</span>
 							</th>
 						</tr>
 					</thead>
 					<tbody>
 						{listed.map((category) => (
-							<tr key={category.id} className="border-t align-top">
-								<td className="py-2 pr-4">{category.name}</td>
-								<td className="py-2 pr-4 tabular-nums">
-									{formatTitleCount(category.titleCount)}
+							<tr key={category.id}>
+								<td>{category.name}</td>
+								<td className="text-right tabular-nums">
+									{category.titleCount.toLocaleString("en-GB")}
 								</td>
-								<td className="py-2">
+								<td>
 									<div className="flex justify-end gap-2">
 										<RenameCategory category={category} />
 										<DeleteCategory category={category} />
@@ -79,7 +79,7 @@ function Categories() {
 							</tr>
 						))}
 					</tbody>
-				</table>
+				</Table>
 			)}
 		</div>
 	);
@@ -104,52 +104,66 @@ function AddCategory() {
 	const [refusal, setRefusal] = useState<string | null>(null);
 	const [adding, setAdding] = useState(false);
 	return (
-		<form
-			onSubmit={async (event) => {
-				event.preventDefault();
-				setAdding(true);
-				try {
-					const outcome = await add({ data: { name } });
-					if (outcome?.added === false) {
-						setRefusal(categoryRefused[outcome.reason]);
-					} else if (outcome) {
-						setName("");
-						toast.success("Category added");
-						await router.invalidate();
-					}
-				} finally {
-					setAdding(false);
+		<Card>
+			<CardHeader
+				heading={
+					<h2 id="add-category" className="text-xl font-semibold">
+						Add a Category
+					</h2>
 				}
-			}}
-			className="max-w-md space-y-2"
-		>
-			<Label htmlFor="new-category">Add a Category</Label>
-			<div className="flex gap-2">
-				<Input
-					id="new-category"
-					autoComplete="off"
-					value={name}
-					aria-invalid={refusal !== null}
-					aria-describedby={refusal ? "new-category-refusal" : undefined}
-					onChange={(event) => {
-						setName(event.target.value);
-						setRefusal(null);
+			/>
+			<CardContent>
+				<form
+					aria-labelledby="add-category"
+					onSubmit={async (event) => {
+						event.preventDefault();
+						setAdding(true);
+						try {
+							const outcome = await add({ data: { name } });
+							if (outcome?.added === false) {
+								setRefusal(categoryRefused[outcome.reason]);
+							} else if (outcome) {
+								setName("");
+								toast.success("Category added");
+								await router.invalidate();
+							}
+						} finally {
+							setAdding(false);
+						}
 					}}
-				/>
-				<Button type="submit" disabled={adding}>
-					Add
-				</Button>
-			</div>
-			{refusal ? (
-				<p
-					id="new-category-refusal"
-					role="alert"
-					className="text-sm text-destructive"
+					className="max-w-md space-y-2"
 				>
-					{refusal}
-				</p>
-			) : null}
-		</form>
+					<Label htmlFor="new-category">Name</Label>
+					<div className="flex items-start gap-2">
+						<div className="min-w-0 flex-1 space-y-2">
+							<Input
+								id="new-category"
+								autoComplete="off"
+								value={name}
+								aria-invalid={refusal !== null}
+								aria-describedby={refusal ? "new-category-refusal" : undefined}
+								onChange={(event) => {
+									setName(event.target.value);
+									setRefusal(null);
+								}}
+							/>
+							{refusal ? (
+								<p
+									id="new-category-refusal"
+									role="alert"
+									className="text-sm text-destructive"
+								>
+									{refusal}
+								</p>
+							) : null}
+						</div>
+						<Button type="submit" disabled={adding}>
+							Add
+						</Button>
+					</div>
+				</form>
+			</CardContent>
+		</Card>
 	);
 }
 

@@ -55,7 +55,7 @@ export function startingTerms(titleNumber: number): ReleaseTerms {
 }
 
 /** The most a Rental's Overdue fee comes to, in pence: £50. */
-const mostOverdueFeePence = 5_000;
+export const mostOverdueFeePence = 5_000;
 
 /**
  * How Overdue a Rental is on a day, or null if it isn't, both days in Bristol as YYYY-MM-DD. A
