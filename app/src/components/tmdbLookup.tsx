@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { useStaffFn } from "#/components/useStaffFn";
 import type { TmdbMatch } from "#/lib/titleDetails";
 import { tmdbMatchName, tmdbPageUrl, tmdbPosterUrl } from "#/lib/tmdbMatch";
+import { cn } from "#/lib/utils";
 import { searchTmdb } from "#/server/staff/titles";
 import type { TmdbCandidate } from "#/server/staff/tmdbLookup.server";
 
@@ -23,16 +24,49 @@ type Lookup =
 	| { state: "failed" }
 	| { state: "cantSearch"; why: string };
 
+/** A lookup on TMDB, kept by the Title form so that Staff changing what it searched for ends it. */
+export type TmdbLookupState = {
+	lookup: Lookup;
+	setLookup: (lookup: Lookup) => void;
+	/** Puts away what the lookup found, or why it found nothing, as it no longer answers the form. */
+	end: () => void;
+};
+
+/** A lookup on TMDB that has found nothing yet, for the Title form to keep. */
+export function useTmdbLookup(): TmdbLookupState {
+	const [lookup, setLookup] = useState<Lookup>({ state: "idle" });
+	return {
+		lookup,
+		setLookup,
+		end: () =>
+			setLookup((lookup) =>
+				lookup.state === "idle" || lookup.state === "searching"
+					? lookup
+					: { state: "idle" },
+			),
+	};
+}
+
 /**
- * The Title form's TMDB match: the film or series the Title is on TMDB, which Staff look up by the
- * name and year made typed, pick from what TMDB has, or remove.
+ * The Title form's TMDB lookup: the name and year made Staff type, which they look up on TMDB to
+ * pick the film or series the Title is from what TMDB has, and the TMDB match that gives, which
+ * they can remove. What a lookup found stays, the pick marked, until Staff change the name or year
+ * made or look up again.
  */
 export function TmdbLookup({
+	lookup: { lookup, setLookup },
+	name,
+	yearMade,
 	shown,
 	searchFor,
 	onPick,
 	onRemove,
 }: {
+	lookup: TmdbLookupState;
+	/** The form's name field, which ends the lookup when Staff change it. */
+	name: ReactNode;
+	/** The form's year made field, which ends the lookup when Staff change it. */
+	yearMade: ReactNode;
 	shown: ShownMatch | null;
 	/** What to search for, as typed on the form, or why it can't be searched for. */
 	searchFor: () => { name: string; yearMade: number | null } | { why: string };
@@ -41,7 +75,6 @@ export function TmdbLookup({
 	onRemove: () => void;
 }) {
 	const search = useStaffFn(searchTmdb);
-	const [lookup, setLookup] = useState<Lookup>({ state: "idle" });
 	/** The candidate being picked, while picking it fills in the form. */
 	const [picking, setPicking] = useState<TmdbCandidate | null>(null);
 
@@ -75,12 +108,27 @@ export function TmdbLookup({
 	}
 
 	return (
-		<fieldset className="space-y-3">
-			<legend className="text-sm leading-none font-medium">TMDB match</legend>
+		<div className="space-y-4">
+			<div className="flex flex-wrap items-start gap-3">
+				<div className="min-w-0 flex-[1_1_20rem]">{name}</div>
+				{/* Bottoms lined up, so the button sits beside the year made's box under its label. */}
+				<div className="flex items-end gap-3">
+					<div className="w-28">{yearMade}</div>
+					<Button
+						type="button"
+						variant="outline"
+						disabled={lookup.state === "searching"}
+						onClick={() => void lookUp()}
+					>
+						{lookup.state === "searching" ? "Looking up…" : "Look up on TMDB"}
+					</Button>
+				</div>
+			</div>
 			{shown ? (
-				<div className="flex items-start gap-3">
+				<div className="flex max-w-3xl flex-wrap items-center gap-3">
 					<Poster path={shown.posterPath} />
-					<div className="flex-1 space-y-1">
+					<div className="min-w-0 flex-1 space-y-1">
+						<p className="text-sm font-medium">TMDB match</p>
 						<p>{matchName(shown)}</p>
 						<a
 							href={tmdbPageUrl(shown.tmdbMatch)}
@@ -95,46 +143,38 @@ export function TmdbLookup({
 						Remove match
 					</Button>
 				</div>
-			) : (
-				<p className="text-sm text-muted-foreground">No TMDB match.</p>
-			)}
-			<div className="flex items-center gap-3">
-				<Button
-					type="button"
-					variant="outline"
-					disabled={lookup.state === "searching"}
-					onClick={() => void lookUp()}
-				>
-					{lookup.state === "searching" ? "Looking up…" : "Look up on TMDB"}
-				</Button>
-				<p className="text-sm text-muted-foreground">
-					By the name and year made above.
-				</p>
-			</div>
+			) : null}
 			<LookupFound
 				lookup={lookup}
+				shown={shown}
 				picking={picking}
 				onPick={async (candidate) => {
 					setPicking(candidate);
 					try {
 						await onPick(candidate);
-						setLookup({ state: "idle" });
 					} finally {
 						setPicking(null);
 					}
 				}}
 			/>
-		</fieldset>
+			<p className="text-sm text-muted-foreground">
+				The pick fills in the poster, and the certificate, review, main Language
+				and Countries below where they're blank. Saving takes its credits from
+				TMDB. Skip it if the film isn't on TMDB.
+			</p>
+		</div>
 	);
 }
 
-/** What a lookup found, for Staff to pick from, or why it found nothing. */
+/** What a lookup found, for Staff to pick from, the TMDB match marked, or why it found nothing. */
 function LookupFound({
 	lookup,
+	shown,
 	picking,
 	onPick,
 }: {
 	lookup: Lookup;
+	shown: ShownMatch | null;
 	picking: TmdbCandidate | null;
 	onPick: (candidate: TmdbCandidate) => Promise<void>;
 }) {
@@ -162,34 +202,61 @@ function LookupFound({
 					TMDB has nothing for {lookup.searched}.
 				</p>
 			) : (
-				<ul className="max-h-[28rem] divide-y overflow-y-auto rounded-md border">
-					{lookup.candidates.map((candidate) => (
-						<li
-							key={`${candidate.tmdbMatch.mediaType} ${candidate.tmdbMatch.tmdbId}`}
-							className="flex items-start gap-3 p-2"
-						>
-							<Poster path={candidate.posterPath} />
-							<div className="flex-1 space-y-1">
-								<p className="font-medium">{matchName(candidate)}</p>
-								{candidate.overview ? (
-									<p className="line-clamp-2 text-sm text-muted-foreground">
-										{candidate.overview}
-									</p>
-								) : null}
-							</div>
-							<Button
-								type="button"
-								size="sm"
-								disabled={picking !== null}
-								onClick={() => void onPick(candidate)}
+				<ul
+					aria-label="What TMDB has"
+					// Out by its padding, which keeps the rows' focus rings in view.
+					className="-mx-1 max-h-[28rem] max-w-[calc(48rem+0.5rem)] space-y-1.5 overflow-y-auto p-1"
+				>
+					{lookup.candidates.map((candidate) => {
+						const picked =
+							shown !== null && sameMatch(shown.tmdbMatch, candidate.tmdbMatch);
+						return (
+							<li
+								key={`${candidate.tmdbMatch.mediaType} ${candidate.tmdbMatch.tmdbId}`}
 							>
-								{picking === candidate ? "Picking…" : "Pick"}
-							</Button>
-						</li>
-					))}
+								<button
+									type="button"
+									aria-pressed={picked}
+									disabled={picking !== null}
+									onClick={() => {
+										if (!picked) {
+											void onPick(candidate);
+										}
+									}}
+									className={cn(
+										"flex w-full items-start gap-3 rounded-md border bg-background p-2 text-left transition-colors outline-none hover:border-primary disabled:cursor-wait",
+										"focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
+										picked && "border-primary bg-muted/60",
+									)}
+								>
+									<Poster path={candidate.posterPath} />
+									<span className="min-w-0 flex-1 space-y-1">
+										<span className="block font-medium">
+											{matchName(candidate)}
+										</span>
+										{candidate.overview ? (
+											<span className="line-clamp-2 text-sm text-muted-foreground">
+												{candidate.overview}
+											</span>
+										) : null}
+									</span>
+									{picked || picking === candidate ? (
+										<span className="shrink-0 self-center text-sm font-semibold">
+											{picked ? "Picked" : "Picking…"}
+										</span>
+									) : null}
+								</button>
+							</li>
+						);
+					})}
 				</ul>
 			);
 	}
+}
+
+/** Whether two TMDB matches are the same film or series. */
+function sameMatch(one: TmdbMatch, other: TmdbMatch): boolean {
+	return one.mediaType === other.mediaType && one.tmdbId === other.tmdbId;
 }
 
 /** A TMDB match as Staff read it, The Third Man (1949), film, or by its ID without its name. */
@@ -216,6 +283,6 @@ function Poster({ path }: { path: string | null }) {
 			className="h-[69px] w-[46px] shrink-0 rounded-sm object-cover"
 		/>
 	) : (
-		<div className="h-[69px] w-[46px] shrink-0 rounded-sm bg-muted" />
+		<span className="block h-[69px] w-[46px] shrink-0 rounded-sm bg-muted" />
 	);
 }
