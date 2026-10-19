@@ -1,6 +1,7 @@
 import { useForm } from "@tanstack/react-form";
 import { useRouter } from "@tanstack/react-router";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
+import { Eyebrow } from "#/components/eyebrow";
 import { problemWith, TextField } from "#/components/textField";
 import { Button } from "#/components/ui/button";
 import {
@@ -22,6 +23,7 @@ import {
 	screenRatio,
 } from "#/lib/copyDetails";
 import { choiceName } from "#/lib/format";
+import { addCopiesButtonText } from "#/lib/titleReleases";
 import { addCopies } from "#/server/staff/copies";
 import type { CopiesAdded } from "#/server/staff/copies.server";
 import type { TitleRelease } from "#/server/staff/releases.server";
@@ -46,11 +48,18 @@ function copiesNotAdded(
  */
 export function AddCopies({
 	titleNumber,
+	titleName,
 	release,
 }: {
 	titleNumber: number;
+	titleName: string;
 	release: TitleRelease;
 }) {
+	const eyebrow = (
+		<Eyebrow>
+			{titleName} · {choiceName(release.format)}
+		</Eyebrow>
+	);
 	const [open, setOpen] = useState(false);
 	const [copyLabels, setCopyLabels] = useState<string[] | null>(null);
 	return (
@@ -62,15 +71,14 @@ export function AddCopies({
 			}}
 		>
 			<DialogTrigger asChild>
-				<Button type="button" variant="outline" size="sm">
-					Add Copies…
-				</Button>
+				<Button type="button">Add Copies…</Button>
 			</DialogTrigger>
-			<DialogContent>
+			<DialogContent className="sm:max-w-xl">
 				{copyLabels ? (
-					<NewCopyLabels copyLabels={copyLabels} />
+					<NewCopyLabels eyebrow={eyebrow} copyLabels={copyLabels} />
 				) : (
 					<NewCopiesForm
+						eyebrow={eyebrow}
 						titleNumber={titleNumber}
 						release={release}
 						onAdded={setCopyLabels}
@@ -87,10 +95,13 @@ export function AddCopies({
  * afresh.
  */
 function NewCopiesForm({
+	eyebrow,
 	titleNumber,
 	release,
 	onAdded,
 }: {
+	/** What the dialog's title belongs to: the Title and the Release's Format. */
+	eyebrow: ReactNode;
 	titleNumber: number;
 	release: TitleRelease;
 	onAdded: (copyLabels: string[]) => void;
@@ -137,60 +148,65 @@ function NewCopiesForm({
 			className="space-y-4"
 		>
 			<DialogHeader>
-				<DialogTitle>Add {choiceName(release.format)} Copies</DialogTitle>
+				<div className="space-y-1">
+					{eyebrow}
+					<DialogTitle>Add Copies</DialogTitle>
+				</div>
 				<DialogDescription>
 					They go in stock, each with the next Copy label, which you'll see once
 					they're added.
 				</DialogDescription>
 			</DialogHeader>
-			<form.Field
-				name="count"
-				validators={{
-					onSubmit: ({ value }) =>
-						problemWith(copyCount, parseCopyCount(value)),
-				}}
-			>
-				{(field) => (
-					<TextField
-						field={field}
-						label="How many"
-						inputMode="numeric"
-						className="w-28 tabular-nums"
-					/>
-				)}
-			</form.Field>
-			<form.Field
-				name="boughtDate"
-				validators={{
-					onSubmit: ({ value }) => problemWith(boughtDate, value),
-				}}
-			>
-				{(field) => (
-					<TextField
-						field={field}
-						label="Bought"
-						type="date"
-						className="w-44"
-					/>
-				)}
-			</form.Field>
-			<form.Field
-				name="screenRatio"
-				validators={{
-					onSubmit: ({ value }) =>
-						problemWith(screenRatio.nullable(), parseScreenRatio(value)),
-				}}
-			>
-				{(field) => (
-					<TextField
-						field={field}
-						label="Screen ratio"
-						hint="Such as 1.85. Leave it blank if you don't know it."
-						inputMode="decimal"
-						className="w-28 tabular-nums"
-					/>
-				)}
-			</form.Field>
+			<div className="grid gap-4 sm:grid-cols-[9rem_11rem_minmax(0,1fr)]">
+				<form.Field
+					name="count"
+					validators={{
+						onSubmit: ({ value }) =>
+							problemWith(copyCount, parseCopyCount(value)),
+					}}
+				>
+					{(field) => (
+						<TextField
+							field={field}
+							label="How many"
+							inputMode="numeric"
+							className="w-28 tabular-nums"
+						/>
+					)}
+				</form.Field>
+				<form.Field
+					name="boughtDate"
+					validators={{
+						onSubmit: ({ value }) => problemWith(boughtDate, value),
+					}}
+				>
+					{(field) => (
+						<TextField
+							field={field}
+							label="Bought"
+							type="date"
+							className="w-44"
+						/>
+					)}
+				</form.Field>
+				<form.Field
+					name="screenRatio"
+					validators={{
+						onSubmit: ({ value }) =>
+							problemWith(screenRatio.nullable(), parseScreenRatio(value)),
+					}}
+				>
+					{(field) => (
+						<TextField
+							field={field}
+							label="Screen ratio"
+							hint="Such as 1.85. Leave it blank if you don't know it."
+							inputMode="decimal"
+							className="w-28 tabular-nums"
+						/>
+					)}
+				</form.Field>
+			</div>
 			{refusal ? (
 				<p role="alert" className="text-sm text-destructive">
 					{refusal}
@@ -202,10 +218,14 @@ function NewCopiesForm({
 						Cancel
 					</Button>
 				</DialogClose>
-				<form.Subscribe selector={(state) => state.isSubmitting}>
-					{(isSubmitting) => (
+				<form.Subscribe
+					selector={(state) =>
+						[state.isSubmitting, state.values.count] as const
+					}
+				>
+					{([isSubmitting, count]) => (
 						<Button type="submit" disabled={isSubmitting}>
-							Add Copies
+							{addCopiesButtonText(count)}
 						</Button>
 					)}
 				</form.Subscribe>
@@ -215,21 +235,35 @@ function NewCopiesForm({
 }
 
 /** The Copy labels of the Copies just added, to write on the discs. */
-function NewCopyLabels({ copyLabels }: { copyLabels: string[] }) {
+function NewCopyLabels({
+	eyebrow,
+	copyLabels,
+}: {
+	eyebrow: ReactNode;
+	copyLabels: string[];
+}) {
 	const one = copyLabels.length === 1;
 	return (
 		<div className="space-y-4">
 			<DialogHeader>
-				<DialogTitle>{one ? "Copy added" : "Copies added"}</DialogTitle>
+				<div className="space-y-1">
+					{eyebrow}
+					<DialogTitle>{one ? "Copy added" : "Copies added"}</DialogTitle>
+				</div>
 				<DialogDescription>
 					{one
 						? "Write its label on the disc:"
 						: "Write their labels on the discs:"}
 				</DialogDescription>
 			</DialogHeader>
-			<ul className="space-y-1 font-mono text-2xl font-semibold">
+			<ul className="flex flex-wrap gap-2.5">
 				{copyLabels.map((label) => (
-					<li key={label}>{label}</li>
+					<li
+						key={label}
+						className="rounded-md border-2 border-foreground px-4 py-2 font-mono text-2xl font-semibold"
+					>
+						{label}
+					</li>
 				))}
 			</ul>
 			<DialogFooter>
