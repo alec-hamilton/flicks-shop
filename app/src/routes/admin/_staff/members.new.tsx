@@ -1,22 +1,32 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { MemberForm } from "#/components/memberForm";
+import { PageHeading } from "#/components/pageHeading";
+import { Button } from "#/components/ui/button";
 import { useStaffFn } from "#/components/useStaffFn";
+import { formatDay } from "#/lib/format";
+import { today } from "#/server/staff/counter";
 import { addMember, suggestedMemberNumber } from "#/server/staff/members";
 
 /** Adding a Member, with the next Member number suggested, so they can rent on their first visit. */
 export const Route = createFileRoute("/admin/_staff/members/new")({
-	loader: () => suggestedMemberNumber(),
+	loader: async () => {
+		const [suggested, joinDate] = await Promise.all([
+			suggestedMemberNumber(),
+			today(),
+		]);
+		return { suggested, joinDate };
+	},
 	component: AddMember,
 });
 
 function AddMember() {
-	const suggested = Route.useLoaderData();
+	const { suggested, joinDate } = Route.useLoaderData();
 	const navigate = useNavigate();
 	const add = useStaffFn(addMember);
 
 	return (
 		<article className="space-y-6">
-			<h1 className="text-3xl font-bold">Add a Member</h1>
+			<PageHeading>Add a Member</PageHeading>
 			<MemberForm
 				member={{
 					memberNumber: suggested,
@@ -27,11 +37,12 @@ function AddMember() {
 					email: "",
 				}}
 				adding
-				saveLabel="Add Member"
+				saveLabel="Add Member and start their visit"
+				footnote={`Joins today, ${formatDay(joinDate)}.`}
 				cancel={
-					<Link to="/admin" className="text-sm underline underline-offset-4">
-						Cancel
-					</Link>
+					<Button asChild variant="outline">
+						<Link to="/admin">Cancel</Link>
+					</Button>
 				}
 				onSave={async (member) => {
 					const outcome = await add({ data: member });

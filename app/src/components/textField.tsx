@@ -12,7 +12,7 @@ export function problemWith(
 	return check.safeParse(value).error?.issues[0]?.message;
 }
 
-/** A labelled text box for one of a form's fields, with its hint and errors. */
+/** A labelled text box for one of a form's fields, with its errors right under it, then its hint. */
 export function TextField({
 	field,
 	label,
@@ -36,8 +36,8 @@ export function TextField({
 }) {
 	const errors: string[] = field.state.meta.errors;
 	const describedBy = [
-		hint ? `${field.name}-hint` : null,
 		errors.length > 0 ? `${field.name}-errors` : null,
+		hint ? `${field.name}-hint` : null,
 	]
 		.filter(Boolean)
 		.join(" ");
@@ -70,11 +70,6 @@ export function TextField({
 					onChange={(event) => field.handleChange(event.target.value)}
 				/>
 			)}
-			{hint ? (
-				<p id={`${field.name}-hint`} className="text-sm text-muted-foreground">
-					{hint}
-				</p>
-			) : null}
 			{errors.length > 0 ? (
 				<div id={`${field.name}-errors`}>
 					{errors.map((error) => (
@@ -83,6 +78,11 @@ export function TextField({
 						</p>
 					))}
 				</div>
+			) : null}
+			{hint ? (
+				<p id={`${field.name}-hint`} className="text-sm text-muted-foreground">
+					{hint}
+				</p>
 			) : null}
 		</div>
 	);

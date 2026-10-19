@@ -5,8 +5,10 @@ import {
 	useNavigate,
 } from "@tanstack/react-router";
 import { MemberForm } from "#/components/memberForm";
+import { PageHeading } from "#/components/pageHeading";
+import { Button } from "#/components/ui/button";
 import { useStaffFn } from "#/components/useStaffFn";
-import { memberName } from "#/lib/format";
+import { memberNameOrNumber } from "#/lib/format";
 import { parseMemberNumber } from "#/lib/memberNumber";
 import { memberPage, updateMember } from "#/server/staff/members";
 
@@ -45,10 +47,7 @@ function EditMember() {
 
 	return (
 		<article className="space-y-6">
-			<header>
-				<h1 className="text-3xl font-bold">{memberName(member)}</h1>
-				<p className="text-muted-foreground">Member {member.memberNumber}</p>
-			</header>
+			<PageHeading>{memberNameOrNumber(member)}</PageHeading>
 			<MemberForm
 				member={{
 					memberNumber: member.memberNumber,
@@ -59,14 +58,12 @@ function EditMember() {
 					email: member.email ?? "",
 				}}
 				adding={false}
-				saveLabel="Save details"
+				saveLabel="Save"
+				footnote="No delete: Members are kept for good."
 				cancel={
-					<Link
-						{...memberPageLink}
-						className="text-sm underline underline-offset-4"
-					>
-						Cancel
-					</Link>
+					<Button asChild variant="outline">
+						<Link {...memberPageLink}>Cancel</Link>
+					</Button>
 				}
 				onSave={async (details) => {
 					const outcome = await update({ data: details });
