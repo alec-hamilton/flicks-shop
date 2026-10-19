@@ -1,6 +1,15 @@
 import { z } from "zod";
 import * as counter from "./counter.server";
+import { dayInBristol } from "./days";
 import { staffFn } from "./staffFn";
+
+/**
+ * The day it is in Bristol, as YYYY-MM-DD, by the shop's clock rather than the browser's, for a
+ * page to say what day the counter is on.
+ */
+export const today = staffFn({ method: "GET" }).handler(({ context }) =>
+	dayInBristol(context.now()),
+);
 
 /** What each Copy label typed in the label box finds, in the order typed. */
 export const findCopies = staffFn({ method: "GET" })

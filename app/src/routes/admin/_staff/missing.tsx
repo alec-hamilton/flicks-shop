@@ -1,4 +1,14 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { PageHeading } from "#/components/pageHeading";
+import { Button } from "#/components/ui/button";
+import {
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "#/components/ui/table";
 import { choiceName } from "#/lib/format";
 import { missingCopies } from "#/server/staff/lists";
 
@@ -15,50 +25,72 @@ function MissingCopies() {
 	const copies = Route.useLoaderData();
 
 	return (
-		<div className="space-y-6">
-			<h1 className="text-3xl font-bold">
-				Missing Copies{" "}
-				<span className="text-xl font-normal text-muted-foreground">
-					({copies.length})
-				</span>
-			</h1>
+		<div className="space-y-4">
+			<PageHeading
+				aside={
+					copies.length === 0
+						? undefined
+						: "By Title. Found one? Open it and set it in stock."
+				}
+			>
+				{copies.length === 1
+					? "1 missing Copy"
+					: `${copies.length} missing Copies`}
+			</PageHeading>
 			{copies.length === 0 ? (
 				<p className="text-muted-foreground">No Copies are missing.</p>
 			) : (
-				<table className="w-full text-left text-sm">
-					<thead className="text-muted-foreground">
-						<tr>
-							<th className="py-1 font-medium">Title</th>
-							<th className="py-1 font-medium">Format</th>
-							<th className="py-1 font-medium">Copy label</th>
-						</tr>
-					</thead>
-					<tbody>
-						{copies.map((copy) => (
-							<tr key={copy.copyLabel} className="border-t align-top">
-								<td className="py-2 pr-4">
-									<Link
-										to="/admin/titles/$titleNumber"
-										params={{ titleNumber: String(copy.titleNumber) }}
-										className="underline underline-offset-4"
-									>
-										{copy.titleName}
-									</Link>
-								</td>
-								<td className="py-2 pr-4">{choiceName(copy.format)}</td>
-								<td className="py-2 font-mono">
-									<Link
-										to="/admin/copies/$copyLabel"
-										params={{ copyLabel: copy.copyLabel }}
-										className="underline underline-offset-4"
-									>
-										{copy.copyLabel}
-									</Link>
-								</td>
-							</tr>
-						))}
-					</tbody>
-				</table>
+				<div className="rounded-md border bg-card">
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead>Title no.</TableHead>
+								<TableHead>Title</TableHead>
+								<TableHead>Copy label</TableHead>
+								<TableHead>Format</TableHead>
+								<TableHead>
+									<span className="sr-only">Actions</span>
+								</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{copies.map((copy) => (
+								<TableRow key={copy.copyLabel}>
+									<TableCell>{copy.titleNumber}</TableCell>
+									<TableCell className="min-w-32 whitespace-normal">
+										<Link
+											to="/admin/titles/$titleNumber"
+											params={{ titleNumber: String(copy.titleNumber) }}
+											className="underline underline-offset-4"
+										>
+											{copy.titleName}
+										</Link>
+									</TableCell>
+									<TableCell>
+										<Link
+											to="/admin/copies/$copyLabel"
+											params={{ copyLabel: copy.copyLabel }}
+											className="underline underline-offset-4"
+										>
+											{copy.copyLabel}
+										</Link>
+									</TableCell>
+									<TableCell>{choiceName(copy.format)}</TableCell>
+									<TableCell className="text-right">
+										<Button asChild variant="outline" size="sm">
+											<Link
+												to="/admin/copies/$copyLabel"
+												params={{ copyLabel: copy.copyLabel }}
+											>
+												Open Copy
+											</Link>
+										</Button>
+									</TableCell>
+								</TableRow>
+							))}
+						</TableBody>
+					</Table>
+				</div>
 			)}
 		</div>
 	);

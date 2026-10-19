@@ -5,6 +5,7 @@ import {
 	useNavigate,
 } from "@tanstack/react-router";
 import { TitleForm } from "#/components/titleForm";
+import { Button } from "#/components/ui/button";
 import { useStaffFn } from "#/components/useStaffFn";
 import { parseTitleNumber } from "#/lib/titleNumber";
 import {
@@ -68,14 +69,11 @@ function EditTitle() {
 				posterPath={title.posterPath}
 				choices={choices}
 				adding={false}
-				saveLabel="Save details"
+				saveLabel="Save Title"
 				cancel={
-					<Link
-						{...titlePageLink}
-						className="text-sm underline underline-offset-4"
-					>
-						Cancel
-					</Link>
+					<Button asChild variant="outline">
+						<Link {...titlePageLink}>Cancel</Link>
+					</Button>
 				}
 				onSave={async (details) => {
 					const outcome = await update({ data: details });

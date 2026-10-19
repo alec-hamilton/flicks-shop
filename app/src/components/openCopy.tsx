@@ -1,13 +1,14 @@
 import { useForm } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
 import { Button } from "#/components/ui/button";
+import { Field, FieldError, FieldLabel } from "#/components/ui/field";
 import { Input } from "#/components/ui/input";
-import { Label } from "#/components/ui/label";
 import { copyLabelTyped } from "#/lib/copyLabel";
 
 /**
  * A Copy label typed to open its Copy's page, to check it or change its Copy state, found as at
- * the counter. A label no Copy has opens a page that says so, with this box again.
+ * the counter: a box and a button, as the find row has them. A label no Copy has opens a page that
+ * says so, with this box again.
  */
 export function OpenCopy({ autoFocus = false }: { autoFocus?: boolean }) {
 	const navigate = useNavigate();
@@ -27,7 +28,6 @@ export function OpenCopy({ autoFocus = false }: { autoFocus?: boolean }) {
 				event.preventDefault();
 				void form.handleSubmit();
 			}}
-			className="max-w-md space-y-3"
 		>
 			<form.Field
 				name="label"
@@ -38,47 +38,51 @@ export function OpenCopy({ autoFocus = false }: { autoFocus?: boolean }) {
 							: undefined,
 				}}
 			>
-				{(field) => (
-					<>
-						<Label htmlFor={field.name}>Open a Copy</Label>
-						<div className="flex gap-2">
-							<Input
-								id={field.name}
-								name={field.name}
-								autoComplete="off"
-								autoFocus={autoFocus}
-								aria-describedby={`${field.name}-hint`}
-								value={field.state.value}
-								onBlur={field.handleBlur}
-								onChange={(event) => field.handleChange(event.target.value)}
-								aria-invalid={field.state.meta.errors.length > 0}
-								className="font-mono"
-							/>
-							<form.Subscribe selector={(state) => state.isSubmitting}>
-								{(isSubmitting) => (
-									<Button
-										type="submit"
-										variant="outline"
-										disabled={isSubmitting}
-									>
-										Open
-									</Button>
-								)}
-							</form.Subscribe>
-						</div>
-						<p
-							id={`${field.name}-hint`}
-							className="text-sm text-muted-foreground"
-						>
-							Its Copy label, to check it or change its Copy state.
-						</p>
-						{field.state.meta.errors.map((error) => (
-							<p key={error} className="text-sm text-destructive">
-								{error}
-							</p>
-						))}
-					</>
-				)}
+				{(field) => {
+					const errors = field.state.meta.errors;
+					return (
+						<Field className="gap-1">
+							<FieldLabel htmlFor="open-copy-label" className="sr-only">
+								Open a Copy by its Copy label
+							</FieldLabel>
+							<div className="flex gap-2">
+								<Input
+									id="open-copy-label"
+									name={field.name}
+									autoComplete="off"
+									autoFocus={autoFocus}
+									placeholder="Copy label"
+									aria-describedby={
+										errors.length > 0 ? "open-copy-label-errors" : undefined
+									}
+									value={field.state.value}
+									onBlur={field.handleBlur}
+									onChange={(event) => field.handleChange(event.target.value)}
+									aria-invalid={errors.length > 0}
+									className="w-40"
+								/>
+								<form.Subscribe selector={(state) => state.isSubmitting}>
+									{(isSubmitting) => (
+										<Button
+											type="submit"
+											variant="outline"
+											disabled={isSubmitting}
+										>
+											Open Copy
+										</Button>
+									)}
+								</form.Subscribe>
+							</div>
+							{errors.length > 0 ? (
+								<FieldError id="open-copy-label-errors">
+									{errors.map((error) => (
+										<p key={error}>{error}</p>
+									))}
+								</FieldError>
+							) : null}
+						</Field>
+					);
+				}}
 			</form.Field>
 		</form>
 	);

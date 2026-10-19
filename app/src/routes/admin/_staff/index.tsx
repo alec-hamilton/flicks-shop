@@ -1,13 +1,37 @@
 import { useForm } from "@tanstack/react-form";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
+import { PageHeading } from "#/components/pageHeading";
+import { Alert, AlertDescription } from "#/components/ui/alert";
+import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
+import {
+	Card,
+	CardAction,
+	CardContent,
+	CardHeader,
+	CardTitle,
+} from "#/components/ui/card";
+import {
+	Field,
+	FieldDescription,
+	FieldError,
+	FieldLabel,
+} from "#/components/ui/field";
 import { Input } from "#/components/ui/input";
-import { Label } from "#/components/ui/label";
+import {
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "#/components/ui/table";
 import { useStaffFn } from "#/components/useStaffFn";
-import { formatAddressOnOneLine, memberName } from "#/lib/format";
+import { formatAddressOnOneLine, formatDay, memberName } from "#/lib/format";
+import { cn } from "#/lib/utils";
 import { changeCopyState } from "#/server/staff/copies";
-import { findCopyOut } from "#/server/staff/counter";
+import { findCopyOut, today } from "#/server/staff/counter";
 import type { CopyOutFound } from "#/server/staff/counter.server";
 import type {
 	MemberMatch,
@@ -17,25 +41,89 @@ import { findMember } from "#/server/staff/members";
 
 /**
  * The home screen: find a Member by Member number, or by words of their name, address, email or
- * phone number. One match opens that Member; several are listed to pick from. Or type a Copy
- * label to book it in: its Member's page opens with it ticked back in.
+ * phone number. One match opens that Member; several are listed under the cards to pick from. Or
+ * type a Copy label to return it: its Member's page opens with it ticked to return.
  */
-export const Route = createFileRoute("/admin/_staff/")({ component: Home });
+export const Route = createFileRoute("/admin/_staff/")({
+	loader: async () => ({ today: await today() }),
+	component: Home,
+});
 
-/** What a search that didn't open a Member shows, and what was typed for it. */
+/** What a search that didn't open a Member found, and what was typed for it. */
 type Results = {
 	query: string;
 	search: Exclude<MemberSearch, { found: "one" }>;
 };
 
 function Home() {
+	const loaded = Route.useLoaderData();
+	const [results, setResults] = useState<Results | null>(null);
+
+	return (
+		<div className="space-y-6">
+			<PageHeading aside={formatDay(loaded.today)}>Counter</PageHeading>
+			<div className="grid grid-cols-[repeat(auto-fit,minmax(min(340px,100%),1fr))] items-start gap-6">
+				<FindMember results={results} onResults={setResults} />
+				<ReturnCopy />
+			</div>
+			{results?.search.found === "several" ? (
+				<Matches query={results.query} members={results.search.members} />
+			) : null}
+		</div>
+	);
+}
+
+/** The classes of the big box each card types into, and of the button beside it. */
+const bigInput = "h-14 text-xl md:text-xl";
+const bigButton = "h-14 px-6";
+
+/**
+ * A message about what was typed in a card, under its box. Each child is a row of it, so a
+ * sentence goes in a p of its own.
+ */
+function Message({
+	className,
+	children,
+}: {
+	/** The classes of the message's text, such as to lay its rows out beside each other. */
+	className?: string;
+	children: ReactNode;
+}) {
+	return (
+		<Alert role="status">
+			<AlertDescription className={cn("text-foreground", className)}>
+				{children}
+			</AlertDescription>
+		</Alert>
+	);
+}
+
+/** An outline button that opens the page for adding a Member. */
+function AddMemberButton() {
+	return (
+		<Button asChild variant="outline" size="sm">
+			<Link to="/admin/members/new">Add a Member</Link>
+		</Button>
+	);
+}
+
+/**
+ * Finds the Member typed: opens them if only one matches, or says why it can't, leaving several
+ * matches for the page to list.
+ */
+function FindMember({
+	results,
+	onResults,
+}: {
+	results: Results | null;
+	onResults: (results: Results | null) => void;
+}) {
 	const navigate = useNavigate();
 	const find = useStaffFn(findMember);
-	const [results, setResults] = useState<Results | null>(null);
 	const form = useForm({
 		defaultValues: { query: "" },
 		onSubmit: async ({ value }) => {
-			setResults(null);
+			onResults(null);
 			const search = await find({ data: { query: value.query } });
 			if (search === undefined) {
 				return;
@@ -46,87 +134,115 @@ function Home() {
 					params: { memberNumber: String(search.memberNumber) },
 				});
 			} else {
-				setResults({ query: value.query.trim(), search });
+				onResults({ query: value.query.trim(), search });
 			}
 		},
 	});
 
 	return (
-		<div className="space-y-6">
-			<form
-				onSubmit={(event) => {
-					event.preventDefault();
-					void form.handleSubmit();
-				}}
-				className="max-w-md space-y-3"
-			>
-				<form.Field
-					name="query"
-					validators={{
-						onSubmit: ({ value }) =>
-							value.trim() === ""
-								? "Type a Member number or words to find a Member by."
-								: undefined,
+		<Card>
+			<CardHeader className="border-b">
+				<CardTitle className="text-lg leading-8">
+					<h2>Find a Member</h2>
+				</CardTitle>
+				<CardAction>
+					<AddMemberButton />
+				</CardAction>
+			</CardHeader>
+			<CardContent className="space-y-4">
+				<form
+					onSubmit={(event) => {
+						event.preventDefault();
+						void form.handleSubmit();
 					}}
 				>
-					{(field) => (
-						<>
-							<Label htmlFor={field.name}>Find a Member</Label>
-							<div className="flex gap-2">
-								<Input
-									id={field.name}
-									name={field.name}
-									autoComplete="off"
-									autoFocus
-									aria-describedby={`${field.name}-hint`}
-									value={field.state.value}
-									onBlur={field.handleBlur}
-									onChange={(event) => field.handleChange(event.target.value)}
-									aria-invalid={field.state.meta.errors.length > 0}
+					<form.Field
+						name="query"
+						validators={{
+							onSubmit: ({ value }) =>
+								value.trim() === ""
+									? "Type a Member number or words to find a Member by."
+									: undefined,
+						}}
+					>
+						{(field) => (
+							<Field className="gap-2">
+								<FieldLabel htmlFor={field.name}>
+									Member number, name, address, phone or email
+								</FieldLabel>
+								<div className="flex gap-2">
+									<Input
+										id={field.name}
+										name={field.name}
+										autoComplete="off"
+										autoFocus
+										placeholder="e.g. 4182 or robin ash"
+										aria-describedby={`${field.name}-hint`}
+										value={field.state.value}
+										onBlur={field.handleBlur}
+										onChange={(event) => field.handleChange(event.target.value)}
+										aria-invalid={field.state.meta.errors.length > 0}
+										className={bigInput}
+									/>
+									<form.Subscribe selector={(state) => state.isSubmitting}>
+										{(isSubmitting) => (
+											<Button
+												type="submit"
+												disabled={isSubmitting}
+												className={bigButton}
+											>
+												Find
+											</Button>
+										)}
+									</form.Subscribe>
+								</div>
+								<FieldError
+									errors={field.state.meta.errors.map((message) => ({
+										message,
+									}))}
 								/>
-								<form.Subscribe selector={(state) => state.isSubmitting}>
-									{(isSubmitting) => (
-										<Button type="submit" disabled={isSubmitting}>
-											Find
-										</Button>
-									)}
-								</form.Subscribe>
-							</div>
-							<p
-								id={`${field.name}-hint`}
-								className="text-sm text-muted-foreground"
-							>
-								Member number, or any words of their name, address, email or
-								phone number.
-							</p>
-							{field.state.meta.errors.map((error) => (
-								<p key={error} className="text-sm text-destructive">
-									{error}
-								</p>
-							))}
-						</>
-					)}
-				</form.Field>
-			</form>
-			{results ? <Results {...results} /> : null}
-			<p>
-				<Link
-					to="/admin/members/new"
-					className="text-sm underline underline-offset-4"
-				>
-					Add a Member
-				</Link>
-			</p>
-			<BookIn />
-		</div>
+								<FieldDescription id={`${field.name}-hint`}>
+									One match opens the Member straight away.
+								</FieldDescription>
+							</Field>
+						)}
+					</form.Field>
+				</form>
+				{results ? <SearchMessage {...results} /> : null}
+			</CardContent>
+		</Card>
 	);
 }
 
+/** What a search says under its box when it found no Members to list: none, or too many. */
+function SearchMessage({ query, search }: Results) {
+	switch (search.found) {
+		case "none":
+			return (
+				<Message className="flex flex-wrap items-center justify-between gap-3">
+					<p>No Member matches “{query}”.</p>
+					<AddMemberButton />
+				</Message>
+			);
+		case "tooMany":
+			return (
+				<Message>
+					<p>
+						Too many Members match “{query}” to list. Add more of their name,
+						address, email or phone number to narrow the search.
+					</p>
+				</Message>
+			);
+		case "several":
+			return null;
+	}
+}
+
 /**
- * A Copy label typed to book its Copy in: opens the page of the Member it's Out to with it ticked
- * back in, so any Overdue fee is dealt with while they're there, or says why it can't.
+ * A Copy label typed to return its Copy: opens the page of the Member it's Out to with it ticked
+ * to return, so any Overdue fee is dealt with while they're there, or says why it can't.
  */
-function BookIn() {
+function ReturnCopy() {
 	const navigate = useNavigate();
 	const find = useStaffFn(findCopyOut);
 	const [notOut, setNotOut] = useState<Exclude<
@@ -154,93 +270,100 @@ function BookIn() {
 	});
 
 	return (
-		<form
-			onSubmit={(event) => {
-				event.preventDefault();
-				void form.handleSubmit();
-			}}
-			className="max-w-md space-y-3 border-t pt-6"
-		>
-			<form.Field
-				name="label"
-				validators={{
-					onSubmit: ({ value }) =>
-						value.trim() === ""
-							? "Type the Copy label of a Copy that's come back."
-							: undefined,
-				}}
-			>
-				{(field) => (
-					<>
-						<Label htmlFor={field.name}>Book a Copy in</Label>
-						<div className="flex gap-2">
-							<Input
-								id={field.name}
-								name={field.name}
-								autoComplete="off"
-								aria-describedby={`${field.name}-hint`}
-								value={field.state.value}
-								onBlur={field.handleBlur}
-								onChange={(event) => field.handleChange(event.target.value)}
-								aria-invalid={field.state.meta.errors.length > 0}
-								className="font-mono"
-							/>
-							<form.Subscribe selector={(state) => state.isSubmitting}>
-								{(isSubmitting) => (
-									<Button
-										type="submit"
-										variant="outline"
-										disabled={isSubmitting}
-									>
-										Book in
-									</Button>
-								)}
-							</form.Subscribe>
-						</div>
-						<p
-							id={`${field.name}-hint`}
-							className="text-sm text-muted-foreground"
-						>
-							Its Copy label: opens the page of the Member who has it, ready to
-							book it in.
-						</p>
-						{field.state.meta.errors.map((error) => (
-							<p key={error} className="text-sm text-destructive">
-								{error}
-							</p>
-						))}
-					</>
-				)}
-			</form.Field>
-			{notOut ? (
-				<output className="block text-sm">
-					{notOut.found === "notOut" ? (
-						<>
-							<span className="font-mono font-semibold">
-								{notOut.copyLabel}
-							</span>{" "}
-							isn't Out, so there's nothing to book in.
-						</>
-					) : notOut.found === "missingOrStolen" ? (
+		<Card>
+			<CardHeader className="border-b">
+				<CardTitle className="text-lg leading-8">
+					<h2>Return a Copy</h2>
+				</CardTitle>
+			</CardHeader>
+			<CardContent className="space-y-4">
+				<form
+					onSubmit={(event) => {
+						event.preventDefault();
+						void form.handleSubmit();
+					}}
+				>
+					<form.Field
+						name="label"
+						validators={{
+							onSubmit: ({ value }) =>
+								value.trim() === ""
+									? "Type the Copy label of a Copy that's come back."
+									: undefined,
+						}}
+					>
+						{(field) => (
+							<Field className="gap-2">
+								<FieldLabel htmlFor={field.name}>
+									Copy label, typed or scanned
+								</FieldLabel>
+								<div className="flex gap-2">
+									<Input
+										id={field.name}
+										name={field.name}
+										autoComplete="off"
+										placeholder="e.g. 24310-XC"
+										aria-describedby={`${field.name}-hint`}
+										value={field.state.value}
+										onBlur={field.handleBlur}
+										onChange={(event) => field.handleChange(event.target.value)}
+										aria-invalid={field.state.meta.errors.length > 0}
+										className={bigInput}
+									/>
+									<form.Subscribe selector={(state) => state.isSubmitting}>
+										{(isSubmitting) => (
+											<Button
+												type="submit"
+												disabled={isSubmitting}
+												className={bigButton}
+											>
+												Return
+											</Button>
+										)}
+									</form.Subscribe>
+								</div>
+								<FieldError
+									errors={field.state.meta.errors.map((message) => ({
+										message,
+									}))}
+								/>
+								<FieldDescription id={`${field.name}-hint`}>
+									Opens the Member who has it, with the return ready to confirm.
+								</FieldDescription>
+							</Field>
+						)}
+					</form.Field>
+				</form>
+				{notOut ? (
+					notOut.found === "missingOrStolen" ? (
 						// Keyed by the label, so each such Copy found starts afresh.
 						<BackInStock key={notOut.copyLabel} copy={notOut} />
 					) : (
-						<>
-							No Copy has label{" "}
-							<span className="font-mono font-semibold">
-								{notOut.copyLabel}
-							</span>
-							.
-						</>
-					)}
-				</output>
-			) : null}
-		</form>
+						<Message>
+							{notOut.found === "notOut" ? (
+								<p>
+									<CopyLabel>{notOut.copyLabel}</CopyLabel> isn't Out, so
+									there's nothing to return.
+								</p>
+							) : (
+								<p>
+									No Copy has label <CopyLabel>{notOut.copyLabel}</CopyLabel>.
+								</p>
+							)}
+						</Message>
+					)
+				) : null}
+			</CardContent>
+		</Card>
 	);
 }
 
+function CopyLabel({ children }: { children: string }) {
+	return <span className="font-semibold">{children}</span>;
+}
+
 /**
- * A Copy typed in to book in that isn't Out, as it's missing or stolen, offered back into stock
+ * A Copy typed in to return that isn't Out, as it's missing or stolen, offered back into stock
  * with the Copy state change, so a disc that's turned up can be rented again.
  */
 function BackInStock({
@@ -251,30 +374,32 @@ function BackInStock({
 	const change = useStaffFn(changeCopyState);
 	const [outcome, setOutcome] = useState<"inStock" | "noSuchCopy" | null>(null);
 	const [saving, setSaving] = useState(false);
-	const label = (
-		<span className="font-mono font-semibold">{copy.copyLabel}</span>
-	);
+	const label = <CopyLabel>{copy.copyLabel}</CopyLabel>;
 
 	if (outcome === "inStock") {
 		return (
-			<span>
-				{label} is back in stock, so it can be rented.{" "}
-				<Link
-					to="/admin/copies/$copyLabel"
-					params={{ copyLabel: copy.copyLabel }}
-					className="underline underline-offset-4"
-				>
-					Open it
-				</Link>
-			</span>
+			<Message>
+				<p>
+					{label} is back in stock, so it can be rented.{" "}
+					<Link
+						to="/admin/copies/$copyLabel"
+						params={{ copyLabel: copy.copyLabel }}
+						className="underline underline-offset-4"
+					>
+						Open it
+					</Link>
+				</p>
+			</Message>
 		);
 	}
 	return (
-		<span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-			<span>
-				{label} isn't Out: it's {copy.copyState.toLowerCase()}. If it's turned
+		<Message className="gap-3">
+			<p>
+				{label} isn't Out: it's{" "}
+				{/* Missing or stolen, which copyStateVariant has as wrong. */}
+				<Badge variant="destructive">{copy.copyState}</Badge>. If it's turned
 				up, put it back in stock to rent it again.
-			</span>
+			</p>
 			<Button
 				type="button"
 				variant="outline"
@@ -297,32 +422,13 @@ function BackInStock({
 				Put back in stock
 			</Button>
 			{outcome === "noSuchCopy" ? (
-				<span className="text-destructive">
-					No Copy has this label any more.
-				</span>
+				<p className="text-destructive">No Copy has this label any more.</p>
 			) : null}
-		</span>
+		</Message>
 	);
 }
 
-function Results({ query, search }: Results) {
-	switch (search.found) {
-		case "none":
-			return (
-				<output className="block text-sm">No Member matches “{query}”.</output>
-			);
-		case "tooMany":
-			return (
-				<output className="block text-sm">
-					Too many Members match “{query}” to list. Add more of their name,
-					address, email or phone number to narrow the search.
-				</output>
-			);
-		case "several":
-			return <Matches query={query} members={search.members} />;
-	}
-}
-
+/** The Members a search found, for Staff to pick the one they're serving. */
 function Matches({
 	query,
 	members,
@@ -331,44 +437,66 @@ function Matches({
 	members: MemberMatch[];
 }) {
 	return (
-		<section>
-			<h2 className="mb-2 text-sm text-muted-foreground">
+		<section aria-labelledby="matches" className="space-y-3">
+			<h2 id="matches" className="text-xl font-semibold">
 				{members.length} Members match “{query}”
 			</h2>
-			<table className="w-full text-left">
-				<thead className="text-sm text-muted-foreground">
-					<tr>
-						<th className="py-1 font-medium">Member</th>
-						<th className="py-1 font-medium">Name</th>
-						<th className="py-1 font-medium">Address</th>
-						<th className="py-1 font-medium">Phone</th>
-					</tr>
-				</thead>
-				<tbody>
-					{members.map((member) => (
-						<tr key={member.memberNumber} className="border-t align-top">
-							<td className="py-2 pr-4">
-								<Link
-									to="/admin/members/$memberNumber"
-									params={{ memberNumber: String(member.memberNumber) }}
-									className="font-medium underline underline-offset-4"
+			<div className="rounded-md border bg-card">
+				<Table>
+					<TableHeader>
+						<TableRow>
+							<TableHead>Member no.</TableHead>
+							<TableHead>Name</TableHead>
+							<TableHead>Address</TableHead>
+							<TableHead>Phone</TableHead>
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{members.map((member) => {
+							const link = {
+								to: "/admin/members/$memberNumber",
+								params: { memberNumber: String(member.memberNumber) },
+								className: "font-medium underline underline-offset-4",
+							} as const;
+							const name = memberName(member);
+							return (
+								<TableRow
+									key={member.memberNumber}
+									className="[&>td]:align-top"
 								>
-									{member.memberNumber}
-								</Link>
-							</td>
-							<td className="py-2 pr-4">{memberName(member)}</td>
-							<td className="py-2 pr-4">
-								{member.address && formatAddressOnOneLine(member.address)}
-							</td>
-							<td className="py-2">
-								{member.phones.map((phone) => (
-									<div key={phone}>{phone}</div>
-								))}
-							</td>
-						</tr>
-					))}
-				</tbody>
-			</table>
+									<TableCell>
+										<Link {...link}>{member.memberNumber}</Link>
+									</TableCell>
+									<TableCell className="whitespace-normal">
+										{name ? <Link {...link}>{name}</Link> : <None />}
+									</TableCell>
+									<TableCell className="whitespace-normal">
+										{member.address ? (
+											formatAddressOnOneLine(member.address)
+										) : (
+											<None />
+										)}
+									</TableCell>
+									<TableCell>
+										{member.phones.length > 0 ? (
+											member.phones.map((phone) => (
+												<div key={phone}>{phone}</div>
+											))
+										) : (
+											<None />
+										)}
+									</TableCell>
+								</TableRow>
+							);
+						})}
+					</TableBody>
+				</Table>
+			</div>
 		</section>
 	);
+}
+
+/** What a list shows for a detail a Member doesn't have. */
+function None() {
+	return <span className="text-muted-foreground">none</span>;
 }

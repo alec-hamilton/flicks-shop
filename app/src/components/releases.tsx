@@ -3,9 +3,19 @@ import { Link, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
 import { AddCopies } from "#/components/addCopies";
-import { NativeSelect } from "#/components/nativeSelect";
+import { copyStateVariant } from "#/components/copyStateBadge";
+import { Eyebrow } from "#/components/eyebrow";
 import { problemWith, TextField } from "#/components/textField";
+import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
+import {
+	Card,
+	CardAction,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "#/components/ui/card";
 import {
 	Dialog,
 	DialogClose,
@@ -16,11 +26,29 @@ import {
 	DialogTitle,
 	DialogTrigger,
 } from "#/components/ui/dialog";
-import { Label } from "#/components/ui/label";
+import {
+	Field,
+	FieldDescription,
+	FieldError,
+	FieldLabel,
+} from "#/components/ui/field";
+import {
+	NativeSelect,
+	NativeSelectOption,
+} from "#/components/ui/native-select";
+import {
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "#/components/ui/table";
 import { useStaffFn } from "#/components/useStaffFn";
 import {
 	choiceName,
 	formatDay,
+	formatPence,
 	formatShortDay,
 	formatTerms,
 	memberName,
@@ -30,8 +58,16 @@ import {
 	loanPeriodDays,
 	overdueRatePence,
 	parseLoanPeriod,
+	type ReleaseTerms,
 	rentalPricePence,
 } from "#/lib/releaseTerms";
+import { inNewFilmRun } from "#/lib/titleNumber";
+import {
+	copiesInListOrder,
+	copyStateCodeNamed,
+	termsKind,
+} from "#/lib/titleReleases";
+import { cn } from "#/lib/utils";
 import {
 	addRelease,
 	removeRelease,
@@ -51,18 +87,21 @@ import type {
  */
 export function TitleReleases({
 	titleNumber,
+	titleName,
 	releases,
 	newReleaseChoices,
 }: {
 	titleNumber: number;
+	titleName: string;
 	releases: TitleRelease[];
 	newReleaseChoices: NewReleaseChoices;
 }) {
+	const title = { titleNumber, titleName };
 	return (
 		<section className="space-y-4">
-			<div className="flex items-baseline gap-4">
-				<h2 className="text-xl font-semibold">Releases</h2>
-				<AddRelease titleNumber={titleNumber} choices={newReleaseChoices} />
+			<div className="flex flex-wrap items-center justify-between gap-3">
+				<h2 className="text-xl font-semibold">Releases and Copies</h2>
+				<AddRelease title={title} choices={newReleaseChoices} />
 			</div>
 			{releases.length === 0 ? (
 				<p className="text-muted-foreground">
@@ -70,76 +109,112 @@ export function TitleReleases({
 				</p>
 			) : (
 				releases.map((release) => (
-					<Release
-						key={release.format.code}
-						titleNumber={titleNumber}
-						release={release}
-					/>
+					<Release key={release.format.code} title={title} release={release} />
 				))
 			)}
 		</section>
 	);
 }
 
+/** The Title whose Releases these are, as their dialogs name it. */
+type ReleasesTitle = { titleNumber: number; titleName: string };
+
 /** One Release: its Format, its terms and its Copies, which Staff add to, or remove it if it has none. */
 function Release({
-	titleNumber,
+	title,
 	release,
 }: {
-	titleNumber: number;
+	title: ReleasesTitle;
 	release: TitleRelease;
 }) {
-	const anyOut = release.copies.some((copy) => copy.out !== null);
+	const { titleNumber } = title;
 	return (
-		<div className="space-y-2 rounded-md border p-4">
-			<div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-				<h3 className="text-lg font-semibold">{choiceName(release.format)}</h3>
-				<p>{formatTerms(release.terms)}</p>
-				<EditTerms titleNumber={titleNumber} release={release} />
-				<AddCopies titleNumber={titleNumber} release={release} />
-				{release.copies.length === 0 ? (
-					<RemoveRelease titleNumber={titleNumber} release={release} />
-				) : null}
-			</div>
+		<Card className="gap-0 overflow-hidden py-0">
+			<CardHeader className="border-b py-4 [.border-b]:pb-4">
+				<CardTitle className="text-lg">
+					<h3>{choiceName(release.format)}</h3>
+				</CardTitle>
+				<CardDescription className="col-start-1">
+					<Terms terms={release.terms} />
+				</CardDescription>
+				{/* Under the terms on a narrow screen, so they keep the Card's width. */}
+				<CardAction className="col-start-1 row-span-1 row-start-3 flex flex-wrap gap-2 justify-self-start sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:justify-end sm:justify-self-end">
+					<EditTerms title={title} release={release} />
+					<AddCopies
+						titleNumber={titleNumber}
+						titleName={title.titleName}
+						release={release}
+					/>
+					{release.copies.length === 0 ? (
+						<RemoveRelease titleNumber={titleNumber} release={release} />
+					) : null}
+				</CardAction>
+			</CardHeader>
 			{release.copies.length === 0 ? (
-				<p className="text-muted-foreground">No Copies.</p>
+				<CardContent className="py-4">
+					<p className="text-muted-foreground">No Copies.</p>
+				</CardContent>
 			) : (
-				<table className="w-full text-left [&_td]:py-1.5 [&_td]:pr-4 [&_td]:align-top [&_tbody_tr]:border-t">
-					<thead className="text-sm text-muted-foreground">
-						<tr>
-							<th className="py-1 pr-4 font-medium">Copy label</th>
-							<th className="py-1 pr-4 font-medium">State</th>
-							<th className="py-1 pr-4 font-medium">Bought</th>
-							<th className="py-1 pr-4 font-medium">Screen ratio</th>
-							{anyOut ? (
-								<>
-									<th className="py-1 pr-4 font-medium">With</th>
-									<th className="py-1 font-medium">Due back</th>
-								</>
-							) : null}
-						</tr>
-					</thead>
-					<tbody>
-						{release.copies.map((copy) => (
-							<CopyRow key={copy.copyLabel} copy={copy} anyOut={anyOut} />
+				<Table className="[&_td:first-child]:pl-6 [&_th:first-child]:pl-6 [&_td:last-child]:pr-6 [&_th:last-child]:pr-6">
+					<TableHeader>
+						<TableRow>
+							<TableHead>Copy label</TableHead>
+							<TableHead>State</TableHead>
+							<TableHead>Out to</TableHead>
+							<TableHead>Bought</TableHead>
+							<TableHead className="text-right">Screen ratio</TableHead>
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{copiesInListOrder(release.copies).map((copy) => (
+							<CopyRow key={copy.copyLabel} copy={copy} />
 						))}
-					</tbody>
-				</table>
+					</TableBody>
+				</Table>
 			)}
-		</div>
+		</Card>
 	);
 }
 
 /**
- * A Copy's row: Out, while it's rented, with who has it and when it's due, or its Copy state, then
- * when it was bought and its screen ratio. Who has it and when it's due only while one of its
- * Release's Copies is Out.
+ * A Release's terms, the amounts picked out, and which of the shop's usual terms they are, if
+ * either.
  */
-function CopyRow({ copy, anyOut }: { copy: ReleaseCopy; anyOut: boolean }) {
-	const { out } = copy;
+function Terms({ terms }: { terms: ReleaseTerms }) {
+	const kind = termsKind(terms);
 	return (
-		<tr>
-			<td className="font-mono">
+		<p className="flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums [&_strong]:text-foreground">
+			<span>
+				<strong>{formatPence(terms.rentalPricePence)}</strong> for{" "}
+				<strong>
+					{terms.loanPeriodDays === 1
+						? "1 day"
+						: `${terms.loanPeriodDays} days`}
+				</strong>{" "}
+				· <strong>{formatPence(terms.overdueRatePence)}</strong> a day Overdue
+			</span>
+			{kind ? (
+				<Badge variant="secondary">
+					{kind === "newFilm" ? "New-film terms" : "Back-catalogue terms"}
+				</Badge>
+			) : null}
+		</p>
+	);
+}
+
+/**
+ * A Copy's row: its Copy state, and Out while it's rented, with who has it and when it's due, or
+ * on the shelf while it's in stock, then when it was bought and its screen ratio. A Retired one is
+ * muted.
+ */
+function CopyRow({ copy }: { copy: ReleaseCopy }) {
+	const { out } = copy;
+	const copyState = copyStateCodeNamed(copy.copyState);
+	return (
+		<TableRow
+			className={cn(copyState === "retired" && "text-muted-foreground")}
+		>
+			<TableCell>
 				<Link
 					to="/admin/copies/$copyLabel"
 					params={{ copyLabel: copy.copyLabel }}
@@ -147,36 +222,43 @@ function CopyRow({ copy, anyOut }: { copy: ReleaseCopy; anyOut: boolean }) {
 				>
 					{copy.copyLabel}
 				</Link>
-			</td>
-			<td>{out ? "Out" : copy.copyState}</td>
-			<td className="whitespace-nowrap">
+			</TableCell>
+			<TableCell>
+				<span className="flex gap-1.5">
+					<Badge variant={copyState ? copyStateVariant(copyState) : "outline"}>
+						{copy.copyState}
+					</Badge>
+					{out ? <Badge variant="info">Out</Badge> : null}
+				</span>
+			</TableCell>
+			<TableCell className="whitespace-normal">
+				{out ? (
+					<>
+						<Link
+							to="/admin/members/$memberNumber"
+							params={{ memberNumber: String(out.member.memberNumber) }}
+							className="underline underline-offset-4"
+						>
+							{memberName(out.member) || "A Member"} ({out.member.memberNumber})
+						</Link>
+						,{" "}
+						<span className="whitespace-nowrap">
+							{out.dueDate ? `due ${formatDay(out.dueDate)}` : "no due date"}
+						</span>
+					</>
+				) : copyState === "in_stock" ? (
+					<span className="whitespace-nowrap text-muted-foreground">
+						On the shelf
+					</span>
+				) : null}
+			</TableCell>
+			<TableCell>
 				{copy.boughtDate ? formatShortDay(copy.boughtDate) : null}
-			</td>
-			<td className="tabular-nums">{copy.screenRatio}</td>
-			{anyOut ? (
-				<>
-					<td>
-						{out ? (
-							<Link
-								to="/admin/members/$memberNumber"
-								params={{ memberNumber: String(out.member.memberNumber) }}
-								className="underline underline-offset-4"
-							>
-								{memberName(out.member) || "A Member"} (
-								{out.member.memberNumber})
-							</Link>
-						) : null}
-					</td>
-					<td className="whitespace-nowrap">
-						{out
-							? out.dueDate
-								? formatDay(out.dueDate)
-								: "No due date"
-							: null}
-					</td>
-				</>
-			) : null}
-		</tr>
+			</TableCell>
+			<TableCell className="text-right tabular-nums">
+				{copy.screenRatio ? `${copy.screenRatio}:1` : null}
+			</TableCell>
+		</TableRow>
 	);
 }
 
@@ -189,12 +271,13 @@ const releaseNotAdded = {
 
 /** Adding a Release in a Format the Title has none in, in a dialog. */
 function AddRelease({
-	titleNumber,
+	title,
 	choices,
 }: {
-	titleNumber: number;
+	title: ReleasesTitle;
 	choices: NewReleaseChoices;
 }) {
+	const { titleNumber } = title;
 	const router = useRouter();
 	const add = useStaffFn(addRelease);
 	const [open, setOpen] = useState(false);
@@ -214,7 +297,7 @@ function AddRelease({
 			}}
 		>
 			<DialogTrigger asChild>
-				<Button type="button" variant="outline" size="sm">
+				<Button type="button" variant="outline">
 					Add a Release…
 				</Button>
 			</DialogTrigger>
@@ -243,37 +326,42 @@ function AddRelease({
 					className="space-y-4"
 				>
 					<DialogHeader>
-						<DialogTitle>Add a Release</DialogTitle>
+						<div className="space-y-1">
+							<Eyebrow>
+								{title.titleName} · {titleNumber}
+							</Eyebrow>
+							<DialogTitle>Add a Release</DialogTitle>
+						</div>
 						<DialogDescription>
-							It starts at {formatTerms(choices.terms)}. You can change that
-							after.
+							<StartingTerms titleNumber={titleNumber} terms={choices.terms} />{" "}
+							You can change them after.
 						</DialogDescription>
 					</DialogHeader>
-					<div className="space-y-2">
-						<Label htmlFor="release-format">Format</Label>
+					<Field>
+						<FieldLabel htmlFor="release-format">Format</FieldLabel>
 						<NativeSelect
 							id="release-format"
 							autoFocus
 							value={formatCode}
+							aria-describedby="release-format-hint"
 							aria-invalid={refusal !== null && formatCode === ""}
 							onChange={(event) => {
 								setFormatCode(event.target.value);
 								setRefusal(null);
 							}}
 						>
-							<option value="">Pick a Format…</option>
+							<NativeSelectOption value="">Pick a Format…</NativeSelectOption>
 							{choices.formats.map((format) => (
-								<option key={format.code} value={format.code}>
+								<NativeSelectOption key={format.code} value={format.code}>
 									{choiceName(format)}
-								</option>
+								</NativeSelectOption>
 							))}
 						</NativeSelect>
-					</div>
-					{refusal ? (
-						<p role="alert" className="text-sm text-destructive">
-							{refusal}
-						</p>
-					) : null}
+						<FieldDescription id="release-format-hint">
+							Only Formats it has no Release in yet.
+						</FieldDescription>
+						{refusal ? <FieldError>{refusal}</FieldError> : null}
+					</Field>
 					<DialogFooter>
 						<DialogClose asChild>
 							<Button type="button" variant="outline">
@@ -288,6 +376,29 @@ function AddRelease({
 			</DialogContent>
 		</Dialog>
 	);
+}
+
+/**
+ * The terms a new Release of the Title starts on, saying which of the shop's usual terms they are
+ * and, for new-film terms, why.
+ */
+function StartingTerms({
+	titleNumber,
+	terms,
+}: {
+	titleNumber: number;
+	terms: ReleaseTerms;
+}) {
+	switch (termsKind(terms)) {
+		case "newFilm":
+			return inNewFilmRun(titleNumber)
+				? `It starts on new-film terms, as ${titleNumber} is in the new-film run: ${formatTerms(terms)}.`
+				: `It starts on new-film terms: ${formatTerms(terms)}.`;
+		case "backCatalogue":
+			return `It starts on back-catalogue terms: ${formatTerms(terms)}.`;
+		case null:
+			return `It starts at ${formatTerms(terms)}.`;
+	}
 }
 
 /** Why removing a Release was refused, as Staff read it. */
@@ -321,7 +432,7 @@ function RemoveRelease({
 			}}
 		>
 			<DialogTrigger asChild>
-				<Button type="button" variant="outline" size="sm">
+				<Button type="button" variant="outline">
 					Remove Release…
 				</Button>
 			</DialogTrigger>
@@ -378,23 +489,23 @@ function RemoveRelease({
 
 /** Changing a Release's terms, in a dialog. */
 function EditTerms({
-	titleNumber,
+	title,
 	release,
 }: {
-	titleNumber: number;
+	title: ReleasesTitle;
 	release: TitleRelease;
 }) {
 	const [open, setOpen] = useState(false);
 	return (
 		<Dialog open={open} onOpenChange={setOpen}>
 			<DialogTrigger asChild>
-				<Button type="button" variant="outline" size="sm">
+				<Button type="button" variant="outline">
 					Edit terms…
 				</Button>
 			</DialogTrigger>
-			<DialogContent>
+			<DialogContent className="sm:max-w-xl">
 				<TermsForm
-					titleNumber={titleNumber}
+					title={title}
 					release={release}
 					onSaved={() => setOpen(false)}
 				/>
@@ -408,14 +519,15 @@ function EditTerms({
  * has them. The dialog's content goes when it closes, so each opening starts afresh.
  */
 function TermsForm({
-	titleNumber,
+	title,
 	release,
 	onSaved,
 }: {
-	titleNumber: number;
+	title: ReleasesTitle;
 	release: TitleRelease;
 	onSaved: () => void;
 }) {
+	const { titleNumber } = title;
 	const router = useRouter();
 	const update = useStaffFn(updateReleaseTerms);
 	const [refusal, setRefusal] = useState<string | null>(null);
@@ -467,60 +579,67 @@ function TermsForm({
 			className="space-y-4"
 		>
 			<DialogHeader>
-				<DialogTitle>{choiceName(release.format)} terms</DialogTitle>
+				<div className="space-y-1">
+					<Eyebrow>
+						{title.titleName} · {choiceName(release.format)}
+					</Eyebrow>
+					<DialogTitle>Edit terms</DialogTitle>
+				</div>
 				<DialogDescription>
 					What it rents for from now. Rentals already Out keep the terms they
 					went out with.
 				</DialogDescription>
 			</DialogHeader>
-			<form.Field
-				name="rentalPrice"
-				validators={{
-					onSubmit: ({ value }) =>
-						problemWith(rentalPricePence, parsePounds(value)),
-				}}
-			>
-				{(field) => (
-					<TextField
-						field={field}
-						label="Rental price (£)"
-						inputMode="decimal"
-						className="w-28 tabular-nums"
-					/>
-				)}
-			</form.Field>
-			<form.Field
-				name="loanPeriod"
-				validators={{
-					onSubmit: ({ value }) =>
-						problemWith(loanPeriodDays, parseLoanPeriod(value)),
-				}}
-			>
-				{(field) => (
-					<TextField
-						field={field}
-						label="Loan period (days)"
-						inputMode="numeric"
-						className="w-28 tabular-nums"
-					/>
-				)}
-			</form.Field>
-			<form.Field
-				name="overdueRate"
-				validators={{
-					onSubmit: ({ value }) =>
-						problemWith(overdueRatePence, parsePounds(value)),
-				}}
-			>
-				{(field) => (
-					<TextField
-						field={field}
-						label="Overdue rate (£ a day)"
-						inputMode="decimal"
-						className="w-28 tabular-nums"
-					/>
-				)}
-			</form.Field>
+			<div className="grid gap-4 sm:grid-cols-3">
+				<form.Field
+					name="rentalPrice"
+					validators={{
+						onSubmit: ({ value }) =>
+							problemWith(rentalPricePence, parsePounds(value)),
+					}}
+				>
+					{(field) => (
+						<TextField
+							field={field}
+							label="Rental price (£)"
+							inputMode="decimal"
+							className="w-28 tabular-nums"
+						/>
+					)}
+				</form.Field>
+				<form.Field
+					name="loanPeriod"
+					validators={{
+						onSubmit: ({ value }) =>
+							problemWith(loanPeriodDays, parseLoanPeriod(value)),
+					}}
+				>
+					{(field) => (
+						<TextField
+							field={field}
+							label="Loan period (days)"
+							inputMode="numeric"
+							className="w-28 tabular-nums"
+						/>
+					)}
+				</form.Field>
+				<form.Field
+					name="overdueRate"
+					validators={{
+						onSubmit: ({ value }) =>
+							problemWith(overdueRatePence, parsePounds(value)),
+					}}
+				>
+					{(field) => (
+						<TextField
+							field={field}
+							label="Overdue rate (£ a day)"
+							inputMode="decimal"
+							className="w-28 tabular-nums"
+						/>
+					)}
+				</form.Field>
+			</div>
 			{refusal ? (
 				<p role="alert" className="text-sm text-destructive">
 					{refusal}

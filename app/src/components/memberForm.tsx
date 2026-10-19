@@ -17,7 +17,7 @@ import type { MemberDetails } from "#/server/staff/memberDirectory.server";
 export type MemberFormMember = MemberDetails & { memberNumber: number };
 
 type MemberFormProps = {
-	/** What the form starts with. */
+	/** What the form starts with: when adding, the suggested Member number. */
 	member: MemberFormMember;
 	/**
 	 * Whether the form adds a Member. Then Staff can change the Member number, which never changes
@@ -29,31 +29,62 @@ type MemberFormProps = {
 	saveLabel: string;
 	/** A way out without saving. */
 	cancel: ReactNode;
-	/** Saves the Member as typed, giving back why it was refused, if it was, for the form to show. */
+	/** What the form says just above its buttons. */
+	footnote: ReactNode;
+	/**
+	 * Saves the Member as typed, giving back why it was refused, if it was, for the form to show.
+	 * When adding, the form shows it under the Member number, as adding refuses only a Member
+	 * number another Member has.
+	 */
 	onSave: (member: MemberFormMember) => Promise<string | undefined>;
 };
 
+/** Two fields side by side, one above the other when there isn't room. */
+const sideBySide =
+	"grid grid-cols-[repeat(auto-fit,minmax(min(220px,100%),1fr))] gap-4";
+
 /**
- * The Member form: the Member number when adding, then forenames, surname, address and email, and
- * last the optional mobile, so what Staff must fill in comes first.
+ * The Member form: the Member number, then forenames and surname, address, and mobile and email.
+ * When adding, Staff give the Member number, suggested; when editing, it's shown, as it never
+ * changes.
  */
 export function MemberForm({
 	member,
 	adding,
 	saveLabel,
 	cancel,
+	footnote,
 	onSave,
 }: MemberFormProps) {
 	const [refusal, setRefusal] = useState<string | null>(null);
 	const form = useForm({
 		defaultValues: { ...member, memberNumber: String(member.memberNumber) },
-		onSubmit: async ({ value }) => {
+		onSubmit: async ({ value, formApi }) => {
 			setRefusal(null);
 			const memberNumber = adding
 				? parseMemberNumber(value.memberNumber)
 				: member.memberNumber;
-			if (memberNumber !== null) {
-				setRefusal((await onSave({ ...value, memberNumber })) ?? null);
+			if (memberNumber === null) {
+				return;
+			}
+			const refused = await onSave({ ...value, memberNumber });
+			if (refused === undefined) {
+				return;
+			}
+			if (adding) {
+				// The field's own error, so it goes once Staff change the number, and the field
+				// ready to type another into.
+				formApi.setFieldMeta("memberNumber", (meta) => ({
+					...meta,
+					errorMap: { ...meta.errorMap, onSubmit: refused },
+				}));
+				const input = document.getElementById("memberNumber");
+				if (input instanceof HTMLInputElement) {
+					input.focus();
+					input.select();
+				}
+			} else {
+				setRefusal(refused);
 			}
 		},
 	});
@@ -64,7 +95,7 @@ export function MemberForm({
 				event.preventDefault();
 				void form.handleSubmit();
 			}}
-			className="max-w-md space-y-4"
+			className="max-w-[680px] space-y-5"
 		>
 			{adding ? (
 				<form.Field
@@ -82,43 +113,60 @@ export function MemberForm({
 						<TextField
 							field={field}
 							label="Member number"
-							hint="Suggested: the number after the last Member's. Write it on their card."
+							hint={
+								parseMemberNumber(field.state.value) === member.memberNumber
+									? `${member.memberNumber} is next after the most recently joined Member. Write it on their card.`
+									: "Suggested: the number after the last Member's. Write it on their card."
+							}
 							inputMode="numeric"
-							className="w-40 font-mono"
+							className="h-11 w-44 text-xl md:text-xl"
 						/>
 					)}
 				</form.Field>
-			) : null}
-			<form.Field
-				name="forenames"
-				validators={
-					adding
-						? {
-								onSubmit: ({ value }) => problemWith(newMemberForenames, value),
+			) : (
+				<div className="space-y-1">
+					<p className="text-sm text-muted-foreground">Member number</p>
+					<p className="text-xl">{member.memberNumber}</p>
+					<p className="text-sm text-muted-foreground">
+						Fixed once they've joined, so their card always finds them.
+					</p>
+				</div>
+			)}
+			<div className={sideBySide}>
+				<form.Field
+					name="forenames"
+					validators={
+						adding
+							? {
+									onSubmit: ({ value }) =>
+										problemWith(newMemberForenames, value),
+								}
+							: undefined
+					}
+				>
+					{(field) => (
+						<TextField field={field} label="Forenames" required={adding} />
+					)}
+				</form.Field>
+				<form.Field
+					name="surname"
+					validators={{
+						onSubmit: ({ value, fieldApi }) => {
+							if (adding) {
+								return problemWith(newMemberSurname, value);
 							}
-						: undefined
-				}
-			>
-				{(field) => (
-					<TextField field={field} label="Forenames" required={adding} />
-				)}
-			</form.Field>
-			<form.Field
-				name="surname"
-				validators={{
-					onSubmit: ({ value, fieldApi }) => {
-						if (adding) {
-							return problemWith(newMemberSurname, value);
-						}
-						const forenames = fieldApi.form.getFieldValue("forenames");
-						return named({ forenames, surname: value }) ? undefined : needsName;
-					},
-				}}
-			>
-				{(field) => (
-					<TextField field={field} label="Surname" required={adding} />
-				)}
-			</form.Field>
+							const forenames = fieldApi.form.getFieldValue("forenames");
+							return named({ forenames, surname: value })
+								? undefined
+								: needsName;
+						},
+					}}
+				>
+					{(field) => (
+						<TextField field={field} label="Surname" required={adding} />
+					)}
+				</form.Field>
+			</div>
 			<form.Field
 				name="address"
 				validators={
@@ -131,61 +179,68 @@ export function MemberForm({
 					<TextField
 						field={field}
 						label="Address"
-						lines={4}
+						lines={3}
 						required={adding}
+						// Three lines tall, padding and border included, as the box grows with
+						// what's typed rather than taking its rows.
+						className="min-h-19.5"
 					/>
 				)}
 			</form.Field>
-			<form.Field
-				name="email"
-				validators={
-					adding
-						? {
-								// Once typed, so a slip shows before Staff move on.
-								onBlur: ({ value }) =>
-									value.trim() === ""
-										? undefined
-										: problemWith(newMemberEmail, value),
-								onSubmit: ({ value }) => problemWith(newMemberEmail, value),
-							}
-						: undefined
-				}
-			>
-				{(field) => (
-					// Not type="email", whose own check would refuse some imported emails when
-					// editing. Adding checks the email itself.
-					<TextField
-						field={field}
-						label="Email"
-						inputMode="email"
-						required={adding}
-					/>
-				)}
-			</form.Field>
-			<form.Field name="mobilePhone">
-				{(field) => (
-					<TextField
-						field={field}
-						label={adding ? "Mobile (optional)" : "Mobile"}
-						type="tel"
-						className="w-60"
-					/>
-				)}
-			</form.Field>
-			{refusal ? (
-				<p role="alert" className="text-sm text-destructive">
-					{refusal}
-				</p>
-			) : null}
-			<div className="flex items-center gap-4">
-				<form.Subscribe selector={(state) => state.isSubmitting}>
-					{(isSubmitting) => (
-						<Button type="submit" disabled={isSubmitting}>
-							{saveLabel}
-						</Button>
+			<div className={sideBySide}>
+				<form.Field name="mobilePhone">
+					{(field) => (
+						<TextField
+							field={field}
+							label={adding ? "Mobile (optional)" : "Mobile"}
+							type="tel"
+						/>
 					)}
-				</form.Subscribe>
-				{cancel}
+				</form.Field>
+				<form.Field
+					name="email"
+					validators={
+						adding
+							? {
+									// Once typed, so a slip shows before Staff move on.
+									onBlur: ({ value }) =>
+										value.trim() === ""
+											? undefined
+											: problemWith(newMemberEmail, value),
+									onSubmit: ({ value }) => problemWith(newMemberEmail, value),
+								}
+							: undefined
+					}
+				>
+					{(field) => (
+						// Not type="email", whose own check would refuse some imported emails when
+						// editing. Adding checks the email itself.
+						<TextField
+							field={field}
+							label="Email"
+							inputMode="email"
+							required={adding}
+						/>
+					)}
+				</form.Field>
+			</div>
+			<div className="space-y-4">
+				<div className="text-sm text-muted-foreground">{footnote}</div>
+				{refusal ? (
+					<p role="alert" className="text-sm text-destructive">
+						{refusal}
+					</p>
+				) : null}
+				<div className="flex flex-wrap gap-2 border-t pt-4">
+					<form.Subscribe selector={(state) => state.isSubmitting}>
+						{(isSubmitting) => (
+							<Button type="submit" disabled={isSubmitting}>
+								{saveLabel}
+							</Button>
+						)}
+					</form.Subscribe>
+					{cancel}
+				</div>
 			</div>
 		</form>
 	);

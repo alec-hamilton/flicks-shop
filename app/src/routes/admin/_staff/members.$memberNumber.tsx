@@ -1,29 +1,51 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { useState } from "react";
 import { z } from "zod";
-import { Notes } from "#/components/notes";
-import { Visit } from "#/components/visit";
-import type { Balance } from "#/lib/balance";
+import { writtenOn } from "#/components/notes";
+import { Alert, AlertDescription } from "#/components/ui/alert";
+import { Badge } from "#/components/ui/badge";
 import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "#/components/ui/card";
+import {
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "#/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "#/components/ui/tabs";
+import { Visit } from "#/components/visit";
+import {
+	formatAddressOnOneLine,
 	formatBalance,
 	formatDay,
+	formatPence,
 	formatPenceChange,
 	formatShortDay,
-	memberName,
+	memberNameOrNumber,
 	phonesOf,
 } from "#/lib/format";
 import { parseMemberNumber } from "#/lib/memberNumber";
 import { cn } from "#/lib/utils";
 import type {
+	CopyOut,
 	MemberPage as MemberPageData,
 	Rental,
 } from "#/server/staff/memberDirectory.server";
 import { memberPage } from "#/server/staff/members";
 import type { BalanceEntry } from "#/server/staff/money.server";
+import type { Note } from "#/server/staff/notes.server";
 
 /**
- * A Member's page: their Balance, their visit to the counter with the Copies they have Out, the
- * notes about them, their details, their Balance entries and their whole rental history. With
- * `?return=<Copy label>`, as the home screen opens it, that Copy Out is ticked back in.
+ * A Member's page: who they are and their Balance, then tabs for their visit to the counter, with
+ * the Copies they have Out and their notes beside it, their whole rental history, and their Balance
+ * entries. With `?return=<Copy label>`, as the home screen opens it, that Copy Out is ticked back in.
  */
 export const Route = createFileRoute("/admin/_staff/members/$memberNumber")({
 	validateSearch: z.object({ return: z.string().optional() }),
@@ -47,156 +69,410 @@ function NoSuchMember() {
 	return <p>No Member has number {memberNumber}.</p>;
 }
 
+/** The Member page's tabs. */
+type MemberTab = "visit" | "rentalHistory" | "balanceEntries";
+
 function MemberPage() {
 	const member = Route.useLoaderData();
 	const { return: returning } = Route.useSearch();
+	const [tab, setTab] = useState<MemberTab>("visit");
 
 	return (
-		<article className="space-y-8">
-			<header>
-				<h1 className="text-3xl font-bold">{memberName(member)}</h1>
-				<p className="text-muted-foreground">Member {member.memberNumber}</p>
-			</header>
-
-			<section aria-label="Balance">
-				<BalanceLine balance={member.balance} />
-			</section>
-
-			{/* Keyed by the Member, so one Member's visit never carries over to another's page. */}
-			<Visit
-				key={member.memberNumber}
-				memberNumber={member.memberNumber}
-				copiesOut={member.copiesOut}
-				today={member.today}
-				returning={member.copiesOut.find(
-					(copy) => copy.copyLabel === returning,
-				)}
-				balance={member.balance}
+		<article className="space-y-5">
+			<MemberHeader
+				member={member}
+				onBalanceEntries={() => setTab("balanceEntries")}
 			/>
 
-			<Notes notes={member.notes} />
-			<Details member={member} />
-			<BalanceEntries entries={member.balanceEntries} />
-			<RentalHistory rentals={member.rentalHistory} />
+			<Tabs
+				value={tab}
+				onValueChange={(value) => setTab(value as MemberTab)}
+				className="gap-5"
+			>
+				<TabsList variant="line" className="w-full justify-start border-b">
+					<TabsTrigger value="visit" className="flex-none px-3.5">
+						Visit
+					</TabsTrigger>
+					<TabsTrigger value="rentalHistory" className="flex-none px-3.5">
+						Rental history ({member.rentalHistory.length})
+					</TabsTrigger>
+					<TabsTrigger value="balanceEntries" className="flex-none px-3.5">
+						Balance entries
+					</TabsTrigger>
+				</TabsList>
+
+				{/* Always mounted, only hidden, so a visit in progress survives a look at the records. */}
+				<TabsContent
+					value="visit"
+					forceMount
+					className="space-y-5 data-[state=inactive]:hidden"
+				>
+					{member.copiesOut.some((copy) => copy.overdue) ? (
+						<div className="space-y-2">
+							{member.copiesOut.map((copy) => (
+								<OverdueBanner key={copy.copyLabel} copy={copy} />
+							))}
+						</div>
+					) : null}
+
+					{/* Keyed by the Member, so one Member's visit never carries over to another's page. */}
+					<Visit
+						key={member.memberNumber}
+						memberNumber={member.memberNumber}
+						copiesOut={member.copiesOut}
+						today={member.today}
+						returning={member.copiesOut.find(
+							(copy) => copy.copyLabel === returning,
+						)}
+						balance={member.balance}
+						notes={<MemberNotes notes={member.notes} />}
+					/>
+				</TabsContent>
+
+				<TabsContent value="rentalHistory">
+					<RentalHistory
+						rentals={member.rentalHistory}
+						copiesOut={member.copiesOut}
+					/>
+				</TabsContent>
+
+				<TabsContent value="balanceEntries">
+					<BalanceEntries entries={member.balanceEntries} />
+				</TabsContent>
+			</Tabs>
 		</article>
 	);
 }
 
-function BalanceLine({ balance }: { balance: Balance }) {
-	return (
-		<p
-			className={cn(
-				"text-lg",
-				balance.state !== "clear" && "font-semibold",
-				balance.state === "owing" && "text-destructive",
-			)}
-		>
-			{formatBalance(balance)}
-		</p>
-	);
-}
-
-function Details({ member }: { member: MemberPageData }) {
+/**
+ * Who the Member is: their Member number and the day they joined, their name, how to reach them on
+ * one line, and their Balance beside it.
+ */
+function MemberHeader({
+	member,
+	onBalanceEntries,
+}: {
+	member: MemberPageData;
+	/** Opens the Balance entries tab. */
+	onBalanceEntries: () => void;
+}) {
 	const phones = phonesOf(member);
 
 	return (
-		<section>
-			<div className="mb-2 flex items-baseline gap-4">
-				<h2 className="text-xl font-semibold">Details</h2>
-				<Link
-					to="/admin/members/$memberNumber/edit"
-					params={{ memberNumber: String(member.memberNumber) }}
-					className="text-sm underline underline-offset-4"
-				>
-					Edit details
-				</Link>
+		// The visit's columns, so the Balance is as wide as what's beside the visit.
+		<header className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+			<div className="min-w-0 space-y-1.5">
+				<p className="text-sm text-muted-foreground">
+					Member {member.memberNumber}
+					{member.joinDate ? <> · joined {formatDay(member.joinDate)}</> : null}
+				</p>
+				<h1 className="text-3xl font-bold">{memberNameOrNumber(member)}</h1>
+				<p className="flex flex-wrap gap-x-6 gap-y-1 text-muted-foreground">
+					<span>
+						{member.address
+							? formatAddressOnOneLine(member.address)
+							: "No address"}
+					</span>
+					{phones.length === 0 ? (
+						<span>No phone</span>
+					) : (
+						phones.map(({ kind, number }) => (
+							<span key={kind} className="whitespace-nowrap">
+								{number} ({kind})
+							</span>
+						))
+					)}
+					<span className="break-all">{member.email ?? "No email"}</span>
+					<Link
+						to="/admin/members/$memberNumber/edit"
+						params={{ memberNumber: String(member.memberNumber) }}
+						className="text-foreground underline underline-offset-4"
+					>
+						Edit details
+					</Link>
+				</p>
 			</div>
-			<dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2">
-				<dt className="text-muted-foreground">Address</dt>
-				<dd className="whitespace-pre-line">{member.address ?? "None"}</dd>
-				<dt className="text-muted-foreground">Phone</dt>
-				<dd>
-					{phones.length === 0
-						? "None"
-						: phones.map(({ kind, number }) => (
-								<div key={kind}>
-									{number}{" "}
-									<span className="text-muted-foreground">({kind})</span>
-								</div>
+			<Card className="gap-2 py-4">
+				<CardHeader className="px-5">
+					<CardDescription>Balance</CardDescription>
+					<CardTitle className="text-2xl tabular-nums">
+						{formatBalance(member.balance)}
+					</CardTitle>
+				</CardHeader>
+				<CardContent className="px-5">
+					<button
+						type="button"
+						onClick={onBalanceEntries}
+						className="text-sm underline underline-offset-4"
+					>
+						Balance entries
+					</button>
+				</CardContent>
+			</Card>
+		</header>
+	);
+}
+
+/** A Copy the Member has Out that's Overdue, and its Overdue fee so far: nothing if it isn't. */
+function OverdueBanner({ copy }: { copy: CopyOut }) {
+	const { overdue, dueDate } = copy;
+	if (!overdue || !dueDate) {
+		return null;
+	}
+	return (
+		<Alert variant="overdue" role="status">
+			<AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-1">
+				<Badge variant="overdue">Overdue</Badge>
+				<span>
+					<span className="font-semibold">{copy.titleName}</span>{" "}
+					<span className="whitespace-nowrap">{copy.copyLabel}</span> was due{" "}
+					{formatDay(dueDate)}. {overdue.days}{" "}
+					{overdue.days === 1 ? "day" : "days"} Overdue,{" "}
+					{overdue.feePence === 0 ? (
+						"no Overdue fee yet."
+					) : (
+						<>
+							Overdue fee so far{" "}
+							<span className="font-semibold tabular-nums">
+								{formatPence(overdue.feePence)}
+							</span>
+							.
+						</>
+					)}
+				</span>
+			</AlertDescription>
+		</Alert>
+	);
+}
+
+/** Every note about the Member, newest first, beside the visit. */
+function MemberNotes({ notes }: { notes: Note[] }) {
+	return (
+		<Card>
+			<CardHeader className="border-b">
+				<CardTitle className="text-lg">
+					<h2>Notes ({notes.length})</h2>
+				</CardTitle>
+			</CardHeader>
+			{/* Scrolling within, so a Member with years of notes doesn't push This visit off screen. */}
+			<CardContent className="max-h-96 space-y-3 overflow-y-auto text-sm">
+				{notes.length === 0 ? (
+					<p className="text-muted-foreground">No notes.</p>
+				) : (
+					notes.map((note, index) => (
+						// The notes never change order on the page, so their places are their keys.
+						// biome-ignore lint/suspicious/noArrayIndexKey: see above
+						<div key={index}>
+							<p className="whitespace-pre-line">{note.text}</p>
+							<p className="text-muted-foreground">{writtenOn(note)}</p>
+						</div>
+					))
+				)}
+			</CardContent>
+		</Card>
+	);
+}
+
+/** A record section's heading, with what to know about the list on the right. */
+function RecordHeading({
+	children,
+	hint,
+}: {
+	children: string;
+	hint?: string;
+}) {
+	return (
+		<div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+			{/* The tab names it, so only screen readers need the heading. */}
+			<h2 className="sr-only">{children}</h2>
+			{hint ? <p className="text-sm text-muted-foreground">{hint}</p> : null}
+		</div>
+	);
+}
+
+function RentalHistory({
+	rentals,
+	copiesOut,
+}: {
+	rentals: Rental[];
+	copiesOut: CopyOut[];
+}) {
+	// How Overdue each Rental still Out is, by its Copy label.
+	const overdue = new Map(
+		copiesOut.map((copy) => [copy.copyLabel, copy.overdue]),
+	);
+
+	return (
+		<section id="rental-history" className="scroll-mt-4">
+			<RecordHeading
+				hint={
+					rentals.length === 0
+						? undefined
+						: `All ${rentals.length === 1 ? "1 Rental" : `${rentals.length.toLocaleString("en-GB")} Rentals`}, newest first, on one page. Ctrl+F finds a Title.`
+				}
+			>
+				Rental history
+			</RecordHeading>
+			{rentals.length === 0 ? (
+				<p className="text-muted-foreground">No Rentals yet.</p>
+			) : (
+				<div className="rounded-md border bg-card">
+					<Table className="[&_td]:align-top">
+						<TableHeader>
+							<TableRow>
+								<TableHead>Out</TableHead>
+								<TableHead>Title</TableHead>
+								<TableHead>Copy label</TableHead>
+								<TableHead>Due</TableHead>
+								<TableHead>Ended</TableHead>
+								<TableHead>How it ended</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{rentals.map((rental, index) => (
+								// The Rentals never change order on the page, so their places are their keys.
+								// biome-ignore lint/suspicious/noArrayIndexKey: see above
+								<TableRow key={index}>
+									<TableCell>{formatShortDay(rental.outDate)}</TableCell>
+									<TableCell className="min-w-48 whitespace-normal">
+										{rental.titleName}
+										{rental.notes.map((note, noteIndex) => (
+											<p
+												// biome-ignore lint/suspicious/noArrayIndexKey: as for the Rentals
+												key={noteIndex}
+												className="whitespace-pre-line text-muted-foreground"
+											>
+												{note.text}
+											</p>
+										))}
+									</TableCell>
+									<TableCell>{rental.copyLabel ?? "Unknown"}</TableCell>
+									<TableCell>
+										{rental.dueDate ? formatShortDay(rental.dueDate) : "None"}
+									</TableCell>
+									<TableCell>
+										{rental.ending === "returned" && rental.returnedDate
+											? formatShortDay(rental.returnedDate)
+											: null}
+									</TableCell>
+									<TableCell>
+										<RentalEnding
+											rental={rental}
+											overdueDays={
+												rental.copyLabel === null
+													? undefined
+													: overdue.get(rental.copyLabel)?.days
+											}
+										/>
+									</TableCell>
+								</TableRow>
 							))}
-				</dd>
-				<dt className="text-muted-foreground">Email</dt>
-				<dd>{member.email ?? "None"}</dd>
-				<dt className="text-muted-foreground">Joined</dt>
-				<dd>{member.joinDate ? formatDay(member.joinDate) : "Unknown"}</dd>
-			</dl>
+						</TableBody>
+					</Table>
+				</div>
+			)}
 		</section>
 	);
+}
+
+/**
+ * How a Rental ended, as a Badge: still Out, and how Overdue if it is, returned, late or not, or
+ * Never returned.
+ */
+function RentalEnding({
+	rental,
+	overdueDays,
+}: {
+	rental: Rental;
+	/** How many days Overdue it is today, if it's Out and Overdue. */
+	overdueDays: number | undefined;
+}) {
+	switch (rental.ending) {
+		case null:
+			return overdueDays ? (
+				<Badge variant="overdue">
+					Out · {overdueDays} {overdueDays === 1 ? "day" : "days"} Overdue
+				</Badge>
+			) : (
+				<Badge variant="info">Out</Badge>
+			);
+		case "returned":
+			return (
+				<Badge variant="outline">
+					{rental.returnedDate &&
+					rental.dueDate &&
+					rental.returnedDate > rental.dueDate
+						? "Returned late"
+						: "Returned"}
+				</Badge>
+			);
+		case "neverReturned":
+			return <Badge variant="destructive">Never returned</Badge>;
+	}
 }
 
 function BalanceEntries({ entries }: { entries: BalanceEntry[] }) {
 	return (
-		<section>
-			<h2 className="mb-2 text-xl font-semibold">Balance entries</h2>
+		<section id="balance-entries" className="scroll-mt-4">
+			<RecordHeading
+				hint={
+					entries.length === 0
+						? undefined
+						: "Newest first. Balance is what stood after each entry."
+				}
+			>
+				Balance entries
+			</RecordHeading>
 			{entries.length === 0 ? (
 				<p className="text-muted-foreground">No Balance entries.</p>
 			) : (
-				<table className="w-full text-left">
-					<thead className="text-sm text-muted-foreground">
-						<tr>
-							<th className="py-1 font-medium">Date</th>
-							<th className="py-1 font-medium">Entry</th>
-							<th className="py-1 text-right font-medium">Amount</th>
-							<th className="py-1 text-right font-medium">Balance</th>
-						</tr>
-					</thead>
-					<tbody>
-						{entries.map((entry, index) => (
-							// The entries never change order on the page, so their places are their keys.
-							// biome-ignore lint/suspicious/noArrayIndexKey: see above
-							<tr key={index} className="border-t align-top">
-								<td className="py-2 whitespace-nowrap">
-									{formatShortDay(entry.date)}
-								</td>
-								<td className="py-2">
-									{entryName(entry)}
-									{entry.note && (
-										<p className="text-sm whitespace-pre-line text-muted-foreground">
-											{entry.note}
-										</p>
-									)}
-								</td>
-								<td className="py-2 text-right tabular-nums">
-									{formatPenceChange(entry.amountPence)}
-								</td>
-								<td className="py-2 text-right tabular-nums">
-									<span
-										className={cn(
-											entry.balanceAfter.state === "owing" &&
-												"text-destructive",
-										)}
-									>
+				<div className="rounded-md border bg-card">
+					<Table className="[&_td]:align-top">
+						<TableHeader>
+							<TableRow>
+								<TableHead>Date</TableHead>
+								<TableHead>Entry</TableHead>
+								<TableHead>What for</TableHead>
+								<TableHead className="text-right">Amount</TableHead>
+								<TableHead className="text-right">Balance</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{entries.map((entry, index) => (
+								// The entries never change order on the page, so their places are their keys.
+								<TableRow
+									// biome-ignore lint/suspicious/noArrayIndexKey: see above
+									key={index}
+									className={cn(index === 0 && "font-semibold")}
+								>
+									<TableCell>{formatShortDay(entry.date)}</TableCell>
+									<TableCell>{entryName(entry)}</TableCell>
+									<TableCell className="min-w-48 whitespace-normal">
+										<EntryFor entry={entry} />
+									</TableCell>
+									<TableCell className="text-right tabular-nums">
+										{formatPenceChange(entry.amountPence)}
+									</TableCell>
+									<TableCell className="text-right tabular-nums">
 										{formatBalance(entry.balanceAfter)}
-									</span>
-								</td>
-							</tr>
-						))}
-					</tbody>
-				</table>
+									</TableCell>
+								</TableRow>
+							))}
+						</TableBody>
+					</Table>
+				</div>
 			)}
 		</section>
 	);
 }
 
-/** What a Balance entry was, as Staff read it. */
+/** What kind of Balance entry it was, as Staff read it. */
 function entryName(entry: BalanceEntry): string {
 	switch (entry.kind) {
 		case "opening":
-			return "Balance carried over from the old system";
+			return "Opening";
 		case "charge":
-			return entry.rental
-				? `Charge for ${entry.rental.titleName}${entry.rental.copyLabel ? `, ${entry.rental.copyLabel}` : ""}`
-				: "Charge";
+			return "Charge";
 		case "payment":
 			return entry.amountPence < 0 ? "Refund" : "Payment";
 		case "adjustment":
@@ -204,73 +480,23 @@ function entryName(entry: BalanceEntry): string {
 	}
 }
 
-function RentalHistory({ rentals }: { rentals: Rental[] }) {
+/** What a Balance entry was for: the Rental it charged for, the Balance carried over, its note. */
+function EntryFor({ entry }: { entry: BalanceEntry }) {
 	return (
-		<section>
-			<h2 className="mb-2 text-xl font-semibold">
-				Rental history{" "}
-				<span className="text-base font-normal text-muted-foreground">
-					({rentals.length} {rentals.length === 1 ? "Rental" : "Rentals"})
-				</span>
-			</h2>
-			{rentals.length === 0 ? (
-				<p className="text-muted-foreground">No Rentals yet.</p>
-			) : (
-				// Styled from the table, not each cell, as a Member may have thousands of Rentals.
-				<table className="w-full text-left [&_td]:py-1.5 [&_td]:pr-2 [&_td]:align-top [&_td]:whitespace-nowrap [&_tbody_tr]:border-t">
-					<thead className="text-sm text-muted-foreground">
-						<tr>
-							<th className="py-1 font-medium">Title</th>
-							<th className="py-1 font-medium">Copy label</th>
-							<th className="py-1 font-medium">Out</th>
-							<th className="py-1 font-medium">Due</th>
-							<th className="py-1 font-medium">Back</th>
-						</tr>
-					</thead>
-					<tbody>
-						{rentals.map((rental, index) => (
-							// The Rentals never change order on the page, so their places are their keys.
-							// biome-ignore lint/suspicious/noArrayIndexKey: see above
-							<tr key={index}>
-								<td className="whitespace-normal!">
-									{rental.titleName}
-									{rental.notes.map((note, noteIndex) => (
-										<p
-											// biome-ignore lint/suspicious/noArrayIndexKey: as for the Rentals
-											key={noteIndex}
-											className="text-sm whitespace-pre-line text-muted-foreground"
-										>
-											{note.text}
-										</p>
-									))}
-								</td>
-								<td className="font-mono">{rental.copyLabel ?? "Unknown"}</td>
-								<td>{formatShortDay(rental.outDate)}</td>
-								<td>
-									{rental.dueDate ? formatShortDay(rental.dueDate) : "None"}
-								</td>
-								<td>
-									<RentalEnding rental={rental} />
-								</td>
-							</tr>
-						))}
-					</tbody>
-				</table>
-			)}
-		</section>
+		<>
+			{entry.kind === "opening" ? (
+				<p>Balance carried over from the old system</p>
+			) : entry.rental ? (
+				<p>
+					Rental: {entry.rental.titleName}
+					{entry.rental.copyLabel ? <> {entry.rental.copyLabel}</> : null}
+				</p>
+			) : null}
+			{entry.note ? (
+				<p className="font-normal whitespace-pre-line text-muted-foreground">
+					{entry.note}
+				</p>
+			) : null}
+		</>
 	);
-}
-
-/** How a Rental ended: the day it came back, Never returned, or still Out. */
-function RentalEnding({ rental }: { rental: Rental }) {
-	switch (rental.ending) {
-		case "returned":
-			return rental.returnedDate
-				? formatShortDay(rental.returnedDate)
-				: "Returned";
-		case "neverReturned":
-			return <span className="text-destructive">Never returned</span>;
-		case null:
-			return <span className="font-semibold">Still Out</span>;
-	}
 }

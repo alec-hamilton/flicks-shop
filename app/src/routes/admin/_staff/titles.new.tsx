@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { TitleForm } from "#/components/titleForm";
+import { Button } from "#/components/ui/button";
 import { useStaffFn } from "#/components/useStaffFn";
 import {
 	addTitle,
@@ -42,12 +43,9 @@ function AddTitle() {
 				adding
 				saveLabel="Add Title"
 				cancel={
-					<Link
-						to="/admin/titles"
-						className="text-sm underline underline-offset-4"
-					>
-						Cancel
-					</Link>
+					<Button asChild variant="outline">
+						<Link to="/admin/titles">Cancel</Link>
+					</Button>
 				}
 				onSave={async (title) => {
 					const outcome = await add({ data: title });

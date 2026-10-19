@@ -7,6 +7,8 @@ import { defineConfig } from "vite";
 
 const config = defineConfig({
 	resolve: { tsconfigPaths: true },
+	// Optimised from the start, rather than when a page first needs it, which reloads the page.
+	optimizeDeps: { include: ["cmdk"] },
 	plugins: [
 		devtools(),
 		cloudflare({ viteEnvironment: { name: "ssr" } }),

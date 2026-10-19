@@ -70,21 +70,3 @@ export const countryCodes = z
 	.refine((codes) => new Set(codes).size === codes.length, {
 		message: "A Title is made in each Country once.",
 	});
-
-/**
- * A Title's Categories, in order, with one moved a place up or down, past the one next to it.
- * One already first or last stays where it is.
- */
-export function movedCategory(
-	categoryIds: number[],
-	id: number,
-	by: -1 | 1,
-): number[] {
-	const from = categoryIds.indexOf(id);
-	const to = from + by;
-	if (from === -1 || to < 0 || to >= categoryIds.length) {
-		return categoryIds;
-	}
-	const others = categoryIds.filter((other) => other !== id);
-	return [...others.slice(0, to), id, ...others.slice(to)];
-}

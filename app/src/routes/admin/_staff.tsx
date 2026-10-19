@@ -3,9 +3,15 @@ import {
 	Link,
 	Outlet,
 	redirect,
+	useLocation,
 } from "@tanstack/react-router";
+import type { ReactNode } from "react";
+import { DownloadCatalogueSpreadsheet } from "#/components/catalogueSpreadsheet";
+import { Badge } from "#/components/ui/badge";
 import { Toaster } from "#/components/ui/sonner";
+import { cn } from "#/lib/utils";
 import { currentStaff } from "#/server/staff/currentStaff";
+import { listCounts } from "#/server/staff/lists";
 import { isStaffRefusal } from "#/server/staff/refusal";
 
 /**
@@ -23,57 +29,128 @@ export const Route = createFileRoute("/admin/_staff")({
 			throw error;
 		}
 	},
+	// Loaded again on every move between pages, so the counts follow what Staff just did.
+	loader: async () => {
+		try {
+			return { counts: await listCounts() };
+		} catch (error) {
+			// The nav goes without its counts rather than the page failing for want of them.
+			console.error(error);
+			return { counts: null };
+		}
+	},
 	component: StaffLayout,
 });
 
 function StaffLayout() {
 	const { staff } = Route.useRouteContext();
+	const { counts } = Route.useLoaderData();
+	const { pathname } = useLocation();
+	const under = (...paths: string[]) =>
+		paths.some((path) => pathname === path || pathname.startsWith(`${path}/`));
 	return (
-		<div className="mx-auto max-w-4xl px-4 py-6">
-			<header className="mb-8 flex items-baseline justify-between gap-4 border-b pb-4">
-				<div className="flex items-baseline gap-6">
-					<Link to="/admin" className="text-xl font-bold">
+		<>
+			<header className="border-b bg-[var(--header-bg)]">
+				<div className="mx-auto flex max-w-[1232px] flex-wrap items-center gap-x-6 gap-y-2 px-6 py-2.5">
+					<Link to="/admin" className="text-lg font-bold no-underline">
 						20th Century Flicks
 					</Link>
-					<nav className="flex gap-4">
-						<Link
+					<nav aria-label="Main" className="flex flex-wrap gap-1">
+						<NavItem
+							to="/admin"
+							current={
+								pathname.replace(/\/$/, "") === "/admin" ||
+								under("/admin/members")
+							}
+						>
+							Counter
+						</NavItem>
+						<NavItem
 							to="/admin/titles"
-							className="text-sm underline-offset-4 hover:underline"
-							activeProps={{ className: "font-semibold" }}
+							current={under("/admin/titles", "/admin/copies")}
 						>
 							Titles
-						</Link>
-						<Link
+						</NavItem>
+						<NavItem
 							to="/admin/categories"
-							className="text-sm underline-offset-4 hover:underline"
-							activeProps={{ className: "font-semibold" }}
+							current={under("/admin/categories")}
 						>
 							Categories
-						</Link>
-						<Link
+						</NavItem>
+						<NavItem
 							to="/admin/overdue"
-							className="text-sm underline-offset-4 hover:underline"
-							activeProps={{ className: "font-semibold" }}
+							current={under("/admin/overdue")}
+							count={counts?.overdue}
+							countVariant="overdue"
 						>
 							Overdue
-						</Link>
-						<Link
+						</NavItem>
+						<NavItem
 							to="/admin/missing"
-							className="text-sm underline-offset-4 hover:underline"
-							activeProps={{ className: "font-semibold" }}
+							current={under("/admin/missing")}
+							count={counts?.missing}
+							countVariant="secondary"
 						>
 							Missing
-						</Link>
+						</NavItem>
 					</nav>
+					<div className="ml-auto flex flex-wrap items-center gap-4">
+						<DownloadCatalogueSpreadsheet label="Catalogue CSV" size="sm" />
+						<span className="text-sm text-muted-foreground">
+							Signed in as {staff.name}
+						</span>
+					</div>
 				</div>
-				<span className="text-sm text-muted-foreground">
-					Signed in as {staff.name}
-				</span>
 			</header>
-			<main>
+			<main className="mx-auto max-w-[1232px] px-6 py-6">
 				<Outlet />
 			</main>
 			<Toaster position="bottom-right" closeButton />
-		</div>
+		</>
+	);
+}
+
+/** One of the nav's pages, filled in while Staff are on it or a page under it. */
+function NavItem({
+	to,
+	current,
+	count,
+	countVariant,
+	children,
+}: {
+	to:
+		| "/admin"
+		| "/admin/titles"
+		| "/admin/categories"
+		| "/admin/overdue"
+		| "/admin/missing";
+	current: boolean;
+	/** How long the page's list is, if it has one and it's known. */
+	count?: number;
+	/** The count's Badge: Overdue's own colour for Overdue, muted for the rest. */
+	countVariant?: "overdue" | "secondary";
+	children: ReactNode;
+}) {
+	return (
+		<Link
+			to={to}
+			// The nav says which page is current itself, as a Member's page comes under Counter.
+			activeOptions={{ exact: true }}
+			activeProps={{}}
+			aria-current={current ? "page" : undefined}
+			className={cn(
+				"inline-flex h-9 items-center gap-2 rounded-md px-3 text-sm font-medium no-underline",
+				current
+					? "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground"
+					: "text-foreground hover:bg-muted hover:text-foreground",
+			)}
+		>
+			{children}
+			{count !== undefined ? (
+				<Badge variant={countVariant} className="tabular-nums">
+					{count}
+				</Badge>
+			) : null}
+		</Link>
 	);
 }

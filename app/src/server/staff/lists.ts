@@ -11,6 +11,11 @@ export const missingCopies = staffFn({ method: "GET" }).handler(({ context }) =>
 	lists.missingCopies(context.db),
 );
 
+/** How many Rentals are Overdue and Copies missing now, for the nav beside the lists. */
+export const listCounts = staffFn({ method: "GET" }).handler(({ context }) =>
+	lists.listCounts(context.db, context.now()),
+);
+
 /** The catalogue spreadsheet as it is now, for Staff to download and hand out. */
 export const catalogueSpreadsheet = staffFn({ method: "GET" }).handler(
 	({ context }) => lists.catalogueSpreadsheet(context.db, context.now()),

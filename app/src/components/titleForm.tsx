@@ -1,17 +1,34 @@
 import { type AnyFieldApi, useForm } from "@tanstack/react-form";
-import { ArrowDownIcon, ArrowUpIcon, XIcon } from "lucide-react";
+import { XIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { NativeSelect } from "#/components/nativeSelect";
+import { CategoriesSelect } from "#/components/categoriesSelect";
 import { problemWith, TextField } from "#/components/textField";
-import { type ShownMatch, TmdbLookup } from "#/components/tmdbLookup";
+import {
+	type ShownMatch,
+	TmdbLookup,
+	useTmdbLookup,
+} from "#/components/tmdbLookup";
+import { Alert, AlertDescription } from "#/components/ui/alert";
 import { Button } from "#/components/ui/button";
-import { Label } from "#/components/ui/label";
+import { Card, CardContent, CardHeader, CardTitle } from "#/components/ui/card";
+import {
+	Field,
+	FieldError,
+	FieldLabel,
+	FieldLegend,
+	FieldSet,
+} from "#/components/ui/field";
+import {
+	NativeSelect,
+	NativeSelectOption,
+} from "#/components/ui/native-select";
+import { ToggleGroup, ToggleGroupItem } from "#/components/ui/toggle-group";
 import { useStaffFn } from "#/components/useStaffFn";
 import { choiceName, formatStars } from "#/lib/format";
+import { sortTitle } from "#/lib/sortTitle";
 import {
 	countryCodes,
 	mostStars,
-	movedCategory,
 	parseYearMade,
 	titleName,
 	titleNumberProblem,
@@ -22,9 +39,9 @@ import {
 	type Picked,
 	type PickedFields,
 	pickTmdbCandidate,
+	tmdbPosterUrl,
 } from "#/lib/tmdbMatch";
 import type {
-	CategoryChoice,
 	Choice,
 	TitleDetails,
 	TitleFormChoices,
@@ -62,11 +79,12 @@ type TitleFormProps = {
 };
 
 /**
- * The Title form, the website admin's: the Title number when adding, then name, year made, TMDB
- * match, certificate, star rating, main Language, review, Categories in order and Countries. Only
- * a name and a Country are needed. A choice left blank is saved as none. Picking a TMDB match puts
- * in TMDB's name and year, fills in what else TMDB has that Staff left blank, and offers the rest,
- * but for Countries Staff have chosen.
+ * The Title form, the website admin's, in two steps. First the name and year made, which Staff
+ * look up on TMDB to pick the Title's TMDB match. Then the details to check: the Title number when
+ * adding, main Language, certificate, star rating, review, Categories in order and Countries, beside
+ * the match's poster. Only a name and a Country are needed. A choice left blank is saved as none.
+ * Picking a TMDB match puts in TMDB's name and year, fills in what else TMDB has that Staff left
+ * blank, and offers the rest, but for Countries Staff have chosen.
  */
 export function TitleForm({
 	title,
@@ -86,6 +104,7 @@ export function TitleForm({
 	const noOffers = { certification: null, review: null, mainLanguage: null };
 	const pickDetails = useStaffFn(tmdbPickDetails);
 	const [offers, setOffers] = useState<Picked["offers"]>(noOffers);
+	const lookup = useTmdbLookup();
 	const form = useForm({
 		defaultValues: {
 			titleNumber: String(title.titleNumber),
@@ -130,192 +149,242 @@ export function TitleForm({
 				event.preventDefault();
 				void form.handleSubmit();
 			}}
-			className="max-w-xl space-y-4"
+			className="space-y-6"
 		>
-			{adding ? (
-				<form.Field
-					name="titleNumber"
-					validators={{
-						onSubmit: ({ value }) =>
-							parseTitleNumber(value) === null ? titleNumberProblem : undefined,
-					}}
-				>
-					{(field) => (
-						<TextField
-							field={field}
-							label="Title number"
-							hint="Suggested: the number after the newest film's. Give an older film an unused number below 20000."
-							inputMode="numeric"
-							className="w-40 font-mono"
-						/>
-					)}
-				</form.Field>
-			) : null}
-			<form.Field
-				name="name"
-				validators={{
-					onSubmit: ({ value }) => problemWith(titleName, value),
-				}}
-			>
-				{(field) => <TextField field={field} label="Name" required />}
-			</form.Field>
-			<form.Field
-				name="yearMade"
-				validators={{
-					onSubmit: ({ value }) =>
-						parseYearMade(value) === undefined ? yearMadeProblem : undefined,
-				}}
-			>
-				{(field) => (
-					<TextField
-						field={field}
-						label="Year made"
-						inputMode="numeric"
-						className="w-24"
-					/>
-				)}
-			</form.Field>
-			<TmdbLookup
-				shown={shownMatch}
-				searchFor={() => {
-					const name = form.getFieldValue("name").trim();
-					const yearMade = parseYearMade(form.getFieldValue("yearMade"));
-					if (name === "") {
-						return { why: "Type the Title's name to look it up." };
-					}
-					return yearMade === undefined
-						? { why: yearMadeProblem }
-						: { name, yearMade };
-				}}
-				onPick={async (candidate) => {
-					// Picked without them if TMDB doesn't answer: the rest is in hand.
-					const details = await pickDetails({
-						data: { tmdbMatch: candidate.tmdbMatch },
-					}).catch(() => undefined);
-					const picked = pickTmdbCandidate(
-						Object.fromEntries(
-							pickedFields.map((name) => [name, form.getFieldValue(name)]),
-						) as PickedFields,
-						candidate,
-						details?.answered
-							? details
-							: { certification: null, countries: [] },
-					);
-					form.setFieldValue("tmdbMatch", picked.tmdbMatch);
-					for (const name of pickedFields) {
-						form.setFieldValue(name, picked[name]);
-					}
-					setOffers(picked.offers);
-					setShownMatch(candidate);
-				}}
-				onRemove={() => {
-					form.setFieldValue("tmdbMatch", null);
-					setOffers(noOffers);
-					setShownMatch(null);
-				}}
-			/>
-			<div className="flex flex-wrap gap-6">
-				<form.Field name="certificationCode">
-					{(field) => (
-						<ChoiceField
-							field={field}
-							label="Certificate"
-							none="None"
-							choices={choices.certifications}
-						/>
-					)}
-				</form.Field>
-				<form.Field name="rating">
-					{(field) => (
-						<ChoiceField
-							field={field}
-							label="Star rating"
-							none="No rating"
-							choices={Array.from({ length: mostStars }, (_, index) => ({
-								code: String(index + 1),
-								description: formatStars(index + 1),
-							}))}
-						/>
-					)}
-				</form.Field>
-				<form.Field name="mainLanguageCode">
-					{(field) => (
-						<ChoiceField
-							field={field}
-							label="Main Language"
-							none="None"
-							choices={choices.languages}
-						/>
-					)}
-				</form.Field>
-			</div>
-			{offers.certification ? (
-				<TmdbOffer
-					offer={`TMDB's UK certificate is ${choiceName(offers.certification)}.`}
-					use={`Use ${choiceName(offers.certification)}`}
-					onUse={() => {
-						if (offers.certification) {
-							form.setFieldValue(
-								"certificationCode",
-								offers.certification.code,
+			<Card>
+				<CardHeader className="border-b">
+					<CardTitle className="text-lg">
+						<h2>1. Look it up on TMDB</h2>
+					</CardTitle>
+				</CardHeader>
+				<CardContent>
+					<TmdbLookup
+						lookup={lookup}
+						name={
+							<form.Field
+								name="name"
+								validators={{
+									onSubmit: ({ value }) => problemWith(titleName, value),
+								}}
+								listeners={{ onChange: lookup.end }}
+							>
+								{(field) => (
+									<TextField
+										field={field}
+										label="Name"
+										hint={sortsAs(field.state.value)}
+										required
+									/>
+								)}
+							</form.Field>
+						}
+						yearMade={
+							<form.Field
+								name="yearMade"
+								validators={{
+									onSubmit: ({ value }) =>
+										parseYearMade(value) === undefined
+											? yearMadeProblem
+											: undefined,
+								}}
+								listeners={{ onChange: lookup.end }}
+							>
+								{(field) => (
+									<TextField
+										field={field}
+										label="Year made"
+										inputMode="numeric"
+									/>
+								)}
+							</form.Field>
+						}
+						shown={shownMatch}
+						searchFor={() => {
+							const name = form.getFieldValue("name").trim();
+							const yearMade = parseYearMade(form.getFieldValue("yearMade"));
+							if (name === "") {
+								return { why: "Type the Title's name to look it up." };
+							}
+							return yearMade === undefined
+								? { why: yearMadeProblem }
+								: { name, yearMade };
+						}}
+						onPick={async (candidate) => {
+							// Picked without them if TMDB doesn't answer: the rest is in hand.
+							const details = await pickDetails({
+								data: { tmdbMatch: candidate.tmdbMatch },
+							}).catch(() => undefined);
+							const picked = pickTmdbCandidate(
+								Object.fromEntries(
+									pickedFields.map((name) => [name, form.getFieldValue(name)]),
+								) as PickedFields,
+								candidate,
+								details?.answered
+									? details
+									: { certification: null, countries: [] },
 							);
-						}
-						setOffers({ ...offers, certification: null });
-					}}
-				/>
-			) : null}
-			{offers.mainLanguage ? (
-				<TmdbOffer
-					offer={`TMDB's original language is ${choiceName(offers.mainLanguage)}.`}
-					use={`Use ${choiceName(offers.mainLanguage)}`}
-					onUse={() => {
-						if (offers.mainLanguage) {
-							form.setFieldValue("mainLanguageCode", offers.mainLanguage.code);
-						}
-						setOffers({ ...offers, mainLanguage: null });
-					}}
-				/>
-			) : null}
-			<form.Field name="review">
-				{(field) => <TextField field={field} label="Review" lines={8} />}
-			</form.Field>
-			{offers.review ? (
-				<TmdbOffer
-					offer={`TMDB's overview: ${offers.review}`}
-					use="Use TMDB's overview"
-					onUse={() => {
-						if (offers.review) {
-							form.setFieldValue("review", offers.review);
-						}
-						setOffers({ ...offers, review: null });
-					}}
-				/>
-			) : null}
-			<form.Field name="categoryIds">
-				{(field) => (
-					<CategoriesField
-						ids={field.state.value}
-						choices={choices.categories}
-						onChange={(ids) => field.handleChange(ids)}
+							form.setFieldValue("tmdbMatch", picked.tmdbMatch);
+							for (const name of pickedFields) {
+								// Without the listeners, so what the lookup found stays, marked picked.
+								form.setFieldValue(name, picked[name], {
+									dontRunListeners: true,
+								});
+							}
+							setOffers(picked.offers);
+							setShownMatch(candidate);
+						}}
+						onRemove={() => {
+							form.setFieldValue("tmdbMatch", null);
+							setOffers(noOffers);
+							setShownMatch(null);
+						}}
 					/>
-				)}
-			</form.Field>
-			<form.Field
-				name="countryCodes"
-				validators={{
-					onSubmit: ({ value }) => problemWith(countryCodes, value),
-				}}
+				</CardContent>
+			</Card>
+
+			<section
+				aria-labelledby="check-the-details"
+				className="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_300px]"
 			>
-				{(field) => (
-					<CountriesField field={field} choices={choices.countries} />
-				)}
-			</form.Field>
+				<div className="flex min-w-0 flex-col gap-5">
+					<h2 id="check-the-details" className="text-lg font-semibold">
+						2. Check the details
+					</h2>
+					<div className="grid gap-4 sm:grid-cols-2">
+						{adding ? (
+							<form.Field
+								name="titleNumber"
+								validators={{
+									onSubmit: ({ value }) =>
+										parseTitleNumber(value) === null
+											? titleNumberProblem
+											: undefined,
+								}}
+							>
+								{(field) => (
+									<TextField
+										field={field}
+										label="Title number"
+										hint="Next in the new-film run. Any unused number works, such as one below 20000 to fill a gap in the back catalogue."
+										inputMode="numeric"
+									/>
+								)}
+							</form.Field>
+						) : null}
+						<form.Field name="mainLanguageCode">
+							{(field) => (
+								<SelectField
+									field={field}
+									label="Main Language"
+									none="None"
+									choices={choices.languages}
+								/>
+							)}
+						</form.Field>
+					</div>
+					{offers.mainLanguage ? (
+						<TmdbOffer
+							offer={`TMDB's original language is ${choiceName(offers.mainLanguage)}.`}
+							use={`Use ${choiceName(offers.mainLanguage)}`}
+							onUse={() => {
+								if (offers.mainLanguage) {
+									form.setFieldValue(
+										"mainLanguageCode",
+										offers.mainLanguage.code,
+									);
+								}
+								setOffers({ ...offers, mainLanguage: null });
+							}}
+						/>
+					) : null}
+					<form.Field name="certificationCode">
+						{(field) => (
+							<OneClickField
+								field={field}
+								legend="Certificate"
+								none="None"
+								choices={choices.certifications.map((choice) => ({
+									value: choice.code,
+									label: choiceName(choice),
+								}))}
+							/>
+						)}
+					</form.Field>
+					{offers.certification ? (
+						<TmdbOffer
+							offer={`TMDB's UK certificate is ${choiceName(offers.certification)}.`}
+							use={`Use ${choiceName(offers.certification)}`}
+							onUse={() => {
+								if (offers.certification) {
+									form.setFieldValue(
+										"certificationCode",
+										offers.certification.code,
+									);
+								}
+								setOffers({ ...offers, certification: null });
+							}}
+						/>
+					) : null}
+					<form.Field name="rating">
+						{(field) => (
+							<OneClickField
+								field={field}
+								legend="Star rating"
+								none="No rating"
+								choices={Array.from({ length: mostStars }, (_, index) => ({
+									value: String(index + 1),
+									label: "★".repeat(index + 1),
+									name: formatStars(index + 1),
+								}))}
+							/>
+						)}
+					</form.Field>
+					<form.Field name="review">
+						{(field) => <TextField field={field} label="Review" lines={8} />}
+					</form.Field>
+					{offers.review ? (
+						<TmdbOffer
+							offer={`TMDB's overview: ${offers.review}`}
+							use="Use TMDB's overview"
+							onUse={() => {
+								if (offers.review) {
+									form.setFieldValue("review", offers.review);
+								}
+								setOffers({ ...offers, review: null });
+							}}
+						/>
+					) : null}
+					<form.Field name="categoryIds">
+						{(field) => (
+							<CategoriesSelect
+								ids={field.state.value}
+								choices={choices.categories}
+								onChange={(ids) => field.handleChange(ids)}
+							/>
+						)}
+					</form.Field>
+					<form.Field
+						name="countryCodes"
+						validators={{
+							onSubmit: ({ value }) => problemWith(countryCodes, value),
+						}}
+					>
+						{(field) => (
+							<CountriesField field={field} choices={choices.countries} />
+						)}
+					</form.Field>
+				</div>
+				<aside className="hidden lg:block">
+					<Poster path={shownMatch?.posterPath ?? null} />
+				</aside>
+			</section>
+
 			{refusal ? (
-				<p role="alert" className="text-sm text-destructive">
-					{refusal}
-				</p>
+				<Alert variant="destructive">
+					<AlertDescription>{refusal}</AlertDescription>
+				</Alert>
 			) : null}
-			<div className="flex items-center gap-4">
+			<div className="flex flex-wrap items-center gap-2 border-t pt-4">
 				<form.Subscribe selector={(state) => state.isSubmitting}>
 					{(isSubmitting) => (
 						<Button type="submit" disabled={isSubmitting}>
@@ -326,6 +395,35 @@ export function TitleForm({
 				{cancel}
 			</div>
 		</form>
+	);
+}
+
+/**
+ * The hint under the name when lists sort it as something else: how they sort it, and why.
+ * Nothing for a name they sort as typed.
+ */
+function sortsAs(name: string): string | undefined {
+	const typed = name.trim();
+	const sorted = sortTitle(typed);
+	return sorted === typed
+		? undefined
+		: `Sorts as “${sorted}”. A leading The, A, Le… moves to the end.`;
+}
+
+/** The TMDB match's poster, large, or a blank in its place where there's none. */
+function Poster({ path }: { path: string | null }) {
+	return path ? (
+		<img
+			src={tmdbPosterUrl(path, 342)}
+			alt=""
+			width={185}
+			height={278}
+			className="aspect-[2/3] h-auto w-full max-w-[220px] rounded-md border object-cover"
+		/>
+	) : (
+		<div className="flex aspect-[2/3] w-full max-w-[220px] items-center justify-center rounded-md border border-dashed bg-muted/60 text-sm text-muted-foreground">
+			Poster from TMDB
+		</div>
 	);
 }
 
@@ -341,84 +439,14 @@ function TmdbOffer({
 	onUse: () => void;
 }) {
 	return (
-		<div className="space-y-2 rounded-md bg-muted p-3 text-sm">
-			<p className="whitespace-pre-line">{offer}</p>
-			<Button type="button" variant="outline" size="sm" onClick={onUse}>
-				{use}
-			</Button>
-		</div>
-	);
-}
-
-/** The Categories a Title is in, in order, which Staff add to, reorder and remove from. */
-function CategoriesField({
-	ids,
-	choices,
-	onChange,
-}: {
-	ids: number[];
-	choices: CategoryChoice[];
-	onChange: (ids: number[]) => void;
-}) {
-	const byId = new Map(choices.map((choice) => [choice.id, choice.name]));
-	const name = (id: number) => byId.get(id) ?? "Unknown Category";
-
-	return (
-		<fieldset className="space-y-2">
-			<legend className="text-sm leading-none font-medium">Categories</legend>
-			{ids.length === 0 ? (
-				<p className="text-sm text-muted-foreground">In no Categories.</p>
-			) : (
-				<ol className="space-y-1">
-					{ids.map((id, index) => (
-						<li key={id} className="flex items-center gap-2">
-							<span className="w-6 text-right text-sm text-muted-foreground tabular-nums">
-								{index + 1}.
-							</span>
-							<span className="flex-1">{name(id)}</span>
-							<Button
-								type="button"
-								variant="ghost"
-								size="icon-sm"
-								aria-label={`Move ${name(id)} up`}
-								disabled={index === 0}
-								onClick={() => onChange(movedCategory(ids, id, -1))}
-							>
-								<ArrowUpIcon />
-							</Button>
-							<Button
-								type="button"
-								variant="ghost"
-								size="icon-sm"
-								aria-label={`Move ${name(id)} down`}
-								disabled={index === ids.length - 1}
-								onClick={() => onChange(movedCategory(ids, id, 1))}
-							>
-								<ArrowDownIcon />
-							</Button>
-							<Button
-								type="button"
-								variant="ghost"
-								size="icon-sm"
-								aria-label={`Remove ${name(id)}`}
-								onClick={() => onChange(ids.filter((other) => other !== id))}
-							>
-								<XIcon />
-							</Button>
-						</li>
-					))}
-				</ol>
-			)}
-			<AddChoice
-				label="Add a Category"
-				choices={choices.map((choice) => ({
-					key: choice.id,
-					name: choice.name,
-				}))}
-				chosen={ids}
-				onAdd={(id) => onChange([...ids, id])}
-			/>
-		</fieldset>
+		<Alert role="status">
+			<AlertDescription className="gap-2">
+				<p className="whitespace-pre-line">{offer}</p>
+				<Button type="button" variant="outline" size="sm" onClick={onUse}>
+					{use}
+				</Button>
+			</AlertDescription>
+		</Alert>
 	);
 }
 
@@ -440,12 +468,12 @@ function CountriesField({
 	const chosen = choices.filter((choice) => codes.includes(choice.code));
 
 	return (
-		<fieldset
-			className="space-y-2"
+		<FieldSet
+			className="min-w-0 gap-3"
 			aria-invalid={errors.length > 0}
 			aria-describedby={errors.length > 0 ? `${field.name}-errors` : undefined}
 		>
-			<legend className="text-sm leading-none font-medium">Countries</legend>
+			<FieldLegend variant="label">Countries</FieldLegend>
 			{chosen.length === 0 ? (
 				<p className="text-sm text-muted-foreground">Made in no Country.</p>
 			) : (
@@ -477,16 +505,11 @@ function CountriesField({
 				chosen={codes}
 				onAdd={(code) => onChange([...codes, code])}
 			/>
-			{errors.length > 0 ? (
-				<div id={`${field.name}-errors`}>
-					{errors.map((error) => (
-						<p key={error} className="text-sm text-destructive">
-							{error}
-						</p>
-					))}
-				</div>
-			) : null}
-		</fieldset>
+			<FieldError
+				id={`${field.name}-errors`}
+				errors={errors.map((message) => ({ message }))}
+			/>
+		</FieldSet>
 	);
 }
 
@@ -517,20 +540,20 @@ function AddChoice<Key extends string | number>({
 				}
 			}}
 		>
-			<option value="">{label}…</option>
+			<NativeSelectOption value="">{label}…</NativeSelectOption>
 			{choices
 				.filter((choice) => !chosen.includes(choice.key))
 				.map((choice) => (
-					<option key={choice.key} value={choice.key}>
+					<NativeSelectOption key={choice.key} value={choice.key}>
 						{choice.name}
-					</option>
+					</NativeSelectOption>
 				))}
 		</NativeSelect>
 	);
 }
 
-/** A labelled choice for one of the form's fields, with a blank choice for none. */
-function ChoiceField({
+/** A labelled drop-down for one of the form's fields, with a blank choice for none. */
+function SelectField({
 	field,
 	label,
 	none,
@@ -543,8 +566,8 @@ function ChoiceField({
 	choices: Choice[];
 }) {
 	return (
-		<div className="space-y-2">
-			<Label htmlFor={field.name}>{label}</Label>
+		<Field>
+			<FieldLabel htmlFor={field.name}>{label}</FieldLabel>
 			<NativeSelect
 				id={field.name}
 				name={field.name}
@@ -552,13 +575,69 @@ function ChoiceField({
 				onBlur={field.handleBlur}
 				onChange={(event) => field.handleChange(event.target.value)}
 			>
-				<option value="">{none}</option>
+				<NativeSelectOption value="">{none}</NativeSelectOption>
 				{choices.map((choice) => (
-					<option key={choice.code} value={choice.code}>
+					<NativeSelectOption key={choice.code} value={choice.code}>
 						{choiceName(choice)}
-					</option>
+					</NativeSelectOption>
 				))}
 			</NativeSelect>
-		</div>
+		</Field>
+	);
+}
+
+/** The one-click choice for none, as Radix takes "" for nothing picked. */
+const noneChoice = "none";
+
+/**
+ * A short choice for one of the form's fields, such as a certificate, picked with one click, with
+ * a choice for none first: the field holds "" for none. Clicking the picked one again keeps it
+ * picked, so only the choice for none clears it.
+ */
+function OneClickField({
+	field,
+	legend,
+	none,
+	choices,
+}: {
+	field: AnyFieldApi;
+	legend: string;
+	/** What the choice for none says. */
+	none: string;
+	/** Each with its name for screen readers where its label doesn't say it, as ★★★ doesn't. */
+	choices: { value: string; label: string; name?: string }[];
+}) {
+	const legendId = `${field.name}-legend`;
+	const value: string = field.state.value;
+	return (
+		<FieldSet>
+			<FieldLegend id={legendId} variant="label">
+				{legend}
+			</FieldLegend>
+			<ToggleGroup
+				type="single"
+				variant="outline"
+				spacing={1.5}
+				className="flex-wrap"
+				aria-labelledby={legendId}
+				value={value === "" ? noneChoice : value}
+				onValueChange={(next) => {
+					if (next) {
+						field.handleChange(next === noneChoice ? "" : next);
+					}
+				}}
+			>
+				<ToggleGroupItem value={noneChoice}>{none}</ToggleGroupItem>
+				{choices.map((choice) => (
+					<ToggleGroupItem
+						key={choice.value}
+						value={choice.value}
+						aria-label={choice.name}
+					>
+						{choice.label}
+					</ToggleGroupItem>
+				))}
+			</ToggleGroup>
+		</FieldSet>
 	);
 }

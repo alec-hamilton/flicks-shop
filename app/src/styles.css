@@ -60,6 +60,18 @@
   --sidebar-accent-foreground: oklch(0.21 0.006 285.885);
   --sidebar-border: oklch(0.92 0.004 286.32);
   --sidebar-ring: oklch(0.871 0.006 286.286);
+
+  /* States the theme has no colour of its own for. Orange is for Overdue only, green for a Copy
+     in stock; refusals and missing, stolen or damaged Copies use --destructive. */
+  --overdue: #8a4300;
+  --overdue-surface: #fff4e5;
+  --overdue-line: #c26a00;
+  --info: #173ead;
+  --info-surface: #e3ecff;
+  --info-line: #1d4ed8;
+  --success: #166534;
+  --success-surface: #dcfce7;
+  --success-line: #16a34a;
 }
 
 .dark {
@@ -115,6 +127,16 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(0.274 0.006 286.033);
   --sidebar-ring: oklch(0.442 0.017 285.786);
+
+  --overdue: #ffb366;
+  --overdue-surface: rgba(194, 106, 0, 0.18);
+  --overdue-line: #c26a00;
+  --info: #9db8ff;
+  --info-surface: rgba(29, 78, 216, 0.2);
+  --info-line: #5b7fe6;
+  --success: #86efac;
+  --success-surface: rgba(22, 163, 74, 0.2);
+  --success-line: #22c55e;
 }
 
 @theme inline {
@@ -155,6 +177,15 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --color-overdue: var(--overdue);
+  --color-overdue-surface: var(--overdue-surface);
+  --color-overdue-line: var(--overdue-line);
+  --color-info: var(--info);
+  --color-info-surface: var(--info-surface);
+  --color-info-line: var(--info-line);
+  --color-success: var(--success);
+  --color-success-surface: var(--success-surface);
+  --color-success-line: var(--success-line);
 }
 
 html,
@@ -205,16 +236,6 @@ body::after {
   mask-image: radial-gradient(circle at 50% 30%, black, transparent 78%);
 }
 
-a {
-  color: var(--lagoon-deep);
-  text-decoration-color: rgba(50, 143, 151, 0.4);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 2px;
-}
-
-a:hover {
-  color: #246f76;
-}
 
 code {
   font-size: 0.9em;
@@ -339,6 +360,22 @@ a {
 @layer base {
   * {
     @apply border-border outline-ring/50;
+  }
+  /* In the base layer, so a link styled as a button or a nav item takes its own colours. */
+  a {
+    color: var(--lagoon-deep);
+    text-decoration-color: rgba(50, 143, 151, 0.4);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 2px;
+  }
+  a:hover {
+    color: #246f76;
+  }
+  /* A link drawn as a button is coloured as buttons are, not as links. */
+  a[data-slot="button"],
+  a[data-slot="button"]:hover {
+    color: inherit;
+    text-decoration-line: none;
   }
   body {
     background-color: var(--background);

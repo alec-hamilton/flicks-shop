@@ -98,6 +98,36 @@ export async function overdueRentals(
 	});
 }
 
+/** How long each of the lists is, for every Staff page to show beside them. */
+export type ListCounts = {
+	/** Overdue Rentals, as the Overdue Rentals list has them. */
+	overdue: number;
+	/** missing Copies, as the missing Copies list has them. */
+	missing: number;
+};
+
+/** How many Rentals are Overdue and how many Copies are missing at `now`, by the lists' own rules. */
+export async function listCounts(
+	db: ShopStaffDatabase,
+	now: Date,
+): Promise<ListCounts> {
+	const today = dayInBristol(now);
+	const [overdue, missing] = await Promise.all([
+		db
+			.selectFrom("shop.rental")
+			.select((eb) => eb.fn.countAll<string>().as("count"))
+			.where("shop.rental.ending", "is", null)
+			.where(dayInBristolOf("shop.rental.due_at"), "<", today)
+			.executeTakeFirstOrThrow(),
+		db
+			.selectFrom("copy")
+			.select((eb) => eb.fn.countAll<string>().as("count"))
+			.where("copy.copy_state_code", "=", "missing")
+			.executeTakeFirstOrThrow(),
+	]);
+	return { overdue: Number(overdue.count), missing: Number(missing.count) };
+}
+
 /** A missing Copy, as Staff look for it. */
 export type MissingCopy = {
 	titleNumber: number;
