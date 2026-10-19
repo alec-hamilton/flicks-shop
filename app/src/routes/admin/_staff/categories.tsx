@@ -1,10 +1,9 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Card, CardContent, CardHeader } from "#/components/card";
 import { PageHeading } from "#/components/pageHeading";
-import { Table } from "#/components/table";
 import { Button } from "#/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "#/components/ui/card";
 import {
 	Dialog,
 	DialogClose,
@@ -15,8 +14,16 @@ import {
 	DialogTitle,
 	DialogTrigger,
 } from "#/components/ui/dialog";
+import { Field, FieldError, FieldLabel } from "#/components/ui/field";
 import { Input } from "#/components/ui/input";
-import { Label } from "#/components/ui/label";
+import {
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "#/components/ui/table";
 import { useStaffFn } from "#/components/useStaffFn";
 import { formatTitleCount } from "#/lib/format";
 import {
@@ -53,33 +60,37 @@ function Categories() {
 					The catalogue has no Categories.
 				</p>
 			) : (
-				<Table>
-					<thead>
-						<tr>
-							<th>Category</th>
-							<th className="text-right">Titles in it</th>
-							<th>
-								<span className="sr-only">Actions</span>
-							</th>
-						</tr>
-					</thead>
-					<tbody>
-						{listed.map((category) => (
-							<tr key={category.id}>
-								<td>{category.name}</td>
-								<td className="text-right tabular-nums">
-									{category.titleCount.toLocaleString("en-GB")}
-								</td>
-								<td>
-									<div className="flex justify-end gap-2">
-										<RenameCategory category={category} />
-										<DeleteCategory category={category} />
-									</div>
-								</td>
-							</tr>
-						))}
-					</tbody>
-				</Table>
+				<div className="rounded-md border bg-card">
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead>Category</TableHead>
+								<TableHead className="text-right">Titles in it</TableHead>
+								<TableHead>
+									<span className="sr-only">Actions</span>
+								</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{listed.map((category) => (
+								<TableRow key={category.id}>
+									<TableCell className="whitespace-normal">
+										{category.name}
+									</TableCell>
+									<TableCell className="text-right tabular-nums">
+										{category.titleCount.toLocaleString("en-GB")}
+									</TableCell>
+									<TableCell>
+										<div className="flex justify-end gap-2">
+											<RenameCategory category={category} />
+											<DeleteCategory category={category} />
+										</div>
+									</TableCell>
+								</TableRow>
+							))}
+						</TableBody>
+					</Table>
+				</div>
 			)}
 		</div>
 	);
@@ -105,13 +116,11 @@ function AddCategory() {
 	const [adding, setAdding] = useState(false);
 	return (
 		<Card>
-			<CardHeader
-				heading={
-					<h2 id="add-category" className="text-xl font-semibold">
-						Add a Category
-					</h2>
-				}
-			/>
+			<CardHeader className="border-b">
+				<CardTitle className="text-lg">
+					<h2 id="add-category">Add a Category</h2>
+				</CardTitle>
+			</CardHeader>
 			<CardContent>
 				<form
 					aria-labelledby="add-category"
@@ -131,36 +140,32 @@ function AddCategory() {
 							setAdding(false);
 						}
 					}}
-					className="max-w-md space-y-2"
+					className="max-w-md"
 				>
-					<Label htmlFor="new-category">Name</Label>
-					<div className="flex items-start gap-2">
-						<div className="min-w-0 flex-1 space-y-2">
-							<Input
-								id="new-category"
-								autoComplete="off"
-								value={name}
-								aria-invalid={refusal !== null}
-								aria-describedby={refusal ? "new-category-refusal" : undefined}
-								onChange={(event) => {
-									setName(event.target.value);
-									setRefusal(null);
-								}}
-							/>
-							{refusal ? (
-								<p
-									id="new-category-refusal"
-									role="alert"
-									className="text-sm text-destructive"
-								>
-									{refusal}
-								</p>
-							) : null}
+					<Field className="gap-2">
+						<FieldLabel htmlFor="new-category">Name</FieldLabel>
+						<div className="flex items-start gap-2">
+							<div className="min-w-0 flex-1 space-y-2">
+								<Input
+									id="new-category"
+									autoComplete="off"
+									value={name}
+									aria-invalid={refusal !== null}
+									aria-describedby={
+										refusal ? "new-category-refusal" : undefined
+									}
+									onChange={(event) => {
+										setName(event.target.value);
+										setRefusal(null);
+									}}
+								/>
+								<FieldError id="new-category-refusal">{refusal}</FieldError>
+							</div>
+							<Button type="submit" disabled={adding}>
+								Add
+							</Button>
 						</div>
-						<Button type="submit" disabled={adding}>
-							Add
-						</Button>
-					</div>
+					</Field>
 				</form>
 			</CardContent>
 		</Card>
@@ -218,8 +223,8 @@ function RenameCategory({ category }: { category: ListedCategory }) {
 							Every Title in it shows the new name.
 						</DialogDescription>
 					</DialogHeader>
-					<div className="space-y-2">
-						<Label htmlFor={field}>Name</Label>
+					<Field className="gap-2">
+						<FieldLabel htmlFor={field}>Name</FieldLabel>
 						<Input
 							id={field}
 							autoComplete="off"
@@ -231,7 +236,7 @@ function RenameCategory({ category }: { category: ListedCategory }) {
 								setRefusal(null);
 							}}
 						/>
-					</div>
+					</Field>
 					{refusal ? (
 						<p role="alert" className="text-sm text-destructive">
 							{refusal}

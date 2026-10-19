@@ -1,15 +1,35 @@
 import { useForm } from "@tanstack/react-form";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
-import { Card, CardContent, CardHeader } from "#/components/card";
 import { PageHeading } from "#/components/pageHeading";
-import { Table } from "#/components/table";
-import { Tag } from "#/components/tag";
+import { Alert, AlertDescription } from "#/components/ui/alert";
+import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
+import {
+	Card,
+	CardAction,
+	CardContent,
+	CardHeader,
+	CardTitle,
+} from "#/components/ui/card";
+import {
+	Field,
+	FieldDescription,
+	FieldError,
+	FieldLabel,
+} from "#/components/ui/field";
 import { Input } from "#/components/ui/input";
-import { Label } from "#/components/ui/label";
+import {
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "#/components/ui/table";
 import { useStaffFn } from "#/components/useStaffFn";
 import { formatAddressOnOneLine, formatDay, memberName } from "#/lib/format";
+import { cn } from "#/lib/utils";
 import { changeCopyState } from "#/server/staff/copies";
 import { findCopyOut, today } from "#/server/staff/counter";
 import type { CopyOutFound } from "#/server/staff/counter.server";
@@ -57,12 +77,24 @@ function Home() {
 const bigInput = "h-14 text-xl md:text-xl";
 const bigButton = "h-14 px-6";
 
-/** A message about what was typed in a card, under its box. */
-function Message({ children }: { children: ReactNode }) {
+/**
+ * A message about what was typed in a card, under its box. Each child is a row of it, so a
+ * sentence goes in a p of its own.
+ */
+function Message({
+	className,
+	children,
+}: {
+	/** The classes of the message's text, such as to lay its rows out beside each other. */
+	className?: string;
+	children: ReactNode;
+}) {
 	return (
-		<output className="block rounded-md border bg-muted/50 p-3 text-sm">
-			{children}
-		</output>
+		<Alert role="status">
+			<AlertDescription className={cn("text-foreground", className)}>
+				{children}
+			</AlertDescription>
+		</Alert>
 	);
 }
 
@@ -109,13 +141,15 @@ function FindMember({
 
 	return (
 		<Card>
-			<CardHeader
-				heading={
-					<h2 className="text-lg leading-8 font-semibold">Find a Member</h2>
-				}
-				actions={<AddMemberButton />}
-			/>
-			<CardContent>
+			<CardHeader className="border-b">
+				<CardTitle className="text-lg leading-8">
+					<h2>Find a Member</h2>
+				</CardTitle>
+				<CardAction>
+					<AddMemberButton />
+				</CardAction>
+			</CardHeader>
+			<CardContent className="space-y-4">
 				<form
 					onSubmit={(event) => {
 						event.preventDefault();
@@ -132,10 +166,10 @@ function FindMember({
 						}}
 					>
 						{(field) => (
-							<div className="space-y-2">
-								<Label htmlFor={field.name}>
+							<Field className="gap-2">
+								<FieldLabel htmlFor={field.name}>
 									Member number, name, address, phone or email
-								</Label>
+								</FieldLabel>
 								<div className="flex gap-2">
 									<Input
 										id={field.name}
@@ -162,18 +196,15 @@ function FindMember({
 										)}
 									</form.Subscribe>
 								</div>
-								{field.state.meta.errors.map((error) => (
-									<p key={error} className="text-sm text-destructive">
-										{error}
-									</p>
-								))}
-								<p
-									id={`${field.name}-hint`}
-									className="text-sm text-muted-foreground"
-								>
+								<FieldError
+									errors={field.state.meta.errors.map((message) => ({
+										message,
+									}))}
+								/>
+								<FieldDescription id={`${field.name}-hint`}>
 									One match opens the Member straight away.
-								</p>
-							</div>
+								</FieldDescription>
+							</Field>
 						)}
 					</form.Field>
 				</form>
@@ -188,18 +219,18 @@ function SearchMessage({ query, search }: Results) {
 	switch (search.found) {
 		case "none":
 			return (
-				<Message>
-					<span className="flex flex-wrap items-center justify-between gap-3">
-						<span>No Member matches “{query}”.</span>
-						<AddMemberButton />
-					</span>
+				<Message className="flex flex-wrap items-center justify-between gap-3">
+					<p>No Member matches “{query}”.</p>
+					<AddMemberButton />
 				</Message>
 			);
 		case "tooMany":
 			return (
 				<Message>
-					Too many Members match “{query}” to list. Add more of their name,
-					address, email or phone number to narrow the search.
+					<p>
+						Too many Members match “{query}” to list. Add more of their name,
+						address, email or phone number to narrow the search.
+					</p>
 				</Message>
 			);
 		case "several":
@@ -240,12 +271,12 @@ function ReturnCopy() {
 
 	return (
 		<Card>
-			<CardHeader
-				heading={
-					<h2 className="text-lg leading-8 font-semibold">Return a Copy</h2>
-				}
-			/>
-			<CardContent>
+			<CardHeader className="border-b">
+				<CardTitle className="text-lg leading-8">
+					<h2>Return a Copy</h2>
+				</CardTitle>
+			</CardHeader>
+			<CardContent className="space-y-4">
 				<form
 					onSubmit={(event) => {
 						event.preventDefault();
@@ -262,8 +293,10 @@ function ReturnCopy() {
 						}}
 					>
 						{(field) => (
-							<div className="space-y-2">
-								<Label htmlFor={field.name}>Copy label, typed or scanned</Label>
+							<Field className="gap-2">
+								<FieldLabel htmlFor={field.name}>
+									Copy label, typed or scanned
+								</FieldLabel>
 								<div className="flex gap-2">
 									<Input
 										id={field.name}
@@ -289,18 +322,15 @@ function ReturnCopy() {
 										)}
 									</form.Subscribe>
 								</div>
-								{field.state.meta.errors.map((error) => (
-									<p key={error} className="text-sm text-destructive">
-										{error}
-									</p>
-								))}
-								<p
-									id={`${field.name}-hint`}
-									className="text-sm text-muted-foreground"
-								>
+								<FieldError
+									errors={field.state.meta.errors.map((message) => ({
+										message,
+									}))}
+								/>
+								<FieldDescription id={`${field.name}-hint`}>
 									Opens the Member who has it, with the return ready to confirm.
-								</p>
-							</div>
+								</FieldDescription>
+							</Field>
 						)}
 					</form.Field>
 				</form>
@@ -311,14 +341,14 @@ function ReturnCopy() {
 					) : (
 						<Message>
 							{notOut.found === "notOut" ? (
-								<>
+								<p>
 									<CopyLabel>{notOut.copyLabel}</CopyLabel> isn't Out, so
 									there's nothing to return.
-								</>
+								</p>
 							) : (
-								<>
+								<p>
 									No Copy has label <CopyLabel>{notOut.copyLabel}</CopyLabel>.
-								</>
+								</p>
 							)}
 						</Message>
 					)
@@ -349,53 +379,51 @@ function BackInStock({
 	if (outcome === "inStock") {
 		return (
 			<Message>
-				{label} is back in stock, so it can be rented.{" "}
-				<Link
-					to="/admin/copies/$copyLabel"
-					params={{ copyLabel: copy.copyLabel }}
-					className="underline underline-offset-4"
-				>
-					Open it
-				</Link>
+				<p>
+					{label} is back in stock, so it can be rented.{" "}
+					<Link
+						to="/admin/copies/$copyLabel"
+						params={{ copyLabel: copy.copyLabel }}
+						className="underline underline-offset-4"
+					>
+						Open it
+					</Link>
+				</p>
 			</Message>
 		);
 	}
 	return (
-		<Message>
-			<span className="flex flex-col items-start gap-3">
-				<span>
-					{label} isn't Out: it's{" "}
-					{/* Missing or stolen, which copyStateTone has as wrong. */}
-					<Tag tone="bad">{copy.copyState}</Tag>. If it's turned up, put it back
-					in stock to rent it again.
-				</span>
-				<Button
-					type="button"
-					variant="outline"
-					size="sm"
-					disabled={saving}
-					onClick={async () => {
-						setSaving(true);
-						try {
-							const changed = await change({
-								data: { copyLabel: copy.copyLabel, copyState: "in_stock" },
-							});
-							if (changed) {
-								setOutcome(changed.changed ? "inStock" : "noSuchCopy");
-							}
-						} finally {
-							setSaving(false);
+		<Message className="gap-3">
+			<p>
+				{label} isn't Out: it's{" "}
+				{/* Missing or stolen, which copyStateVariant has as wrong. */}
+				<Badge variant="destructive">{copy.copyState}</Badge>. If it's turned
+				up, put it back in stock to rent it again.
+			</p>
+			<Button
+				type="button"
+				variant="outline"
+				size="sm"
+				disabled={saving}
+				onClick={async () => {
+					setSaving(true);
+					try {
+						const changed = await change({
+							data: { copyLabel: copy.copyLabel, copyState: "in_stock" },
+						});
+						if (changed) {
+							setOutcome(changed.changed ? "inStock" : "noSuchCopy");
 						}
-					}}
-				>
-					Put back in stock
-				</Button>
-				{outcome === "noSuchCopy" ? (
-					<span className="text-destructive">
-						No Copy has this label any more.
-					</span>
-				) : null}
-			</span>
+					} finally {
+						setSaving(false);
+					}
+				}}
+			>
+				Put back in stock
+			</Button>
+			{outcome === "noSuchCopy" ? (
+				<p className="text-destructive">No Copy has this label any more.</p>
+			) : null}
 		</Message>
 	);
 }
@@ -413,48 +441,57 @@ function Matches({
 			<h2 id="matches" className="text-xl font-semibold">
 				{members.length} Members match “{query}”
 			</h2>
-			<Table>
-				<thead>
-					<tr>
-						<th>Member no.</th>
-						<th>Name</th>
-						<th>Address</th>
-						<th>Phone</th>
-					</tr>
-				</thead>
-				<tbody>
-					{members.map((member) => {
-						const link = {
-							to: "/admin/members/$memberNumber",
-							params: { memberNumber: String(member.memberNumber) },
-							className: "font-medium underline underline-offset-4",
-						} as const;
-						const name = memberName(member);
-						return (
-							<tr key={member.memberNumber} className="align-top">
-								<td className="font-mono">
-									<Link {...link}>{member.memberNumber}</Link>
-								</td>
-								<td>{name ? <Link {...link}>{name}</Link> : <None />}</td>
-								<td>
-									{member.address ? (
-										formatAddressOnOneLine(member.address)
-									) : (
-										<None />
-									)}
-								</td>
-								<td className="whitespace-nowrap">
-									{member.phones.length > 0 ? (
-										member.phones.map((phone) => <div key={phone}>{phone}</div>)
-									) : (
-										<None />
-									)}
-								</td>
-							</tr>
-						);
-					})}
-				</tbody>
-			</Table>
+			<div className="rounded-md border bg-card">
+				<Table>
+					<TableHeader>
+						<TableRow>
+							<TableHead>Member no.</TableHead>
+							<TableHead>Name</TableHead>
+							<TableHead>Address</TableHead>
+							<TableHead>Phone</TableHead>
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{members.map((member) => {
+							const link = {
+								to: "/admin/members/$memberNumber",
+								params: { memberNumber: String(member.memberNumber) },
+								className: "font-medium underline underline-offset-4",
+							} as const;
+							const name = memberName(member);
+							return (
+								<TableRow
+									key={member.memberNumber}
+									className="[&>td]:align-top"
+								>
+									<TableCell className="font-mono">
+										<Link {...link}>{member.memberNumber}</Link>
+									</TableCell>
+									<TableCell className="whitespace-normal">
+										{name ? <Link {...link}>{name}</Link> : <None />}
+									</TableCell>
+									<TableCell className="whitespace-normal">
+										{member.address ? (
+											formatAddressOnOneLine(member.address)
+										) : (
+											<None />
+										)}
+									</TableCell>
+									<TableCell>
+										{member.phones.length > 0 ? (
+											member.phones.map((phone) => (
+												<div key={phone}>{phone}</div>
+											))
+										) : (
+											<None />
+										)}
+									</TableCell>
+								</TableRow>
+							);
+						})}
+					</TableBody>
+				</Table>
+			</div>
 		</section>
 	);
 }

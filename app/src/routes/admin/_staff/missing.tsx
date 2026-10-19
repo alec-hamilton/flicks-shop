@@ -1,9 +1,16 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Card, CardContent, CardHeader } from "#/components/card";
 import { DownloadCatalogueSpreadsheet } from "#/components/catalogueSpreadsheet";
 import { PageHeading } from "#/components/pageHeading";
-import { Table } from "#/components/table";
 import { Button } from "#/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "#/components/ui/card";
+import {
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "#/components/ui/table";
 import { choiceName } from "#/lib/format";
 import { missingCopies } from "#/server/staff/lists";
 
@@ -36,67 +43,69 @@ function MissingCopies() {
 				{copies.length === 0 ? (
 					<p className="text-muted-foreground">No Copies are missing.</p>
 				) : (
-					<Table>
-						<thead>
-							<tr>
-								<th>Title no.</th>
-								<th>Title</th>
-								<th>Copy label</th>
-								<th>Format</th>
-								<th>
-									<span className="sr-only">Actions</span>
-								</th>
-							</tr>
-						</thead>
-						<tbody>
-							{copies.map((copy) => (
-								<tr key={copy.copyLabel}>
-									<td className="font-mono">{copy.titleNumber}</td>
-									<td className="min-w-32">
-										<Link
-											to="/admin/titles/$titleNumber"
-											params={{ titleNumber: String(copy.titleNumber) }}
-											className="underline underline-offset-4"
-										>
-											{copy.titleName}
-										</Link>
-									</td>
-									<td className="font-mono whitespace-nowrap">
-										<Link
-											to="/admin/copies/$copyLabel"
-											params={{ copyLabel: copy.copyLabel }}
-											className="underline underline-offset-4"
-										>
-											{copy.copyLabel}
-										</Link>
-									</td>
-									<td>{choiceName(copy.format)}</td>
-									<td className="text-right">
-										<Button asChild variant="outline" size="sm">
+					<div className="rounded-md border bg-card">
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead>Title no.</TableHead>
+									<TableHead>Title</TableHead>
+									<TableHead>Copy label</TableHead>
+									<TableHead>Format</TableHead>
+									<TableHead>
+										<span className="sr-only">Actions</span>
+									</TableHead>
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{copies.map((copy) => (
+									<TableRow key={copy.copyLabel}>
+										<TableCell className="font-mono">
+											{copy.titleNumber}
+										</TableCell>
+										<TableCell className="min-w-32 whitespace-normal">
+											<Link
+												to="/admin/titles/$titleNumber"
+												params={{ titleNumber: String(copy.titleNumber) }}
+												className="underline underline-offset-4"
+											>
+												{copy.titleName}
+											</Link>
+										</TableCell>
+										<TableCell className="font-mono">
 											<Link
 												to="/admin/copies/$copyLabel"
 												params={{ copyLabel: copy.copyLabel }}
+												className="underline underline-offset-4"
 											>
-												Open Copy
+												{copy.copyLabel}
 											</Link>
-										</Button>
-									</td>
-								</tr>
-							))}
-						</tbody>
-					</Table>
+										</TableCell>
+										<TableCell>{choiceName(copy.format)}</TableCell>
+										<TableCell className="text-right">
+											<Button asChild variant="outline" size="sm">
+												<Link
+													to="/admin/copies/$copyLabel"
+													params={{ copyLabel: copy.copyLabel }}
+												>
+													Open Copy
+												</Link>
+											</Button>
+										</TableCell>
+									</TableRow>
+								))}
+							</TableBody>
+						</Table>
+					</div>
 				)}
 			</div>
 			<aside aria-labelledby="catalogue-spreadsheet">
 				<Card>
-					<CardHeader
-						heading={
-							<h2 id="catalogue-spreadsheet" className="text-xl font-semibold">
-								Catalogue spreadsheet
-							</h2>
-						}
-					/>
-					<CardContent>
+					<CardHeader className="border-b">
+						<CardTitle className="text-lg">
+							<h2 id="catalogue-spreadsheet">Catalogue spreadsheet</h2>
+						</CardTitle>
+					</CardHeader>
+					<CardContent className="space-y-4">
 						<p className="text-sm">
 							A CSV with a row for each Release that has a Copy in stock, for
 							rent and not Hidden, by Title: the Title number, name and year

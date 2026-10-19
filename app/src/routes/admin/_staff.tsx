@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { DownloadCatalogueSpreadsheet } from "#/components/catalogueSpreadsheet";
+import { Badge } from "#/components/ui/badge";
 import { Toaster } from "#/components/ui/sonner";
 import { cn } from "#/lib/utils";
 import { currentStaff } from "#/server/staff/currentStaff";
@@ -80,7 +81,7 @@ function StaffLayout() {
 							to="/admin/overdue"
 							current={under("/admin/overdue")}
 							count={counts?.overdue}
-							countClassName="bg-overdue text-white"
+							countVariant="overdue"
 						>
 							Overdue
 						</NavItem>
@@ -88,7 +89,7 @@ function StaffLayout() {
 							to="/admin/missing"
 							current={under("/admin/missing")}
 							count={counts?.missing}
-							countClassName="bg-muted-foreground text-background"
+							countVariant="secondary"
 						>
 							Missing
 						</NavItem>
@@ -114,7 +115,7 @@ function NavItem({
 	to,
 	current,
 	count,
-	countClassName,
+	countVariant,
 	children,
 }: {
 	to:
@@ -126,7 +127,8 @@ function NavItem({
 	current: boolean;
 	/** How long the page's list is, if it has one and it's known. */
 	count?: number;
-	countClassName?: string;
+	/** The count's Badge: Overdue's own colour for Overdue, muted for the rest. */
+	countVariant?: "overdue" | "secondary";
 	children: ReactNode;
 }) {
 	return (
@@ -145,14 +147,9 @@ function NavItem({
 		>
 			{children}
 			{count !== undefined ? (
-				<span
-					className={cn(
-						"rounded-full px-1.5 text-xs tabular-nums",
-						countClassName,
-					)}
-				>
+				<Badge variant={countVariant} className="tabular-nums">
 					{count}
-				</span>
+				</Badge>
 			) : null}
 		</Link>
 	);

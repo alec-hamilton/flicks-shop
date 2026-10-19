@@ -1,7 +1,12 @@
 import type { AnyFieldApi } from "@tanstack/react-form";
 import type { z } from "zod";
+import {
+	Field,
+	FieldDescription,
+	FieldError,
+	FieldLabel,
+} from "#/components/ui/field";
 import { Input } from "#/components/ui/input";
-import { Label } from "#/components/ui/label";
 import { Textarea } from "#/components/ui/textarea";
 
 /** What a check finds wrong with a field's value, as Staff read it, or nothing. */
@@ -54,36 +59,32 @@ export function TextField({
 		className,
 	};
 	return (
-		<div className="space-y-2">
-			<Label htmlFor={field.name}>{label}</Label>
-			{lines ? (
-				<Textarea
-					{...props}
-					rows={lines}
-					onChange={(event) => field.handleChange(event.target.value)}
-				/>
-			) : (
-				<Input
-					{...props}
-					type={type}
-					inputMode={inputMode}
-					onChange={(event) => field.handleChange(event.target.value)}
-				/>
-			)}
-			{errors.length > 0 ? (
-				<div id={`${field.name}-errors`}>
-					{errors.map((error) => (
-						<p key={error} className="text-sm text-destructive">
-							{error}
-						</p>
-					))}
-				</div>
-			) : null}
+		<Field data-invalid={errors.length > 0} className="gap-2">
+			<FieldLabel htmlFor={field.name}>{label}</FieldLabel>
+			{/* In a div of its own, so the box keeps any width it's given rather than the field's. */}
+			<div>
+				{lines ? (
+					<Textarea
+						{...props}
+						rows={lines}
+						onChange={(event) => field.handleChange(event.target.value)}
+					/>
+				) : (
+					<Input
+						{...props}
+						type={type}
+						inputMode={inputMode}
+						onChange={(event) => field.handleChange(event.target.value)}
+					/>
+				)}
+			</div>
+			<FieldError
+				id={`${field.name}-errors`}
+				errors={errors.map((message) => ({ message }))}
+			/>
 			{hint ? (
-				<p id={`${field.name}-hint`} className="text-sm text-muted-foreground">
-					{hint}
-				</p>
+				<FieldDescription id={`${field.name}-hint`}>{hint}</FieldDescription>
 			) : null}
-		</div>
+		</Field>
 	);
 }

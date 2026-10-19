@@ -3,10 +3,17 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { NeverReturnedForm } from "#/components/neverReturned";
 import { PageHeading } from "#/components/pageHeading";
-import { Table } from "#/components/table";
-import { Tag } from "#/components/tag";
+import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import { Dialog, DialogContent, DialogTrigger } from "#/components/ui/dialog";
+import {
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "#/components/ui/table";
 import { useStaffFn } from "#/components/useStaffFn";
 import {
 	formatAddressOnOneLine,
@@ -53,27 +60,29 @@ function OverdueRentals() {
 			{rentals.length === 0 ? (
 				<p className="text-muted-foreground">No Rentals are Overdue.</p>
 			) : (
-				<Table>
-					<thead>
-						<tr>
-							<th className="text-right">Days Overdue</th>
-							<th>Due</th>
-							<th>Title</th>
-							<th>Copy label</th>
-							<th>Member</th>
-							<th>Contact</th>
-							<th className="text-right">Fee so far</th>
-							<th>
-								<span className="sr-only">Actions</span>
-							</th>
-						</tr>
-					</thead>
-					<tbody>
-						{rentals.map((rental) => (
-							<Row key={rental.copyLabel} rental={rental} />
-						))}
-					</tbody>
-				</Table>
+				<div className="rounded-md border bg-card">
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead className="text-right">Days Overdue</TableHead>
+								<TableHead>Due</TableHead>
+								<TableHead>Title</TableHead>
+								<TableHead>Copy label</TableHead>
+								<TableHead>Member</TableHead>
+								<TableHead>Contact</TableHead>
+								<TableHead className="text-right">Fee so far</TableHead>
+								<TableHead>
+									<span className="sr-only">Actions</span>
+								</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{rentals.map((rental) => (
+								<Row key={rental.copyLabel} rental={rental} />
+							))}
+						</TableBody>
+					</Table>
+				</div>
 			)}
 		</div>
 	);
@@ -90,16 +99,18 @@ function Row({ rental }: { rental: OverdueRental }) {
 				: null;
 
 	return (
-		<tr className="align-top">
-			<td className="text-right">
-				<Tag tone="overdue" className="tabular-nums">
+		<TableRow className="[&>td]:align-top">
+			<TableCell className="text-right">
+				<Badge variant="overdue" className="tabular-nums">
 					{overdue.days}
-				</Tag>
-			</td>
-			<td className="whitespace-nowrap">{formatShortDay(rental.dueDate)}</td>
-			<td className="min-w-32">{rental.titleName}</td>
-			<td className="font-mono whitespace-nowrap">{rental.copyLabel}</td>
-			<td className="min-w-32">
+				</Badge>
+			</TableCell>
+			<TableCell>{formatShortDay(rental.dueDate)}</TableCell>
+			<TableCell className="min-w-32 whitespace-normal">
+				{rental.titleName}
+			</TableCell>
+			<TableCell className="font-mono">{rental.copyLabel}</TableCell>
+			<TableCell className="min-w-32 whitespace-normal">
 				<Link
 					to="/admin/members/$memberNumber"
 					params={{ memberNumber: String(member.memberNumber) }}
@@ -112,17 +123,17 @@ function Row({ rental }: { rental: OverdueRental }) {
 						{member.memberNumber}
 					</div>
 				) : null}
-			</td>
-			<td className="min-w-48">
+			</TableCell>
+			<TableCell className="min-w-48 whitespace-normal">
 				<Contact member={member} />
-			</td>
-			<td className="text-right whitespace-nowrap tabular-nums">
+			</TableCell>
+			<TableCell className="text-right tabular-nums">
 				{formatPence(overdue.feePence)}
 				{feeNote ? (
 					<span className="ml-1 text-xs text-muted-foreground">{feeNote}</span>
 				) : null}
-			</td>
-			<td>
+			</TableCell>
+			<TableCell>
 				<div className="flex justify-end gap-2">
 					<Button asChild variant="outline" size="sm">
 						<Link
@@ -134,8 +145,8 @@ function Row({ rental }: { rental: OverdueRental }) {
 					</Button>
 					<EndAsNeverReturned rental={rental} />
 				</div>
-			</td>
-		</tr>
+			</TableCell>
+		</TableRow>
 	);
 }
 
