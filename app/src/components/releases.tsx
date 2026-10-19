@@ -214,7 +214,7 @@ function CopyRow({ copy }: { copy: ReleaseCopy }) {
 		<TableRow
 			className={cn(copyState === "retired" && "text-muted-foreground")}
 		>
-			<TableCell className="font-mono">
+			<TableCell>
 				<Link
 					to="/admin/copies/$copyLabel"
 					params={{ copyLabel: copy.copyLabel }}
@@ -328,8 +328,7 @@ function AddRelease({
 					<DialogHeader>
 						<div className="space-y-1">
 							<Eyebrow>
-								{title.titleName} ·{" "}
-								<span className="font-mono">{titleNumber}</span>
+								{title.titleName} · {titleNumber}
 							</Eyebrow>
 							<DialogTitle>Add a Release</DialogTitle>
 						</div>

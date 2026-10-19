@@ -308,7 +308,7 @@ function ReturnCopy() {
 										onBlur={field.handleBlur}
 										onChange={(event) => field.handleChange(event.target.value)}
 										aria-invalid={field.state.meta.errors.length > 0}
-										className={`${bigInput} font-mono`}
+										className={bigInput}
 									/>
 									<form.Subscribe selector={(state) => state.isSubmitting}>
 										{(isSubmitting) => (
@@ -359,7 +359,7 @@ function ReturnCopy() {
 }
 
 function CopyLabel({ children }: { children: string }) {
-	return <span className="font-mono font-semibold">{children}</span>;
+	return <span className="font-semibold">{children}</span>;
 }
 
 /**
@@ -464,7 +464,7 @@ function Matches({
 									key={member.memberNumber}
 									className="[&>td]:align-top"
 								>
-									<TableCell className="font-mono">
+									<TableCell>
 										<Link {...link}>{member.memberNumber}</Link>
 									</TableCell>
 									<TableCell className="whitespace-normal">

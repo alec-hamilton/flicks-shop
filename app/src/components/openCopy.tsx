@@ -59,7 +59,7 @@ export function OpenCopy({ autoFocus = false }: { autoFocus?: boolean }) {
 									onBlur={field.handleBlur}
 									onChange={(event) => field.handleChange(event.target.value)}
 									aria-invalid={errors.length > 0}
-									className="w-40 font-mono"
+									className="w-40"
 								/>
 								<form.Subscribe selector={(state) => state.isSubmitting}>
 									{(isSubmitting) => (

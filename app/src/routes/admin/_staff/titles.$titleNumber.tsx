@@ -61,7 +61,7 @@ function TitlePage() {
 				<Poster posterPath={title.posterPath} />
 				<div className="min-w-0 flex-[1_1_480px] space-y-2.5">
 					<p className="text-sm text-muted-foreground">
-						Title <span className="font-mono">{title.titleNumber}</span>
+						Title {title.titleNumber}
 					</p>
 					<div className="flex flex-wrap items-start justify-between gap-3">
 						<h1 className="text-3xl font-bold">
@@ -85,15 +85,14 @@ function TitlePage() {
 						</Button>
 					</div>
 					<Summary title={title} />
+					<Particulars title={title} />
 					{title.categories.length === 0 ? (
 						<p className="text-sm text-muted-foreground">No Categories</p>
 					) : (
 						<ol aria-label="Categories" className="flex flex-wrap gap-1.5">
-							{title.categories.map((category, index) => (
+							{title.categories.map((category) => (
 								<li key={category.id}>
-									<Badge variant="secondary">
-										{index + 1}. {category.name}
-									</Badge>
+									<Badge variant="secondary">{category.name}</Badge>
 								</li>
 							))}
 						</ol>
@@ -113,8 +112,6 @@ function TitlePage() {
 				releases={title.releases}
 				newReleaseChoices={newReleaseChoices}
 			/>
-
-			<MoreDetails title={title} />
 		</article>
 	);
 }
@@ -185,7 +182,7 @@ function Summary({ title }: { title: TitlePageData }) {
 	);
 }
 
-/** Who's credited on the Title, Role by Role, on one line cut short to fit. */
+/** Who's credited on the Title, Role by Role. */
 function CreditsLine({ credits }: { credits: RoleCredits[] }) {
 	if (credits.length === 0) {
 		return null;
@@ -196,78 +193,57 @@ function CreditsLine({ credits }: { credits: RoleCredits[] }) {
 				`${role ?? "Other"}: ${people.map((person) => person.name).join(", ")}`,
 		)
 		.join(" · ");
-	return (
-		<p className="truncate text-sm text-muted-foreground" title={line}>
-			{line}
-		</p>
-	);
+	return <p className="text-sm text-muted-foreground">{line}</p>;
 }
 
-/** The rest of the Title's details, those imported with it, and who's credited on it in full. */
-function MoreDetails({ title }: { title: TitlePageData }) {
+/**
+ * The Title's details Staff look at less often, on one line: its second title and other Languages
+ * when it has them, its TMDB match, and when it was added.
+ */
+function Particulars({ title }: { title: TitlePageData }) {
+	const parts: { key: string; part: ReactNode }[] = [];
+	if (title.secondTitle) {
+		parts.push({
+			key: "secondTitle",
+			part: `Second title: ${title.secondTitle}`,
+		});
+	}
+	if (title.otherLanguages.length > 0) {
+		parts.push({
+			key: "otherLanguages",
+			part: `Other Languages: ${names(title.otherLanguages)}`,
+		});
+	}
+	parts.push({
+		key: "tmdbMatch",
+		part: title.tmdbMatch ? (
+			<a
+				href={tmdbPageUrl(title.tmdbMatch)}
+				target="_blank"
+				rel="noreferrer"
+				className="underline underline-offset-4"
+			>
+				{tmdbMatchName(title.tmdbMatch)}
+			</a>
+		) : (
+			"No TMDB match"
+		),
+	});
+	parts.push({
+		key: "added",
+		part: title.addedDate
+			? `Added ${formatDay(title.addedDate)}`
+			: "Imported from the old system",
+	});
 	return (
-		<section className="space-y-3">
-			<h2 className="text-xl font-semibold">More details</h2>
-			<div className="grid gap-x-12 gap-y-6 lg:grid-cols-2">
-				<dl className="grid grid-cols-[max-content_1fr] content-start gap-x-6 gap-y-2">
-					{title.secondTitle ? (
-						<>
-							<dt className="text-muted-foreground">Second title</dt>
-							<dd>{title.secondTitle}</dd>
-						</>
-					) : null}
-					{title.otherLanguages.length > 0 ? (
-						<>
-							<dt className="text-muted-foreground">Other Languages</dt>
-							<dd>{names(title.otherLanguages)}</dd>
-						</>
-					) : null}
-					{title.keywords ? (
-						<>
-							<dt className="text-muted-foreground">Keywords</dt>
-							<dd>{title.keywords}</dd>
-						</>
-					) : null}
-					<dt className="text-muted-foreground">TMDB match</dt>
-					<dd>
-						{title.tmdbMatch ? (
-							<a
-								href={tmdbPageUrl(title.tmdbMatch)}
-								target="_blank"
-								rel="noreferrer"
-								className="underline underline-offset-4"
-							>
-								{tmdbMatchName(title.tmdbMatch)}
-							</a>
-						) : (
-							"None"
-						)}
-					</dd>
-					<dt className="text-muted-foreground">Added</dt>
-					<dd>
-						{title.addedDate
-							? formatDay(title.addedDate)
-							: "Imported from the old system"}
-					</dd>
-				</dl>
-				<section className="space-y-2">
-					<h3 className="font-semibold">Credits</h3>
-					{title.credits.length === 0 ? (
-						<p className="text-muted-foreground">No one is credited.</p>
-					) : (
-						<dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2">
-							{title.credits.map(({ role, people }, index) => (
-								// A Role may have no description, so its place keys it.
-								<div key={role ?? index} className="contents">
-									<dt className="text-muted-foreground">{role ?? "Other"}</dt>
-									<dd>{people.map((person) => person.name).join(", ")}</dd>
-								</div>
-							))}
-						</dl>
-					)}
-				</section>
-			</div>
-		</section>
+		<p className="text-sm text-muted-foreground">
+			{parts.map(({ key, part }, index) => (
+				<span key={key}>
+					{index > 0 ? " · " : null}
+					{part}
+				</span>
+			))}
+		</p>
 	);
 }
 

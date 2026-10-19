@@ -260,7 +260,7 @@ function NewCopyLabels({
 				{copyLabels.map((label) => (
 					<li
 						key={label}
-						className="rounded-md border-2 border-foreground px-4 py-2 font-mono text-2xl font-semibold"
+						className="rounded-md border-2 border-foreground px-4 py-2 text-2xl font-semibold"
 					>
 						{label}
 					</li>

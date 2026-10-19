@@ -301,7 +301,7 @@ function RentOut({
 										value={field.state.value}
 										onBlur={field.handleBlur}
 										onChange={(event) => field.handleChange(event.target.value)}
-										className="h-14 font-mono text-xl md:text-xl"
+										className="h-14 text-xl md:text-xl"
 									/>
 									<Button type="submit" className="h-14 px-6">
 										Add
@@ -368,7 +368,7 @@ function OutNowRow({
 			<label htmlFor={id} className="min-w-0 flex-1 cursor-pointer space-y-1">
 				<span className="block">
 					<span className="font-semibold">{copy.titleName}</span>{" "}
-					<span className="font-mono text-sm whitespace-nowrap text-muted-foreground">
+					<span className="text-sm whitespace-nowrap text-muted-foreground">
 						{copy.copyLabel}
 					</span>
 				</span>
@@ -472,10 +472,8 @@ function ReturnRow({
 				<div className="space-y-1">
 					<p className="font-semibold">{copy.titleName}</p>
 					<p className="text-sm text-muted-foreground">
-						<span className="font-mono whitespace-nowrap">
-							{copy.copyLabel}
-						</span>{" "}
-						· {copy.dueDate ? `due ${formatDay(copy.dueDate)}` : "no due date"}
+						<span className="whitespace-nowrap">{copy.copyLabel}</span> ·{" "}
+						{copy.dueDate ? `due ${formatDay(copy.dueDate)}` : "no due date"}
 					</p>
 					{ret.otherMember ? (
 						<OutToOtherMember member={ret.otherMember} />
@@ -618,8 +616,8 @@ function NeverReturnedRow({
 			<div className="space-y-1">
 				<p className="font-semibold">{copy.titleName}</p>
 				<p className="text-sm text-muted-foreground">
-					<span className="font-mono whitespace-nowrap">{copy.copyLabel}</span>{" "}
-					· {copy.dueDate ? `due ${formatDay(copy.dueDate)}` : "no due date"}
+					<span className="whitespace-nowrap">{copy.copyLabel}</span> ·{" "}
+					{copy.dueDate ? `due ${formatDay(copy.dueDate)}` : "no due date"}
 				</p>
 				<Badge variant="destructive">Never returned</Badge>
 			</div>
@@ -851,7 +849,7 @@ function VisitLine({
 							<p>
 								<span className="font-semibold">{copy.titleName}</span>{" "}
 								<span className="text-muted-foreground">{copy.format}</span>{" "}
-								<span className="font-mono whitespace-nowrap text-muted-foreground">
+								<span className="whitespace-nowrap text-muted-foreground">
 									{copy.copyLabel}
 								</span>
 							</p>
@@ -885,9 +883,7 @@ function VisitLine({
 			>
 				<TableCell className="min-w-40 whitespace-normal">
 					<span className="font-semibold">{copy.titleName}</span>
-					<span className="block font-mono text-muted-foreground">
-						{copy.copyLabel}
-					</span>
+					<span className="block text-muted-foreground">{copy.copyLabel}</span>
 				</TableCell>
 				<TableCell>{copy.format}</TableCell>
 				<TableCell>
@@ -1078,7 +1074,7 @@ function UnknownLabel({
 					<div className="min-w-0 space-y-2">
 						<p>
 							<Badge variant="secondary">No such Copy</Badge>{" "}
-							<span className="font-mono font-semibold whitespace-nowrap">
+							<span className="font-semibold whitespace-nowrap">
 								{label.copyLabel}
 							</span>
 							{title === null
@@ -1097,7 +1093,7 @@ function UnknownLabel({
 											size="sm"
 											onClick={() => onPick(copy.copyLabel)}
 										>
-											<span className="font-mono">{copy.copyLabel}</span>
+											{copy.copyLabel}
 											<span className="text-muted-foreground">
 												{copy.format}, {copy.copyState}
 											</span>

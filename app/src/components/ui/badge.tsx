@@ -20,6 +20,8 @@ const badgeVariants = cva(
 				overdue: "border-overdue-line/70 bg-overdue-surface text-overdue",
 				// Out, or something else worth knowing that isn't wrong.
 				info: "border-info-line/60 bg-info-surface text-info",
+				// A Copy in stock, ready to rent.
+				success: "border-success-line/60 bg-success-surface text-success",
 				link: "text-primary underline-offset-4 [a&]:hover:underline",
 			},
 		},

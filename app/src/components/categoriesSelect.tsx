@@ -22,7 +22,7 @@ import type { CategoryChoice } from "#/server/staff/catalogue.server";
 
 /**
  * The Categories a Title is in, in order, which Staff pick by typing a few letters of each: chips
- * numbered in the order picked, the first the main Category, each with an × that removes it. Staff
+ * in the order picked, the first the main Category, each with an × that removes it. Staff
  * change the order by removing one and adding it again, at the end.
  */
 export function CategoriesSelect({
@@ -66,11 +66,8 @@ export function CategoriesSelect({
 			>
 				<PopoverAnchor asChild>
 					<div className="flex min-h-9 w-full flex-wrap items-center gap-1 rounded-md border border-input bg-transparent p-1 shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30">
-						{ids.map((id, index) => (
+						{ids.map((id) => (
 							<Badge key={id} variant="secondary" className="pr-0.5">
-								<span className="text-muted-foreground tabular-nums">
-									{index + 1}.
-								</span>
 								{name(id)}
 								<Button
 									type="button"

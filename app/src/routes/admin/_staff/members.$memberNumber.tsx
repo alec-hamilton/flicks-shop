@@ -1,11 +1,11 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { useState } from "react";
 import { z } from "zod";
-import { NotesByDate, writtenOn } from "#/components/notes";
+import { writtenOn } from "#/components/notes";
 import { Alert, AlertDescription } from "#/components/ui/alert";
 import { Badge } from "#/components/ui/badge";
 import {
 	Card,
-	CardAction,
 	CardContent,
 	CardDescription,
 	CardHeader,
@@ -19,6 +19,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "#/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "#/components/ui/tabs";
 import { Visit } from "#/components/visit";
 import {
 	formatAddressOnOneLine,
@@ -42,10 +43,9 @@ import type { BalanceEntry } from "#/server/staff/money.server";
 import type { Note } from "#/server/staff/notes.server";
 
 /**
- * A Member's page: who they are and their Balance, their visit to the counter with the Copies they
- * have Out and their latest notes beside it, then their whole rental history, their Balance entries
- * and every note about them, with links to each. With `?return=<Copy label>`, as the home screen
- * opens it, that Copy Out is ticked back in.
+ * A Member's page: who they are and their Balance, then tabs for their visit to the counter, with
+ * the Copies they have Out and their notes beside it, their whole rental history, and their Balance
+ * entries. With `?return=<Copy label>`, as the home screen opens it, that Copy Out is ticked back in.
  */
 export const Route = createFileRoute("/admin/_staff/members/$memberNumber")({
 	validateSearch: z.object({ return: z.string().optional() }),
@@ -69,46 +69,77 @@ function NoSuchMember() {
 	return <p>No Member has number {memberNumber}.</p>;
 }
 
+/** The Member page's tabs. */
+type MemberTab = "visit" | "rentalHistory" | "balanceEntries";
+
 function MemberPage() {
 	const member = Route.useLoaderData();
 	const { return: returning } = Route.useSearch();
+	const [tab, setTab] = useState<MemberTab>("visit");
 
 	return (
 		<article className="space-y-5">
-			<MemberHeader member={member} />
-			<SectionLinks member={member} />
+			<MemberHeader
+				member={member}
+				onBalanceEntries={() => setTab("balanceEntries")}
+			/>
 
-			<div id="visit" className="scroll-mt-4 space-y-5">
-				{member.copiesOut.some((copy) => copy.overdue) ? (
-					<div className="space-y-2">
-						{member.copiesOut.map((copy) => (
-							<OverdueBanner key={copy.copyLabel} copy={copy} />
-						))}
-					</div>
-				) : null}
+			<Tabs
+				value={tab}
+				onValueChange={(value) => setTab(value as MemberTab)}
+				className="gap-5"
+			>
+				<TabsList variant="line" className="w-full justify-start border-b">
+					<TabsTrigger value="visit" className="flex-none px-3.5">
+						Visit
+					</TabsTrigger>
+					<TabsTrigger value="rentalHistory" className="flex-none px-3.5">
+						Rental history ({member.rentalHistory.length})
+					</TabsTrigger>
+					<TabsTrigger value="balanceEntries" className="flex-none px-3.5">
+						Balance entries
+					</TabsTrigger>
+				</TabsList>
 
-				{/* Keyed by the Member, so one Member's visit never carries over to another's page. */}
-				<Visit
-					key={member.memberNumber}
-					memberNumber={member.memberNumber}
-					copiesOut={member.copiesOut}
-					today={member.today}
-					returning={member.copiesOut.find(
-						(copy) => copy.copyLabel === returning,
-					)}
-					balance={member.balance}
-					notes={<LatestNotes notes={member.notes} />}
-				/>
-			</div>
+				{/* Always mounted, only hidden, so a visit in progress survives a look at the records. */}
+				<TabsContent
+					value="visit"
+					forceMount
+					className="space-y-5 data-[state=inactive]:hidden"
+				>
+					{member.copiesOut.some((copy) => copy.overdue) ? (
+						<div className="space-y-2">
+							{member.copiesOut.map((copy) => (
+								<OverdueBanner key={copy.copyLabel} copy={copy} />
+							))}
+						</div>
+					) : null}
 
-			<div className="space-y-8 pt-4">
-				<RentalHistory
-					rentals={member.rentalHistory}
-					copiesOut={member.copiesOut}
-				/>
-				<BalanceEntries entries={member.balanceEntries} />
-				<AllNotes notes={member.notes} />
-			</div>
+					{/* Keyed by the Member, so one Member's visit never carries over to another's page. */}
+					<Visit
+						key={member.memberNumber}
+						memberNumber={member.memberNumber}
+						copiesOut={member.copiesOut}
+						today={member.today}
+						returning={member.copiesOut.find(
+							(copy) => copy.copyLabel === returning,
+						)}
+						balance={member.balance}
+						notes={<MemberNotes notes={member.notes} />}
+					/>
+				</TabsContent>
+
+				<TabsContent value="rentalHistory">
+					<RentalHistory
+						rentals={member.rentalHistory}
+						copiesOut={member.copiesOut}
+					/>
+				</TabsContent>
+
+				<TabsContent value="balanceEntries">
+					<BalanceEntries entries={member.balanceEntries} />
+				</TabsContent>
+			</Tabs>
 		</article>
 	);
 }
@@ -117,14 +148,22 @@ function MemberPage() {
  * Who the Member is: their Member number and the day they joined, their name, how to reach them on
  * one line, and their Balance beside it.
  */
-function MemberHeader({ member }: { member: MemberPageData }) {
+function MemberHeader({
+	member,
+	onBalanceEntries,
+}: {
+	member: MemberPageData;
+	/** Opens the Balance entries tab. */
+	onBalanceEntries: () => void;
+}) {
 	const phones = phonesOf(member);
 
 	return (
-		<header className="flex flex-wrap items-start justify-between gap-x-10 gap-y-5">
-			<div className="min-w-0 flex-[1_1_32rem] space-y-1.5">
+		// The visit's columns, so the Balance is as wide as what's beside the visit.
+		<header className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+			<div className="min-w-0 space-y-1.5">
 				<p className="text-sm text-muted-foreground">
-					Member <span className="font-mono">{member.memberNumber}</span>
+					Member {member.memberNumber}
 					{member.joinDate ? <> · joined {formatDay(member.joinDate)}</> : null}
 				</p>
 				<h1 className="text-3xl font-bold">{memberNameOrNumber(member)}</h1>
@@ -139,7 +178,7 @@ function MemberHeader({ member }: { member: MemberPageData }) {
 					) : (
 						phones.map(({ kind, number }) => (
 							<span key={kind} className="whitespace-nowrap">
-								<span className="font-mono">{number}</span> ({kind})
+								{number} ({kind})
 							</span>
 						))
 					)}
@@ -153,7 +192,7 @@ function MemberHeader({ member }: { member: MemberPageData }) {
 					</Link>
 				</p>
 			</div>
-			<Card className="min-w-56 gap-2 py-4">
+			<Card className="gap-2 py-4">
 				<CardHeader className="px-5">
 					<CardDescription>Balance</CardDescription>
 					<CardTitle className="text-2xl tabular-nums">
@@ -161,44 +200,16 @@ function MemberHeader({ member }: { member: MemberPageData }) {
 					</CardTitle>
 				</CardHeader>
 				<CardContent className="px-5">
-					<a
-						href="#balance-entries"
+					<button
+						type="button"
+						onClick={onBalanceEntries}
 						className="text-sm underline underline-offset-4"
 					>
 						Balance entries
-					</a>
+					</button>
 				</CardContent>
 			</Card>
 		</header>
-	);
-}
-
-/** Links to the parts of the page: the visit, then the records under it. */
-function SectionLinks({ member }: { member: MemberPageData }) {
-	const links = [
-		["visit", "Visit"],
-		["rental-history", `Rental history (${member.rentalHistory.length})`],
-		["balance-entries", "Balance entries"],
-		["notes", `Notes (${member.notes.length})`],
-	] as const;
-
-	return (
-		<nav aria-label="Member" className="flex flex-wrap gap-1 border-b">
-			{links.map(([id, text]) => (
-				<a
-					key={id}
-					href={`#${id}`}
-					className={cn(
-						"-mb-px border-b-2 px-3.5 py-2.5 text-sm",
-						id === "visit"
-							? "border-foreground font-semibold"
-							: "border-transparent text-muted-foreground hover:text-foreground",
-					)}
-				>
-					{text}
-				</a>
-			))}
-		</nav>
 	);
 }
 
@@ -214,8 +225,8 @@ function OverdueBanner({ copy }: { copy: CopyOut }) {
 				<Badge variant="overdue">Overdue</Badge>
 				<span>
 					<span className="font-semibold">{copy.titleName}</span>{" "}
-					<span className="font-mono whitespace-nowrap">{copy.copyLabel}</span>{" "}
-					was due {formatDay(dueDate)}. {overdue.days}{" "}
+					<span className="whitespace-nowrap">{copy.copyLabel}</span> was due{" "}
+					{formatDay(dueDate)}. {overdue.days}{" "}
 					{overdue.days === 1 ? "day" : "days"} Overdue,{" "}
 					{overdue.feePence === 0 ? (
 						"no Overdue fee yet."
@@ -234,27 +245,21 @@ function OverdueBanner({ copy }: { copy: CopyOut }) {
 	);
 }
 
-/** The Member's latest notes, beside the visit, with a link to them all. */
-function LatestNotes({ notes }: { notes: Note[] }) {
+/** Every note about the Member, newest first, beside the visit. */
+function MemberNotes({ notes }: { notes: Note[] }) {
 	return (
 		<Card>
 			<CardHeader className="border-b">
 				<CardTitle className="text-lg">
-					<h2>Notes</h2>
+					<h2>Notes ({notes.length})</h2>
 				</CardTitle>
-				{notes.length > 2 ? (
-					<CardAction>
-						<a href="#notes" className="text-sm underline underline-offset-4">
-							All {notes.length}
-						</a>
-					</CardAction>
-				) : null}
 			</CardHeader>
-			<CardContent className="space-y-3 text-sm">
+			{/* Scrolling within, so a Member with years of notes doesn't push This visit off screen. */}
+			<CardContent className="max-h-96 space-y-3 overflow-y-auto text-sm">
 				{notes.length === 0 ? (
 					<p className="text-muted-foreground">No notes.</p>
 				) : (
-					notes.slice(0, 2).map((note, index) => (
+					notes.map((note, index) => (
 						// The notes never change order on the page, so their places are their keys.
 						// biome-ignore lint/suspicious/noArrayIndexKey: see above
 						<div key={index}>
@@ -278,7 +283,8 @@ function RecordHeading({
 }) {
 	return (
 		<div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-			<h2 className="text-xl font-semibold">{children}</h2>
+			{/* The tab names it, so only screen readers need the heading. */}
+			<h2 className="sr-only">{children}</h2>
 			{hint ? <p className="text-sm text-muted-foreground">{hint}</p> : null}
 		</div>
 	);
@@ -340,9 +346,7 @@ function RentalHistory({
 											</p>
 										))}
 									</TableCell>
-									<TableCell className="font-mono">
-										{rental.copyLabel ?? "Unknown"}
-									</TableCell>
+									<TableCell>{rental.copyLabel ?? "Unknown"}</TableCell>
 									<TableCell>
 										{rental.dueDate ? formatShortDay(rental.dueDate) : "None"}
 									</TableCell>
@@ -485,12 +489,7 @@ function EntryFor({ entry }: { entry: BalanceEntry }) {
 			) : entry.rental ? (
 				<p>
 					Rental: {entry.rental.titleName}
-					{entry.rental.copyLabel ? (
-						<>
-							{" "}
-							<span className="font-mono">{entry.rental.copyLabel}</span>
-						</>
-					) : null}
+					{entry.rental.copyLabel ? <> {entry.rental.copyLabel}</> : null}
 				</p>
 			) : null}
 			{entry.note ? (
@@ -499,20 +498,5 @@ function EntryFor({ entry }: { entry: BalanceEntry }) {
 				</p>
 			) : null}
 		</>
-	);
-}
-
-function AllNotes({ notes }: { notes: Note[] }) {
-	return (
-		<section id="notes" className="scroll-mt-4">
-			<RecordHeading>Notes</RecordHeading>
-			{notes.length === 0 ? (
-				<p className="text-muted-foreground">No notes.</p>
-			) : (
-				<Card className="gap-0 py-0">
-					<NotesByDate notes={notes} />
-				</Card>
-			)}
-		</section>
 	);
 }

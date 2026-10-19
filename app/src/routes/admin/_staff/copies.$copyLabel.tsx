@@ -78,8 +78,7 @@ function NoSuchCopy() {
 			{/* Keyed by the label, so the boxes start empty for each one that isn't found. */}
 			<TitleFindRow key={copyLabel} autoFocus="copy" />
 			<p>
-				No Copy has label{" "}
-				<span className="font-mono font-semibold">{copyLabel}</span>.
+				No Copy has label <span className="font-semibold">{copyLabel}</span>.
 			</p>
 		</div>
 	);
@@ -105,7 +104,7 @@ function CopyPage() {
 					· {choiceName(copy.release.format)}
 				</Eyebrow>
 				<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-					<h1 className="font-mono text-3xl font-bold">{copy.copyLabel}</h1>
+					<h1 className="text-3xl font-bold">{copy.copyLabel}</h1>
 					<Badge variant={copyStateVariant(copy.copyState.code)}>
 						{copy.copyState.description}
 					</Badge>
@@ -372,9 +371,7 @@ function RemoveCopy({ copy }: { copy: CopyPageData }) {
 			</DialogTrigger>
 			<DialogContent>
 				<DialogHeader>
-					<DialogTitle>
-						Remove <span className="font-mono">{copy.copyLabel}</span>?
-					</DialogTitle>
+					<DialogTitle>Remove {copy.copyLabel}?</DialogTitle>
 					<DialogDescription>
 						Only for a Copy added by mistake: it goes completely, as if it had
 						never been added. To stop renting a Copy the shop had, set its Copy

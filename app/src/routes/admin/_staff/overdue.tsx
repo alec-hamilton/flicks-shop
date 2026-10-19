@@ -109,7 +109,7 @@ function Row({ rental }: { rental: OverdueRental }) {
 			<TableCell className="min-w-32 whitespace-normal">
 				{rental.titleName}
 			</TableCell>
-			<TableCell className="font-mono">{rental.copyLabel}</TableCell>
+			<TableCell>{rental.copyLabel}</TableCell>
 			<TableCell className="min-w-32 whitespace-normal">
 				<Link
 					to="/admin/members/$memberNumber"
@@ -119,9 +119,7 @@ function Row({ rental }: { rental: OverdueRental }) {
 					{name || `Member ${member.memberNumber}`}
 				</Link>
 				{name ? (
-					<div className="font-mono text-muted-foreground">
-						{member.memberNumber}
-					</div>
+					<div className="text-muted-foreground">{member.memberNumber}</div>
 				) : null}
 			</TableCell>
 			<TableCell className="min-w-48 whitespace-normal">
@@ -164,7 +162,7 @@ function Contact({ member }: { member: OverdueRental["member"] }) {
 			) : (
 				phones.map(({ kind, number }) => (
 					<div key={kind}>
-						<span className="font-mono whitespace-nowrap">{number}</span>{" "}
+						<span className="whitespace-nowrap">{number}</span>{" "}
 						<span className="text-muted-foreground">({kind})</span>
 					</div>
 				))

@@ -120,7 +120,7 @@ export function NeverReturnedForm({
 				<dt className="text-muted-foreground">Rental</dt>
 				<dd>
 					<span className="font-semibold">{copy.titleName}</span> ·{" "}
-					<span className="font-mono">{copy.copyLabel}</span>
+					{copy.copyLabel}
 				</dd>
 				<dt className="text-muted-foreground">Out since</dt>
 				<dd>{formatShortDay(copy.outDate)}</dd>

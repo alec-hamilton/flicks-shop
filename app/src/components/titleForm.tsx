@@ -267,7 +267,6 @@ export function TitleForm({
 										label="Title number"
 										hint="Next in the new-film run. Any unused number works, such as one below 20000 to fill a gap in the back catalogue."
 										inputMode="numeric"
-										className="font-mono"
 									/>
 								)}
 							</form.Field>

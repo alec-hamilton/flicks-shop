@@ -119,14 +119,14 @@ export function MemberForm({
 									: "Suggested: the number after the last Member's. Write it on their card."
 							}
 							inputMode="numeric"
-							className="h-11 w-44 font-mono text-xl md:text-xl"
+							className="h-11 w-44 text-xl md:text-xl"
 						/>
 					)}
 				</form.Field>
 			) : (
 				<div className="space-y-1">
 					<p className="text-sm text-muted-foreground">Member number</p>
-					<p className="font-mono text-xl">{member.memberNumber}</p>
+					<p className="text-xl">{member.memberNumber}</p>
 					<p className="text-sm text-muted-foreground">
 						Fixed once they've joined, so their card always finds them.
 					</p>
