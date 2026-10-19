@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import {
 	DialogClose,
@@ -7,9 +8,19 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "#/components/ui/dialog";
+import {
+	Field,
+	FieldContent,
+	FieldDescription,
+	FieldError,
+	FieldLabel,
+	FieldLegend,
+	FieldSet,
+	FieldTitle,
+} from "#/components/ui/field";
 import { Input } from "#/components/ui/input";
-import { Label } from "#/components/ui/label";
-import { formatShortDay, memberNameOrNumber } from "#/lib/format";
+import { RadioGroup, RadioGroupItem } from "#/components/ui/radio-group";
+import { formatPence, formatShortDay, memberNameOrNumber } from "#/lib/format";
 import {
 	type NeverReturnedDraft,
 	type NeverReturnedEnding,
@@ -19,6 +30,7 @@ import {
 } from "#/lib/visit";
 import type { NeverReturnedCopyState } from "#/server/staff/counter.server";
 import type { CopyOut } from "#/server/staff/memberDirectory.server";
+import type { Overdue } from "#/server/staff/rentalTerms";
 
 /**
  * The Copy states the Copy of a Rental ended as Never returned can take, as Staff read them, with
@@ -39,16 +51,23 @@ export const neverReturnedCopyStates: {
 ];
 
 /**
- * The Never returned dialog's form: what to charge, with a note, and what the Copy becomes. It
- * starts with the ending it changes, if any, and ends the Copy only once what's typed is whole.
+ * The Never returned dialog's form: the Rental it ends, what to charge, with a note, and what the
+ * Copy becomes. It starts with the ending it changes, if any, and ends the Copy only once what's
+ * typed is whole.
  */
 export function NeverReturnedForm({
 	copy,
+	dueDate,
+	overdue,
 	ending,
 	recordedFor,
 	onEnd,
 }: {
 	copy: Pick<CopyOut, "titleName" | "copyLabel" | "outDate">;
+	/** The Rental's Due date, as YYYY-MM-DD, or null if it has none: shown if given. */
+	dueDate?: string | null;
+	/** How Overdue the Rental is today, or null if it isn't: shown if it is. */
+	overdue?: Overdue | null;
 	ending: NeverReturnedEnding | null;
 	/**
 	 * The Member it's Out to, if ending it records it straight away, as on the Overdue Rentals list,
@@ -86,10 +105,8 @@ export function NeverReturnedForm({
 			<DialogHeader>
 				<DialogTitle>End as Never returned</DialogTitle>
 				<DialogDescription>
-					{copy.titleName}, <span className="font-mono">{copy.copyLabel}</span>,
-					Out since {formatShortDay(copy.outDate)}. The shop stops expecting it
-					back: it's no longer Out, and its Copy leaves the shelf and the
-					website.
+					The shop stops expecting it back: it's no longer Out, and its Copy
+					leaves the shelf and the website.
 					{recordedFor ? (
 						<>
 							{" "}
@@ -99,58 +116,96 @@ export function NeverReturnedForm({
 					) : null}
 				</DialogDescription>
 			</DialogHeader>
-			<div className="space-y-1">
-				<Label htmlFor={`${id}-charge`}>Charge (£)</Label>
-				<Input
-					id={`${id}-charge`}
-					autoComplete="off"
-					autoFocus
-					inputMode="decimal"
-					aria-describedby={`${id}-charge-hint`}
-					value={draft.charge}
-					aria-invalid={tried && made.problem !== null}
-					onChange={(event) => change({ charge: event.target.value })}
-					className="w-28 tabular-nums"
-				/>
-				<p id={`${id}-charge-hint`} className="text-sm text-muted-foreground">
-					Such as the cost of a replacement, or blank to charge nothing.
-				</p>
-			</div>
-			<div className="space-y-1">
-				<Label htmlFor={`${id}-note`}>Note</Label>
-				<Input
-					id={`${id}-note`}
-					autoComplete="off"
-					placeholder="Such as “Replacement copy”, with your initials"
-					value={draft.note}
-					onChange={(event) => change({ note: event.target.value })}
-				/>
-			</div>
-			<fieldset className="space-y-2">
-				<legend className="mb-2 text-sm font-medium">The Copy becomes</legend>
-				{neverReturnedCopyStates.map(({ copyState, name, meaning }) => (
-					<div key={copyState} className="flex items-baseline gap-2">
-						<input
-							id={`${id}-${copyState}`}
-							type="radio"
-							name={`${id}-copy-state`}
-							checked={draft.copyState === copyState}
-							onChange={() => change({ copyState })}
-							className="size-4 self-center accent-primary"
+			<dl className="grid grid-cols-[6rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1.5 rounded-lg bg-muted px-4 py-3 text-sm">
+				<dt className="text-muted-foreground">Rental</dt>
+				<dd>
+					<span className="font-semibold">{copy.titleName}</span> ·{" "}
+					<span className="font-mono">{copy.copyLabel}</span>
+				</dd>
+				<dt className="text-muted-foreground">Out since</dt>
+				<dd>{formatShortDay(copy.outDate)}</dd>
+				{dueDate !== undefined ? (
+					<>
+						<dt className="text-muted-foreground">Due</dt>
+						<dd>{dueDate ? formatShortDay(dueDate) : "No due date"}</dd>
+					</>
+				) : null}
+				{overdue ? (
+					<>
+						<dt className="text-muted-foreground">Overdue</dt>
+						<dd>
+							<Badge variant="overdue">
+								{overdue.days} {overdue.days === 1 ? "day" : "days"}
+							</Badge>{" "}
+							{overdue.feePence === 0
+								? "no fee yet"
+								: `fee so far ${formatPence(overdue.feePence)}`}
+						</dd>
+					</>
+				) : null}
+			</dl>
+			<div className="space-y-2">
+				<div className="flex flex-wrap gap-3">
+					<Field className="w-28 gap-2">
+						<FieldLabel htmlFor={`${id}-charge`}>Charge</FieldLabel>
+						<Input
+							id={`${id}-charge`}
+							autoComplete="off"
+							autoFocus
+							inputMode="decimal"
+							aria-describedby={`${id}-charge-hint`}
+							value={draft.charge}
+							aria-invalid={tried && made.problem !== null}
+							onChange={(event) => change({ charge: event.target.value })}
+							className="tabular-nums"
 						/>
-						<Label htmlFor={`${id}-${copyState}`}>
-							{name}
-							<span className="font-normal text-muted-foreground">
-								{meaning}
-							</span>
-						</Label>
-					</div>
-				))}
-			</fieldset>
+					</Field>
+					<Field className="w-auto min-w-48 flex-1 gap-2">
+						<FieldLabel htmlFor={`${id}-note`}>Note</FieldLabel>
+						<Input
+							id={`${id}-note`}
+							autoComplete="off"
+							placeholder="Such as “Replacement copy”, with your initials"
+							value={draft.note}
+							onChange={(event) => change({ note: event.target.value })}
+						/>
+					</Field>
+				</div>
+				<FieldDescription id={`${id}-charge-hint`}>
+					Such as the cost of a replacement, or blank to charge nothing.
+				</FieldDescription>
+			</div>
+			<FieldSet className="gap-3">
+				<FieldLegend variant="label" className="mb-0">
+					The Copy becomes
+				</FieldLegend>
+				<RadioGroup
+					value={draft.copyState}
+					onValueChange={(value) => {
+						const picked = neverReturnedCopyStates.find(
+							({ copyState }) => copyState === value,
+						);
+						if (picked) {
+							change({ copyState: picked.copyState });
+						}
+					}}
+					className="gap-2"
+				>
+					{neverReturnedCopyStates.map(({ copyState, name, meaning }) => (
+						<FieldLabel key={copyState} htmlFor={`${id}-${copyState}`}>
+							<Field orientation="horizontal" className="py-3!">
+								<RadioGroupItem id={`${id}-${copyState}`} value={copyState} />
+								<FieldContent className="flex-row flex-wrap items-baseline gap-x-2">
+									<FieldTitle>{name}</FieldTitle>
+									<FieldDescription>{meaning}</FieldDescription>
+								</FieldContent>
+							</Field>
+						</FieldLabel>
+					))}
+				</RadioGroup>
+			</FieldSet>
 			{tried && made.problem ? (
-				<p role="alert" className="text-sm text-destructive">
-					{neverReturnedProblemText(made.problem)}
-				</p>
+				<FieldError>{neverReturnedProblemText(made.problem)}</FieldError>
 			) : null}
 			<DialogFooter>
 				<DialogClose asChild>
@@ -158,7 +213,7 @@ export function NeverReturnedForm({
 						Cancel
 					</Button>
 				</DialogClose>
-				<Button type="submit">
+				<Button type="submit" variant="destructive">
 					{changing ? "Change" : "End as Never returned"}
 				</Button>
 			</DialogFooter>
