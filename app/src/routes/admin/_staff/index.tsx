@@ -18,6 +18,7 @@ import {
 	FieldError,
 	FieldLabel,
 } from "#/components/ui/field";
+import { Icon } from "#/components/ui/icon";
 import { Input } from "#/components/ui/input";
 import {
 	Table,
@@ -28,6 +29,7 @@ import {
 	TableRow,
 } from "#/components/ui/table";
 import { useStaffFn } from "#/components/useStaffFn";
+import usersIcon from "#/icons/users.png";
 import { formatAddressOnOneLine, formatDay, memberName } from "#/lib/format";
 import { cn } from "#/lib/utils";
 import { changeCopyState } from "#/server/staff/copies";
@@ -103,7 +105,10 @@ function Message({
 function AddMemberButton() {
 	return (
 		<Button asChild variant="outline" size="sm">
-			<Link to="/admin/members/new">Add a Member</Link>
+			<Link to="/admin/members/new">
+				<Icon src={usersIcon} />
+				Add a Member
+			</Link>
 		</Button>
 	);
 }

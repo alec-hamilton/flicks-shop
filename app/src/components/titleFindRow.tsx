@@ -3,7 +3,9 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { OpenCopy } from "#/components/openCopy";
 import { Button } from "#/components/ui/button";
 import { Field, FieldError, FieldLabel } from "#/components/ui/field";
+import { Icon } from "#/components/ui/icon";
 import { Input } from "#/components/ui/input";
+import cameraIcon from "#/icons/camera.png";
 
 /**
  * The row at the top of the catalogue's pages: find a Title, open a Copy by its Copy label, or add
@@ -24,7 +26,10 @@ export function TitleFindRow({
 			<FindTitle query={query} autoFocus={autoFocus === "title"} />
 			<OpenCopy autoFocus={autoFocus === "copy"} />
 			<Button asChild>
-				<Link to="/admin/titles/new">Add a Title</Link>
+				<Link to="/admin/titles/new">
+					<Icon src={cameraIcon} />
+					Add a Title
+				</Link>
 			</Button>
 		</div>
 	);

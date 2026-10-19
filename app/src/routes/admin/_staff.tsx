@@ -9,6 +9,7 @@ import {
 import type { ReactNode } from "react";
 import { DownloadCatalogueSpreadsheet } from "#/components/catalogueSpreadsheet";
 import { buttonVariants } from "#/components/ui/button";
+import { Icon } from "#/components/ui/icon";
 import { Separator } from "#/components/ui/separator";
 import { Toaster } from "#/components/ui/sonner";
 import {
@@ -19,7 +20,6 @@ import {
 	Window,
 	WindowControls,
 } from "#/components/ui/window";
-// The toolbar's icons are Windows 98's, from https://win98icons.alexmeub.com.
 import calendarIcon from "#/icons/calendar.png";
 import folderIcon from "#/icons/directory_closed.png";
 import homeIcon from "#/icons/home.png";
@@ -127,7 +127,7 @@ function StaffLayout() {
 					<div className="ml-auto">
 						<DownloadCatalogueSpreadsheet
 							label="Catalogue CSV"
-							icon={<ToolbarIcon src={notepadFileIcon} />}
+							icon={<Icon src={notepadFileIcon} />}
 						/>
 					</div>
 				</nav>
@@ -188,7 +188,7 @@ function NavItem({
 				"text-foreground no-underline",
 			)}
 		>
-			<ToolbarIcon src={icon} />
+			<Icon src={icon} />
 			{children}
 			{count !== undefined ? (
 				<span>
@@ -196,18 +196,5 @@ function NavItem({
 				</span>
 			) : null}
 		</Link>
-	);
-}
-
-/** A toolbar button's 16-pixel icon, at one and a half times its size as the text is. */
-function ToolbarIcon({ src }: { src: string }) {
-	return (
-		<img
-			src={src}
-			alt=""
-			width={24}
-			height={24}
-			className="shrink-0 [image-rendering:pixelated]"
-		/>
 	);
 }

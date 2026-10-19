@@ -6,6 +6,7 @@ import { Alert, AlertDescription } from "#/components/ui/alert";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "#/components/ui/card";
+import { Icon } from "#/components/ui/icon";
 import {
 	Table,
 	TableBody,
@@ -16,6 +17,9 @@ import {
 } from "#/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "#/components/ui/tabs";
 import { Visit } from "#/components/visit";
+import calculatorIcon from "#/icons/calculator.png";
+import historyIcon from "#/icons/history.png";
+import worldIcon from "#/icons/world.png";
 import {
 	formatAddressOnOneLine,
 	formatBalance,
@@ -81,11 +85,18 @@ function MemberPage() {
 
 			<Tabs value={tab} onValueChange={(value) => setTab(value as MemberTab)}>
 				<TabsList>
-					<TabsTrigger value="visit">Visit</TabsTrigger>
+					<TabsTrigger value="visit">
+						<Icon src={worldIcon} />
+						Visit
+					</TabsTrigger>
 					<TabsTrigger value="rentalHistory">
+						<Icon src={historyIcon} />
 						Rental history ({member.rentalHistory.length})
 					</TabsTrigger>
-					<TabsTrigger value="balanceEntries">Balance entries</TabsTrigger>
+					<TabsTrigger value="balanceEntries">
+						<Icon src={calculatorIcon} />
+						Balance entries
+					</TabsTrigger>
 				</TabsList>
 
 				{/* Always mounted, only hidden, so a visit in progress survives a look at the records. */}
