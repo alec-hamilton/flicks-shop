@@ -1,9 +1,8 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { MemberForm } from "#/components/memberForm";
-import { PageHeading } from "#/components/pageHeading";
 import { Button } from "#/components/ui/button";
 import { useStaffFn } from "#/components/useStaffFn";
-import { formatDay } from "#/lib/format";
+import { formatDay, windowTitle } from "#/lib/format";
 import { today } from "#/server/staff/counter";
 import { addMember, suggestedMemberNumber } from "#/server/staff/members";
 
@@ -16,6 +15,7 @@ export const Route = createFileRoute("/admin/_staff/members/new")({
 		]);
 		return { suggested, joinDate };
 	},
+	head: () => ({ meta: [{ title: windowTitle("Add a Member") }] }),
 	component: AddMember,
 });
 
@@ -26,7 +26,6 @@ function AddMember() {
 
 	return (
 		<article className="space-y-6">
-			<PageHeading>Add a Member</PageHeading>
 			<MemberForm
 				member={{
 					memberNumber: suggested,

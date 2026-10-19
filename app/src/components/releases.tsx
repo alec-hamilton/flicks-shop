@@ -129,7 +129,7 @@ function Release({
 }) {
 	const { titleNumber } = title;
 	return (
-		<Card className="gap-0 overflow-hidden py-0">
+		<Card className="gap-0 py-0">
 			<CardHeader className="border-b py-4 [.border-b]:pb-4">
 				<CardTitle className="text-lg">
 					<h3>{choiceName(release.format)}</h3>
@@ -155,22 +155,24 @@ function Release({
 					<p className="text-muted-foreground">No Copies.</p>
 				</CardContent>
 			) : (
-				<Table className="[&_td:first-child]:pl-6 [&_th:first-child]:pl-6 [&_td:last-child]:pr-6 [&_th:last-child]:pr-6">
-					<TableHeader>
-						<TableRow>
-							<TableHead>Copy label</TableHead>
-							<TableHead>State</TableHead>
-							<TableHead>Out to</TableHead>
-							<TableHead>Bought</TableHead>
-							<TableHead className="text-right">Screen ratio</TableHead>
-						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{copiesInListOrder(release.copies).map((copy) => (
-							<CopyRow key={copy.copyLabel} copy={copy} />
-						))}
-					</TableBody>
-				</Table>
+				<CardContent className="pb-4">
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead>Copy label</TableHead>
+								<TableHead>State</TableHead>
+								<TableHead>Out to</TableHead>
+								<TableHead>Bought</TableHead>
+								<TableHead className="text-right">Screen ratio</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{copiesInListOrder(release.copies).map((copy) => (
+								<CopyRow key={copy.copyLabel} copy={copy} />
+							))}
+						</TableBody>
+					</Table>
+				</CardContent>
 			)}
 		</Card>
 	);
@@ -211,9 +213,7 @@ function CopyRow({ copy }: { copy: ReleaseCopy }) {
 	const { out } = copy;
 	const copyState = copyStateCodeNamed(copy.copyState);
 	return (
-		<TableRow
-			className={cn(copyState === "retired" && "text-muted-foreground")}
-		>
+		<TableRow className={cn(copyState === "retired" && "text-bevel-dark")}>
 			<TableCell>
 				<Link
 					to="/admin/copies/$copyLabel"

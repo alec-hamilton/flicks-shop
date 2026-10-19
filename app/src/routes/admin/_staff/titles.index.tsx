@@ -9,6 +9,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "#/components/ui/table";
+import { windowTitle } from "#/lib/format";
 import type { TitleMatch, TitleSearch } from "#/server/staff/catalogue.server";
 import { findTitle } from "#/server/staff/titles";
 
@@ -34,6 +35,7 @@ export const Route = createFileRoute("/admin/_staff/titles/")({
 		}
 		return { results: { query, search } };
 	},
+	head: () => ({ meta: [{ title: windowTitle("Titles") }] }),
 	component: Titles,
 });
 
@@ -49,7 +51,6 @@ function Titles() {
 
 	return (
 		<div className="space-y-6">
-			<h1 className="sr-only">Titles</h1>
 			{/* Keyed by the search, so the box shows the one whose results are under it. */}
 			<TitleFindRow key={q ?? ""} query={q ?? ""} autoFocus="title" />
 			{results ? <Results {...results} /> : null}
@@ -81,38 +82,34 @@ function Matches({ query, titles }: { query: string; titles: TitleMatch[] }) {
 			<h2 className="text-sm text-muted-foreground">
 				{titles.length} Titles match “{query}”
 			</h2>
-			<div className="rounded-md border bg-card">
-				<Table>
-					<TableHeader>
-						<TableRow>
-							<TableHead>Title</TableHead>
-							<TableHead>Name</TableHead>
-							<TableHead className="text-right">Year made</TableHead>
+			<Table>
+				<TableHeader>
+					<TableRow>
+						<TableHead>Title</TableHead>
+						<TableHead>Name</TableHead>
+						<TableHead className="text-right">Year made</TableHead>
+					</TableRow>
+				</TableHeader>
+				<TableBody>
+					{titles.map((title) => (
+						<TableRow key={title.titleNumber}>
+							<TableCell className="tabular-nums">
+								<Link
+									to="/admin/titles/$titleNumber"
+									params={{ titleNumber: String(title.titleNumber) }}
+									className="font-medium underline underline-offset-4"
+								>
+									{title.titleNumber}
+								</Link>
+							</TableCell>
+							<TableCell className="whitespace-normal">{title.name}</TableCell>
+							<TableCell className="text-right tabular-nums">
+								{title.yearMade}
+							</TableCell>
 						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{titles.map((title) => (
-							<TableRow key={title.titleNumber}>
-								<TableCell className="tabular-nums">
-									<Link
-										to="/admin/titles/$titleNumber"
-										params={{ titleNumber: String(title.titleNumber) }}
-										className="font-medium underline underline-offset-4"
-									>
-										{title.titleNumber}
-									</Link>
-								</TableCell>
-								<TableCell className="whitespace-normal">
-									{title.name}
-								</TableCell>
-								<TableCell className="text-right tabular-nums">
-									{title.yearMade}
-								</TableCell>
-							</TableRow>
-						))}
-					</TableBody>
-				</Table>
-			</div>
+					))}
+				</TableBody>
+			</Table>
 		</section>
 	);
 }

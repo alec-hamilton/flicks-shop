@@ -4,7 +4,7 @@ import { TitleReleases } from "#/components/releases";
 import { TitleFindRow } from "#/components/titleFindRow";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
-import { choiceName, formatDay, formatStars } from "#/lib/format";
+import { choiceName, formatDay, formatStars, windowTitle } from "#/lib/format";
 import { parseTitleNumber } from "#/lib/titleNumber";
 import { tmdbMatchName, tmdbPageUrl, tmdbPosterUrl } from "#/lib/tmdbMatch";
 import type {
@@ -35,6 +35,17 @@ export const Route = createFileRoute("/admin/_staff/titles/$titleNumber")({
 		}
 		return { title: page, newReleaseChoices: choices };
 	},
+	head: ({ loaderData }) => ({
+		meta: [
+			{
+				title: windowTitle(
+					loaderData
+						? `${loaderData.title.name}${loaderData.title.yearMade ? ` (${loaderData.title.yearMade})` : ""}`
+						: "No such Title",
+				),
+			},
+		],
+	}),
 	component: TitlePage,
 	notFoundComponent: NoSuchTitle,
 });
@@ -60,21 +71,8 @@ function TitlePage() {
 			<header className="flex flex-wrap items-start gap-6">
 				<Poster posterPath={title.posterPath} />
 				<div className="min-w-0 flex-[1_1_480px] space-y-2.5">
-					<p className="text-sm text-muted-foreground">
-						Title {title.titleNumber}
-					</p>
 					<div className="flex flex-wrap items-start justify-between gap-3">
-						<h1 className="text-3xl font-bold">
-							{title.name}
-							{title.yearMade ? (
-								<>
-									{" "}
-									<span className="font-normal text-muted-foreground">
-										({title.yearMade})
-									</span>
-								</>
-							) : null}
-						</h1>
+						<p>Title {title.titleNumber}</p>
 						<Button asChild variant="outline">
 							<Link
 								to="/admin/titles/$titleNumber/edit"
@@ -124,10 +122,10 @@ function Poster({ posterPath }: { posterPath: string | null }) {
 			alt=""
 			width={150}
 			height={225}
-			className="h-[225px] w-[150px] shrink-0 rounded-md object-cover"
+			className="h-[225px] w-[150px] shrink-0 object-cover"
 		/>
 	) : (
-		<div className="flex h-[225px] w-[150px] shrink-0 items-center justify-center rounded-md border border-dashed border-muted-foreground/50 bg-muted text-sm text-muted-foreground">
+		<div className="flex h-[225px] w-[150px] shrink-0 items-center justify-center bevel-status">
 			No poster
 		</div>
 	);

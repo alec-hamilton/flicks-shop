@@ -1,6 +1,4 @@
-import { CheckIcon, ChevronDownIcon, XIcon } from "lucide-react";
 import { useId, useRef, useState } from "react";
-import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import {
 	Command,
@@ -11,19 +9,19 @@ import {
 	CommandList,
 } from "#/components/ui/command";
 import { Field, FieldDescription, FieldLabel } from "#/components/ui/field";
+import { ArrowDownGlyph, CheckGlyph, CloseGlyph } from "#/components/ui/glyphs";
 import {
 	Popover,
 	PopoverAnchor,
 	PopoverContent,
 	PopoverTrigger,
 } from "#/components/ui/popover";
-import { cn } from "#/lib/utils";
 import type { CategoryChoice } from "#/server/staff/catalogue.server";
 
 /**
- * The Categories a Title is in, in order, which Staff pick by typing a few letters of each: chips
- * in the order picked, the first the main Category, each with an × that removes it. Staff
- * change the order by removing one and adding it again, at the end.
+ * The Categories a Title is in, in order, which Staff pick by typing a few letters of each, in a
+ * Windows 95 combo box: small raised buttons in the order picked, the first the main Category, each
+ * with an × that removes it. Staff change the order by removing one and adding it again, at the end.
  */
 export function CategoriesSelect({
 	ids,
@@ -65,24 +63,27 @@ export function CategoriesSelect({
 				}}
 			>
 				<PopoverAnchor asChild>
-					<div className="flex min-h-9 w-full flex-wrap items-center gap-1 rounded-md border border-input bg-transparent p-1 shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30">
+					<div className="flex min-h-9 w-full flex-wrap items-center gap-1 bg-canvas p-1 bevel-field">
 						{ids.map((id) => (
-							<Badge key={id} variant="secondary" className="pr-0.5">
+							<span
+								key={id}
+								className="inline-flex h-7 items-center gap-1 bg-material pr-1 pl-2 whitespace-nowrap bevel-raised"
+							>
 								{name(id)}
 								<Button
 									type="button"
 									variant="ghost"
 									size="icon-xs"
-									className="size-5 rounded-full hover:bg-background"
+									className="size-5"
 									aria-label={`Remove ${name(id)}`}
 									onClick={() => {
 										onChange(ids.filter((other) => other !== id));
 										triggerRef.current?.focus();
 									}}
 								>
-									<XIcon />
+									<CloseGlyph scale={1} />
 								</Button>
-							</Badge>
+							</span>
 						))}
 						<PopoverTrigger asChild>
 							<button
@@ -90,7 +91,7 @@ export function CategoriesSelect({
 								id={triggerId}
 								type="button"
 								aria-describedby={hintId}
-								className="flex h-7 min-w-40 flex-1 items-center justify-between gap-2 rounded-sm px-2 text-left text-sm outline-none"
+								className="flex h-7 min-w-40 flex-1 items-center justify-between gap-2 pl-1.5 text-left outline-none focus-visible:focus-dotted focus-visible:outline-offset-[-2px]"
 								onKeyDown={(event) => {
 									// Typing on it starts the search, as its placeholder says.
 									if (
@@ -106,10 +107,15 @@ export function CategoriesSelect({
 									}
 								}}
 							>
-								<span className="text-muted-foreground">
+								<span className="text-bevel-dark">
 									{ids.length === 0 ? "Type to find a Category" : null}
 								</span>
-								<ChevronDownIcon className="size-4 shrink-0 opacity-50" />
+								<span
+									aria-hidden="true"
+									className="flex h-7 w-7 shrink-0 items-center justify-center bg-material text-foreground bevel-raised"
+								>
+									<ArrowDownGlyph />
+								</span>
 							</button>
 						</PopoverTrigger>
 					</div>
@@ -158,16 +164,9 @@ export function CategoriesSelect({
 										>
 											<span
 												aria-hidden="true"
-												className={cn(
-													"flex size-4 shrink-0 items-center justify-center rounded-sm border",
-													picked
-														? "border-primary bg-primary"
-														: "border-foreground/30",
-												)}
+												className="flex size-[18px] shrink-0 items-center justify-center bg-canvas text-foreground bevel-status"
 											>
-												{picked ? (
-													<CheckIcon className="size-3 text-primary-foreground" />
-												) : null}
+												{picked ? <CheckGlyph scale={1.5} /> : null}
 											</span>
 											{choice.name}
 											{picked ? (

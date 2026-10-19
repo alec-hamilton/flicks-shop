@@ -149,3 +149,8 @@ export function formatRented({
 		? `Once, on ${last}`
 		: `${rentalCount.toLocaleString("en-GB")} times, last on ${last}`;
 }
+
+/** A page's title, as its window's title bar and the browser's tab show it: Overdue - 20th Century Flicks. */
+export function windowTitle(heading: string): string {
+	return `${heading} - 20th Century Flicks`;
+}

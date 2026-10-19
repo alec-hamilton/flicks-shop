@@ -3,17 +3,14 @@ import { cn } from "cn";
 import { Toggle as TogglePrimitive } from "radix-ui";
 import type * as React from "react";
 
+/** A button that stays down while it's on, filled with Windows 95's checkerboard. */
 const toggleVariants = cva(
-	"inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-[color,box-shadow] outline-none hover:bg-muted hover:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+	"inline-flex items-center justify-center gap-2 bg-material whitespace-nowrap text-foreground bevel-raised outline-none select-none focus-visible:focus-dotted active:bevel-pressed disabled:pointer-events-none disabled:etched-text data-[state=on]:dither data-[state=on]:bevel-pressed [&_svg]:pointer-events-none [&_svg]:shrink-0",
 	{
 		variants: {
 			variant: {
-				default:
-					"bg-transparent data-[state=on]:bg-accent data-[state=on]:text-accent-foreground",
-				// Picked in the primary colour, as the accent is too pale beside the outline to tell
-				// which is picked.
-				outline:
-					"border border-input bg-transparent shadow-xs hover:bg-accent hover:text-accent-foreground data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary/90 data-[state=on]:hover:text-primary-foreground",
+				default: "",
+				outline: "",
 			},
 			size: {
 				default: "h-9 min-w-9 px-2",

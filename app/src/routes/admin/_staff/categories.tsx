@@ -1,7 +1,7 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
-import { PageHeading } from "#/components/pageHeading";
+import { PageNote } from "#/components/pageNote";
 import { Button } from "#/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "#/components/ui/card";
 import {
@@ -25,7 +25,7 @@ import {
 	TableRow,
 } from "#/components/ui/table";
 import { useStaffFn } from "#/components/useStaffFn";
-import { formatTitleCount } from "#/lib/format";
+import { formatTitleCount, windowTitle } from "#/lib/format";
 import {
 	addCategory,
 	categories,
@@ -43,6 +43,17 @@ import type {
  */
 export const Route = createFileRoute("/admin/_staff/categories")({
 	loader: () => categories(),
+	head: ({ loaderData }) => ({
+		meta: [
+			{
+				title: windowTitle(
+					loaderData?.length === 1
+						? "1 Category"
+						: `${loaderData?.length ?? 0} Categories`,
+				),
+			},
+		],
+	}),
 	component: Categories,
 });
 
@@ -51,46 +62,44 @@ function Categories() {
 
 	return (
 		<div className="space-y-4">
-			<PageHeading aside="By name. Titles are put in Categories on the Title form.">
-				{listed.length === 1 ? "1 Category" : `${listed.length} Categories`}
-			</PageHeading>
+			<PageNote>
+				By name. Titles are put in Categories on the Title form.
+			</PageNote>
 			<AddCategory />
 			{listed.length === 0 ? (
 				<p className="text-muted-foreground">
 					The catalogue has no Categories.
 				</p>
 			) : (
-				<div className="rounded-md border bg-card">
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Category</TableHead>
-								<TableHead className="text-right">Titles in it</TableHead>
-								<TableHead>
-									<span className="sr-only">Actions</span>
-								</TableHead>
+				<Table>
+					<TableHeader>
+						<TableRow>
+							<TableHead>Category</TableHead>
+							<TableHead className="text-right">Titles in it</TableHead>
+							<TableHead>
+								<span className="sr-only">Actions</span>
+							</TableHead>
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{listed.map((category) => (
+							<TableRow key={category.id}>
+								<TableCell className="whitespace-normal">
+									{category.name}
+								</TableCell>
+								<TableCell className="text-right tabular-nums">
+									{category.titleCount.toLocaleString("en-GB")}
+								</TableCell>
+								<TableCell>
+									<div className="flex justify-end gap-2">
+										<RenameCategory category={category} />
+										<DeleteCategory category={category} />
+									</div>
+								</TableCell>
 							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{listed.map((category) => (
-								<TableRow key={category.id}>
-									<TableCell className="whitespace-normal">
-										{category.name}
-									</TableCell>
-									<TableCell className="text-right tabular-nums">
-										{category.titleCount.toLocaleString("en-GB")}
-									</TableCell>
-									<TableCell>
-										<div className="flex justify-end gap-2">
-											<RenameCategory category={category} />
-											<DeleteCategory category={category} />
-										</div>
-									</TableCell>
-								</TableRow>
-							))}
-						</TableBody>
-					</Table>
-				</div>
+						))}
+					</TableBody>
+				</Table>
 			)}
 		</div>
 	);

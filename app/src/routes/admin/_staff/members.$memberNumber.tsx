@@ -4,13 +4,8 @@ import { z } from "zod";
 import { writtenOn } from "#/components/notes";
 import { Alert, AlertDescription } from "#/components/ui/alert";
 import { Badge } from "#/components/ui/badge";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "#/components/ui/card";
+import { Button } from "#/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "#/components/ui/card";
 import {
 	Table,
 	TableBody,
@@ -30,6 +25,7 @@ import {
 	formatShortDay,
 	memberNameOrNumber,
 	phonesOf,
+	windowTitle,
 } from "#/lib/format";
 import { parseMemberNumber } from "#/lib/memberNumber";
 import { cn } from "#/lib/utils";
@@ -60,6 +56,15 @@ export const Route = createFileRoute("/admin/_staff/members/$memberNumber")({
 		}
 		return page;
 	},
+	head: ({ loaderData }) => ({
+		meta: [
+			{
+				title: windowTitle(
+					loaderData ? memberNameOrNumber(loaderData) : "No such Member",
+				),
+			},
+		],
+	}),
 	component: MemberPage,
 	notFoundComponent: NoSuchMember,
 });
@@ -84,21 +89,13 @@ function MemberPage() {
 				onBalanceEntries={() => setTab("balanceEntries")}
 			/>
 
-			<Tabs
-				value={tab}
-				onValueChange={(value) => setTab(value as MemberTab)}
-				className="gap-5"
-			>
-				<TabsList variant="line" className="w-full justify-start border-b">
-					<TabsTrigger value="visit" className="flex-none px-3.5">
-						Visit
-					</TabsTrigger>
-					<TabsTrigger value="rentalHistory" className="flex-none px-3.5">
+			<Tabs value={tab} onValueChange={(value) => setTab(value as MemberTab)}>
+				<TabsList>
+					<TabsTrigger value="visit">Visit</TabsTrigger>
+					<TabsTrigger value="rentalHistory">
 						Rental history ({member.rentalHistory.length})
 					</TabsTrigger>
-					<TabsTrigger value="balanceEntries" className="flex-none px-3.5">
-						Balance entries
-					</TabsTrigger>
+					<TabsTrigger value="balanceEntries">Balance entries</TabsTrigger>
 				</TabsList>
 
 				{/* Always mounted, only hidden, so a visit in progress survives a look at the records. */}
@@ -162,12 +159,11 @@ function MemberHeader({
 		// The visit's columns, so the Balance is as wide as what's beside the visit.
 		<header className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
 			<div className="min-w-0 space-y-1.5">
-				<p className="text-sm text-muted-foreground">
+				<p>
 					Member {member.memberNumber}
 					{member.joinDate ? <> · joined {formatDay(member.joinDate)}</> : null}
 				</p>
-				<h1 className="text-3xl font-bold">{memberNameOrNumber(member)}</h1>
-				<p className="flex flex-wrap gap-x-6 gap-y-1 text-muted-foreground">
+				<p className="flex flex-wrap gap-x-6 gap-y-1">
 					<span>
 						{member.address
 							? formatAddressOnOneLine(member.address)
@@ -186,27 +182,22 @@ function MemberHeader({
 					<Link
 						to="/admin/members/$memberNumber/edit"
 						params={{ memberNumber: String(member.memberNumber) }}
-						className="text-foreground underline underline-offset-4"
 					>
 						Edit details
 					</Link>
 				</p>
 			</div>
-			<Card className="gap-2 py-4">
-				<CardHeader className="px-5">
-					<CardDescription>Balance</CardDescription>
-					<CardTitle className="text-2xl tabular-nums">
-						{formatBalance(member.balance)}
-					</CardTitle>
+			<Card className="gap-2">
+				<CardHeader>
+					<CardTitle>Balance</CardTitle>
 				</CardHeader>
-				<CardContent className="px-5">
-					<button
-						type="button"
-						onClick={onBalanceEntries}
-						className="text-sm underline underline-offset-4"
-					>
+				<CardContent className="space-y-2">
+					<p className="font-bold tabular-nums">
+						{formatBalance(member.balance)}
+					</p>
+					<Button variant="link" type="button" onClick={onBalanceEntries}>
 						Balance entries
-					</button>
+					</Button>
 				</CardContent>
 			</Card>
 		</header>
@@ -316,60 +307,58 @@ function RentalHistory({
 			{rentals.length === 0 ? (
 				<p className="text-muted-foreground">No Rentals yet.</p>
 			) : (
-				<div className="rounded-md border bg-card">
-					<Table className="[&_td]:align-top">
-						<TableHeader>
-							<TableRow>
-								<TableHead>Out</TableHead>
-								<TableHead>Title</TableHead>
-								<TableHead>Copy label</TableHead>
-								<TableHead>Due</TableHead>
-								<TableHead>Ended</TableHead>
-								<TableHead>How it ended</TableHead>
+				<Table className="[&_td]:align-top">
+					<TableHeader>
+						<TableRow>
+							<TableHead>Out</TableHead>
+							<TableHead>Title</TableHead>
+							<TableHead>Copy label</TableHead>
+							<TableHead>Due</TableHead>
+							<TableHead>Ended</TableHead>
+							<TableHead>How it ended</TableHead>
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{rentals.map((rental, index) => (
+							// The Rentals never change order on the page, so their places are their keys.
+							// biome-ignore lint/suspicious/noArrayIndexKey: see above
+							<TableRow key={index}>
+								<TableCell>{formatShortDay(rental.outDate)}</TableCell>
+								<TableCell className="min-w-48 whitespace-normal">
+									{rental.titleName}
+									{rental.notes.map((note, noteIndex) => (
+										<p
+											// biome-ignore lint/suspicious/noArrayIndexKey: as for the Rentals
+											key={noteIndex}
+											className="whitespace-pre-line text-muted-foreground"
+										>
+											{note.text}
+										</p>
+									))}
+								</TableCell>
+								<TableCell>{rental.copyLabel ?? "Unknown"}</TableCell>
+								<TableCell>
+									{rental.dueDate ? formatShortDay(rental.dueDate) : "None"}
+								</TableCell>
+								<TableCell>
+									{rental.ending === "returned" && rental.returnedDate
+										? formatShortDay(rental.returnedDate)
+										: null}
+								</TableCell>
+								<TableCell>
+									<RentalEnding
+										rental={rental}
+										overdueDays={
+											rental.copyLabel === null
+												? undefined
+												: overdue.get(rental.copyLabel)?.days
+										}
+									/>
+								</TableCell>
 							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{rentals.map((rental, index) => (
-								// The Rentals never change order on the page, so their places are their keys.
-								// biome-ignore lint/suspicious/noArrayIndexKey: see above
-								<TableRow key={index}>
-									<TableCell>{formatShortDay(rental.outDate)}</TableCell>
-									<TableCell className="min-w-48 whitespace-normal">
-										{rental.titleName}
-										{rental.notes.map((note, noteIndex) => (
-											<p
-												// biome-ignore lint/suspicious/noArrayIndexKey: as for the Rentals
-												key={noteIndex}
-												className="whitespace-pre-line text-muted-foreground"
-											>
-												{note.text}
-											</p>
-										))}
-									</TableCell>
-									<TableCell>{rental.copyLabel ?? "Unknown"}</TableCell>
-									<TableCell>
-										{rental.dueDate ? formatShortDay(rental.dueDate) : "None"}
-									</TableCell>
-									<TableCell>
-										{rental.ending === "returned" && rental.returnedDate
-											? formatShortDay(rental.returnedDate)
-											: null}
-									</TableCell>
-									<TableCell>
-										<RentalEnding
-											rental={rental}
-											overdueDays={
-												rental.copyLabel === null
-													? undefined
-													: overdue.get(rental.copyLabel)?.days
-											}
-										/>
-									</TableCell>
-								</TableRow>
-							))}
-						</TableBody>
-					</Table>
-				</div>
+						))}
+					</TableBody>
+				</Table>
 			)}
 		</section>
 	);
@@ -426,41 +415,39 @@ function BalanceEntries({ entries }: { entries: BalanceEntry[] }) {
 			{entries.length === 0 ? (
 				<p className="text-muted-foreground">No Balance entries.</p>
 			) : (
-				<div className="rounded-md border bg-card">
-					<Table className="[&_td]:align-top">
-						<TableHeader>
-							<TableRow>
-								<TableHead>Date</TableHead>
-								<TableHead>Entry</TableHead>
-								<TableHead>What for</TableHead>
-								<TableHead className="text-right">Amount</TableHead>
-								<TableHead className="text-right">Balance</TableHead>
+				<Table className="[&_td]:align-top">
+					<TableHeader>
+						<TableRow>
+							<TableHead>Date</TableHead>
+							<TableHead>Entry</TableHead>
+							<TableHead>What for</TableHead>
+							<TableHead className="text-right">Amount</TableHead>
+							<TableHead className="text-right">Balance</TableHead>
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{entries.map((entry, index) => (
+							// The entries never change order on the page, so their places are their keys.
+							<TableRow
+								// biome-ignore lint/suspicious/noArrayIndexKey: see above
+								key={index}
+								className={cn(index === 0 && "font-semibold")}
+							>
+								<TableCell>{formatShortDay(entry.date)}</TableCell>
+								<TableCell>{entryName(entry)}</TableCell>
+								<TableCell className="min-w-48 whitespace-normal">
+									<EntryFor entry={entry} />
+								</TableCell>
+								<TableCell className="text-right tabular-nums">
+									{formatPenceChange(entry.amountPence)}
+								</TableCell>
+								<TableCell className="text-right tabular-nums">
+									{formatBalance(entry.balanceAfter)}
+								</TableCell>
 							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{entries.map((entry, index) => (
-								// The entries never change order on the page, so their places are their keys.
-								<TableRow
-									// biome-ignore lint/suspicious/noArrayIndexKey: see above
-									key={index}
-									className={cn(index === 0 && "font-semibold")}
-								>
-									<TableCell>{formatShortDay(entry.date)}</TableCell>
-									<TableCell>{entryName(entry)}</TableCell>
-									<TableCell className="min-w-48 whitespace-normal">
-										<EntryFor entry={entry} />
-									</TableCell>
-									<TableCell className="text-right tabular-nums">
-										{formatPenceChange(entry.amountPence)}
-									</TableCell>
-									<TableCell className="text-right tabular-nums">
-										{formatBalance(entry.balanceAfter)}
-									</TableCell>
-								</TableRow>
-							))}
-						</TableBody>
-					</Table>
-				</div>
+						))}
+					</TableBody>
+				</Table>
 			)}
 		</section>
 	);

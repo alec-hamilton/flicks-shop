@@ -1,6 +1,5 @@
 import { useForm } from "@tanstack/react-form";
 import { Link } from "@tanstack/react-router";
-import { XIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Alert, AlertDescription } from "#/components/ui/alert";
 import { Badge } from "#/components/ui/badge";
@@ -29,6 +28,7 @@ import {
 	FieldError,
 	FieldLabel,
 } from "#/components/ui/field";
+import { CloseGlyph } from "#/components/ui/glyphs";
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "#/components/ui/radio-group";
@@ -799,7 +799,7 @@ function RemoveButton({
 			aria-label={`Remove ${copyLabel}`}
 			onClick={onRemove}
 		>
-			<XIcon />
+			<CloseGlyph scale={1.5} />
 		</Button>
 	);
 }
@@ -836,13 +836,8 @@ function VisitLine({
 
 	if (refusal?.refused === "out" || refusal?.refused === "notInStock") {
 		return (
-			<TableRow
-				className={
-					refusal.refused === "out"
-						? "bg-muted/60 hover:bg-muted/60"
-						: "bg-destructive/10 hover:bg-destructive/10"
-				}
-			>
+			// A problem line stands out from the white list in the window's own colour.
+			<TableRow className="bg-material">
 				<TableCell colSpan={6} className="py-3 whitespace-normal">
 					<div className="flex items-start justify-between gap-3">
 						<div className="min-w-0 space-y-2">
@@ -1068,7 +1063,7 @@ function UnknownLabel({
 }) {
 	const { title } = label;
 	return (
-		<TableRow className="bg-muted/60 hover:bg-muted/60">
+		<TableRow className="bg-material">
 			<TableCell colSpan={6} className="py-3 whitespace-normal">
 				<div role="alert" className="flex items-start justify-between gap-3">
 					<div className="min-w-0 space-y-2">

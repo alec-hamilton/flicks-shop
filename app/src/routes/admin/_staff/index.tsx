@@ -1,7 +1,7 @@
 import { useForm } from "@tanstack/react-form";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
-import { PageHeading } from "#/components/pageHeading";
+import { PageNote } from "#/components/pageNote";
 import { Alert, AlertDescription } from "#/components/ui/alert";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
@@ -28,7 +28,12 @@ import {
 	TableRow,
 } from "#/components/ui/table";
 import { useStaffFn } from "#/components/useStaffFn";
-import { formatAddressOnOneLine, formatDay, memberName } from "#/lib/format";
+import {
+	formatAddressOnOneLine,
+	formatDay,
+	memberName,
+	windowTitle,
+} from "#/lib/format";
 import { cn } from "#/lib/utils";
 import { changeCopyState } from "#/server/staff/copies";
 import { findCopyOut, today } from "#/server/staff/counter";
@@ -46,6 +51,7 @@ import { findMember } from "#/server/staff/members";
  */
 export const Route = createFileRoute("/admin/_staff/")({
 	loader: async () => ({ today: await today() }),
+	head: () => ({ meta: [{ title: windowTitle("Counter") }] }),
 	component: Home,
 });
 
@@ -61,7 +67,7 @@ function Home() {
 
 	return (
 		<div className="space-y-6">
-			<PageHeading aside={formatDay(loaded.today)}>Counter</PageHeading>
+			<PageNote>{formatDay(loaded.today)}</PageNote>
 			<div className="grid grid-cols-[repeat(auto-fit,minmax(min(340px,100%),1fr))] items-start gap-6">
 				<FindMember results={results} onResults={setResults} />
 				<ReturnCopy />
@@ -441,57 +447,50 @@ function Matches({
 			<h2 id="matches" className="text-xl font-semibold">
 				{members.length} Members match “{query}”
 			</h2>
-			<div className="rounded-md border bg-card">
-				<Table>
-					<TableHeader>
-						<TableRow>
-							<TableHead>Member no.</TableHead>
-							<TableHead>Name</TableHead>
-							<TableHead>Address</TableHead>
-							<TableHead>Phone</TableHead>
-						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{members.map((member) => {
-							const link = {
-								to: "/admin/members/$memberNumber",
-								params: { memberNumber: String(member.memberNumber) },
-								className: "font-medium underline underline-offset-4",
-							} as const;
-							const name = memberName(member);
-							return (
-								<TableRow
-									key={member.memberNumber}
-									className="[&>td]:align-top"
-								>
-									<TableCell>
-										<Link {...link}>{member.memberNumber}</Link>
-									</TableCell>
-									<TableCell className="whitespace-normal">
-										{name ? <Link {...link}>{name}</Link> : <None />}
-									</TableCell>
-									<TableCell className="whitespace-normal">
-										{member.address ? (
-											formatAddressOnOneLine(member.address)
-										) : (
-											<None />
-										)}
-									</TableCell>
-									<TableCell>
-										{member.phones.length > 0 ? (
-											member.phones.map((phone) => (
-												<div key={phone}>{phone}</div>
-											))
-										) : (
-											<None />
-										)}
-									</TableCell>
-								</TableRow>
-							);
-						})}
-					</TableBody>
-				</Table>
-			</div>
+			<Table>
+				<TableHeader>
+					<TableRow>
+						<TableHead>Member no.</TableHead>
+						<TableHead>Name</TableHead>
+						<TableHead>Address</TableHead>
+						<TableHead>Phone</TableHead>
+					</TableRow>
+				</TableHeader>
+				<TableBody>
+					{members.map((member) => {
+						const link = {
+							to: "/admin/members/$memberNumber",
+							params: { memberNumber: String(member.memberNumber) },
+							className: "font-medium underline underline-offset-4",
+						} as const;
+						const name = memberName(member);
+						return (
+							<TableRow key={member.memberNumber} className="[&>td]:align-top">
+								<TableCell>
+									<Link {...link}>{member.memberNumber}</Link>
+								</TableCell>
+								<TableCell className="whitespace-normal">
+									{name ? <Link {...link}>{name}</Link> : <None />}
+								</TableCell>
+								<TableCell className="whitespace-normal">
+									{member.address ? (
+										formatAddressOnOneLine(member.address)
+									) : (
+										<None />
+									)}
+								</TableCell>
+								<TableCell>
+									{member.phones.length > 0 ? (
+										member.phones.map((phone) => <div key={phone}>{phone}</div>)
+									) : (
+										<None />
+									)}
+								</TableCell>
+							</TableRow>
+						);
+					})}
+				</TableBody>
+			</Table>
 		</section>
 	);
 }

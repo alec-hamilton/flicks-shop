@@ -1,7 +1,8 @@
 import { cn } from "cn";
-import { ChevronDownIcon } from "lucide-react";
 import type * as React from "react";
+import { ArrowDownGlyph } from "#/components/ui/glyphs";
 
+/** The browser's own select, drawn as a Windows 95 drop-down list: a white field and its arrow button. */
 function NativeSelect({
 	className,
 	size = "default",
@@ -9,25 +10,25 @@ function NativeSelect({
 }: Omit<React.ComponentProps<"select">, "size"> & { size?: "sm" | "default" }) {
 	return (
 		<div
-			className="group/native-select relative w-fit has-[select:disabled]:opacity-50"
+			className="group/native-select relative w-fit"
 			data-slot="native-select-wrapper"
 		>
 			<select
 				data-slot="native-select"
 				data-size={size}
 				className={cn(
-					"h-9 w-full min-w-0 appearance-none rounded-md border border-input bg-transparent px-3 py-2 pr-9 text-sm shadow-xs transition-[color,box-shadow] outline-none selection:bg-primary selection:text-primary-foreground placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed data-[size=sm]:h-8 data-[size=sm]:py-1 dark:bg-input/30 dark:hover:bg-input/50",
-					"focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
-					"aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40",
+					"h-9 w-full min-w-0 appearance-none bg-canvas py-1 pr-10 pl-2.5 text-foreground bevel-field outline-none focus-visible:focus-dotted focus-visible:outline-offset-[-6px] disabled:pointer-events-none disabled:bg-material disabled:etched-text data-[size=sm]:h-8",
 					className,
 				)}
 				{...props}
 			/>
-			<ChevronDownIcon
-				className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-muted-foreground opacity-50 select-none"
+			<span
+				className="pointer-events-none absolute inset-y-1 right-1 flex w-7 items-center justify-center bg-material text-foreground bevel-raised select-none group-has-[select:disabled]/native-select:text-bevel-dark"
 				aria-hidden="true"
 				data-slot="native-select-icon"
-			/>
+			>
+				<ArrowDownGlyph />
+			</span>
 		</div>
 	);
 }
@@ -39,7 +40,7 @@ function NativeSelectOption({
 	return (
 		<option
 			data-slot="native-select-option"
-			className={cn("bg-[Canvas] text-[CanvasText]", className)}
+			className={cn("bg-canvas text-foreground", className)}
 			{...props}
 		/>
 	);
@@ -52,7 +53,7 @@ function NativeSelectOptGroup({
 	return (
 		<optgroup
 			data-slot="native-select-optgroup"
-			className={cn("bg-[Canvas] text-[CanvasText]", className)}
+			className={cn("bg-canvas text-foreground", className)}
 			{...props}
 		/>
 	);

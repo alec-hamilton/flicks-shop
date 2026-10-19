@@ -1,22 +1,32 @@
+import { Mplayer10 } from "@react95/icons/Mplayer10";
 import {
 	createFileRoute,
 	Link,
 	Outlet,
 	redirect,
 	useLocation,
+	useRouterState,
 } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { DownloadCatalogueSpreadsheet } from "#/components/catalogueSpreadsheet";
-import { Badge } from "#/components/ui/badge";
+import { buttonVariants } from "#/components/ui/button";
+import { Separator } from "#/components/ui/separator";
 import { Toaster } from "#/components/ui/sonner";
+import {
+	StatusBar,
+	StatusBarPanel,
+	TitleBar,
+	Window,
+	WindowControls,
+} from "#/components/ui/window";
 import { cn } from "#/lib/utils";
 import { currentStaff } from "#/server/staff/currentStaff";
 import { listCounts } from "#/server/staff/lists";
 import { isStaffRefusal } from "#/server/staff/refusal";
 
 /**
- * Every Staff page. Sends anyone the admin won't serve to the signed-out page: a convenience,
- * since every Staff function refuses them anyway.
+ * Every Staff page, in one window on the desktop. Sends anyone the admin won't serve to the
+ * signed-out page: a convenience, since every Staff function refuses them anyway.
  */
 export const Route = createFileRoute("/admin/_staff")({
 	beforeLoad: async () => {
@@ -46,76 +56,97 @@ function StaffLayout() {
 	const { staff } = Route.useRouteContext();
 	const { counts } = Route.useLoaderData();
 	const { pathname } = useLocation();
+	// Each page's route sets its title in its head, for the browser's tab; the title bar shows the
+	// same, as the page's h1. The deepest route's title wins, as it does for the tab.
+	const title = useRouterState({
+		select: (state) =>
+			state.matches
+				.flatMap((match) => match.meta ?? [])
+				.reverse()
+				.find((tag) => tag?.title)?.title ?? "20th Century Flicks",
+	});
 	const under = (...paths: string[]) =>
 		paths.some((path) => pathname === path || pathname.startsWith(`${path}/`));
 	return (
 		<>
-			<header className="border-b bg-[var(--header-bg)]">
-				<div className="mx-auto flex max-w-[1232px] flex-wrap items-center gap-x-6 gap-y-2 px-6 py-2.5">
-					<Link to="/admin" className="text-lg font-bold no-underline">
-						20th Century Flicks
-					</Link>
-					<nav aria-label="Main" className="flex flex-wrap gap-1">
-						<NavItem
-							to="/admin"
-							current={
-								pathname.replace(/\/$/, "") === "/admin" ||
-								under("/admin/members")
-							}
-						>
-							Counter
-						</NavItem>
-						<NavItem
-							to="/admin/titles"
-							current={under("/admin/titles", "/admin/copies")}
-						>
-							Titles
-						</NavItem>
-						<NavItem
-							to="/admin/categories"
-							current={under("/admin/categories")}
-						>
-							Categories
-						</NavItem>
-						<NavItem
-							to="/admin/overdue"
-							current={under("/admin/overdue")}
-							count={counts?.overdue}
-							countVariant="overdue"
-						>
-							Overdue
-						</NavItem>
-						<NavItem
-							to="/admin/missing"
-							current={under("/admin/missing")}
-							count={counts?.missing}
-							countVariant="secondary"
-						>
-							Missing
-						</NavItem>
-					</nav>
-					<div className="ml-auto flex flex-wrap items-center gap-4">
-						<DownloadCatalogueSpreadsheet label="Catalogue CSV" size="sm" />
-						<span className="text-sm text-muted-foreground">
-							Signed in as {staff.name}
-						</span>
+			<Window className="h-dvh w-full max-w-[1232px]">
+				<TitleBar>
+					<Mplayer10
+						variant="16x16_4"
+						width={24}
+						height={24}
+						aria-hidden="true"
+						className="shrink-0"
+					/>
+					<h1 className="min-w-0 flex-1 truncate">{title}</h1>
+					<WindowControls />
+				</TitleBar>
+				<nav
+					aria-label="Main"
+					className="flex shrink-0 flex-wrap items-center gap-1 px-0.5 py-1"
+				>
+					<NavItem
+						to="/admin"
+						current={
+							pathname.replace(/\/$/, "") === "/admin" ||
+							under("/admin/members")
+						}
+					>
+						Counter
+					</NavItem>
+					<NavItem
+						to="/admin/titles"
+						current={under("/admin/titles", "/admin/copies")}
+					>
+						Titles
+					</NavItem>
+					<NavItem to="/admin/categories" current={under("/admin/categories")}>
+						Categories
+					</NavItem>
+					<NavItem
+						to="/admin/overdue"
+						current={under("/admin/overdue")}
+						count={counts?.overdue}
+						countClassName="text-overdue"
+					>
+						Overdue
+					</NavItem>
+					<NavItem
+						to="/admin/missing"
+						current={under("/admin/missing")}
+						count={counts?.missing}
+					>
+						Missing
+					</NavItem>
+					<div className="ml-auto">
+						<DownloadCatalogueSpreadsheet label="Catalogue CSV" />
 					</div>
-				</div>
-			</header>
-			<main className="mx-auto max-w-[1232px] px-6 py-6">
-				<Outlet />
-			</main>
+				</nav>
+				<Separator />
+				<main
+					id="window-content"
+					data-scroll-restoration-id="window-content"
+					className="min-h-0 flex-1 overflow-y-auto px-3 py-4"
+				>
+					<Outlet />
+				</main>
+				<StatusBar>
+					<StatusBarPanel className="flex-1">
+						Signed in as {staff.name}
+					</StatusBarPanel>
+				</StatusBar>
+			</Window>
 			<Toaster position="bottom-right" closeButton />
 		</>
 	);
 }
 
-/** One of the nav's pages, filled in while Staff are on it or a page under it. */
+/** One of the nav's pages, a toolbar button that stays down while Staff are on it or a page under it. */
 function NavItem({
 	to,
 	current,
 	count,
-	countVariant,
+	countClassName,
 	children,
 }: {
 	to:
@@ -127,8 +158,8 @@ function NavItem({
 	current: boolean;
 	/** How long the page's list is, if it has one and it's known. */
 	count?: number;
-	/** The count's Badge: Overdue's own colour for Overdue, muted for the rest. */
-	countVariant?: "overdue" | "secondary";
+	/** The count's colour: Overdue's own for Overdue, the text's for the rest. */
+	countClassName?: string;
 	children: ReactNode;
 }) {
 	return (
@@ -139,17 +170,15 @@ function NavItem({
 			activeProps={{}}
 			aria-current={current ? "page" : undefined}
 			className={cn(
-				"inline-flex h-9 items-center gap-2 rounded-md px-3 text-sm font-medium no-underline",
-				current
-					? "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground"
-					: "text-foreground hover:bg-muted hover:text-foreground",
+				buttonVariants({ variant: current ? "pressed" : "outline" }),
+				"text-foreground no-underline",
 			)}
 		>
 			{children}
 			{count !== undefined ? (
-				<Badge variant={countVariant} className="tabular-nums">
-					{count}
-				</Badge>
+				<span>
+					(<span className={cn("tabular-nums", countClassName)}>{count}</span>)
+				</span>
 			) : null}
 		</Link>
 	);

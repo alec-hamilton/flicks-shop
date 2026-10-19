@@ -34,6 +34,7 @@ import {
 	formatShortDay,
 	formatTerms,
 	memberName,
+	windowTitle,
 } from "#/lib/format";
 import { changeCopyState, copyPage, removeCopy } from "#/server/staff/copies";
 import type {
@@ -67,6 +68,15 @@ export const Route = createFileRoute("/admin/_staff/copies/$copyLabel")({
 		}
 		return page;
 	},
+	head: ({ loaderData, params }) => ({
+		meta: [
+			{
+				title: windowTitle(
+					loaderData ? loaderData.copyLabel : `No Copy ${params.copyLabel}`,
+				),
+			},
+		],
+	}),
 	component: CopyPage,
 	notFoundComponent: NoSuchCopy,
 });
@@ -104,7 +114,6 @@ function CopyPage() {
 					· {choiceName(copy.release.format)}
 				</Eyebrow>
 				<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-					<h1 className="text-3xl font-bold">{copy.copyLabel}</h1>
 					<Badge variant={copyStateVariant(copy.copyState.code)}>
 						{copy.copyState.description}
 					</Badge>

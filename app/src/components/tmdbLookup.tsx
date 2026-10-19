@@ -204,8 +204,8 @@ function LookupFound({
 			) : (
 				<ul
 					aria-label="What TMDB has"
-					// Out by its padding, which keeps the rows' focus rings in view.
-					className="-mx-1 max-h-[28rem] max-w-[calc(48rem+0.5rem)] space-y-1.5 overflow-y-auto p-1"
+					// A Windows 95 list box: white, sunk into the window, scrolling inside itself.
+					className="max-h-[28rem] max-w-[48rem] overflow-y-auto bg-canvas p-1 bevel-field"
 				>
 					{lookup.candidates.map((candidate) => {
 						const picked =
@@ -224,9 +224,9 @@ function LookupFound({
 										}
 									}}
 									className={cn(
-										"flex w-full items-start gap-3 rounded-md border bg-background p-2 text-left transition-colors outline-none hover:border-primary disabled:cursor-wait",
-										"focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
-										picked && "border-primary bg-muted/60",
+										"flex w-full items-start gap-3 p-2 text-left outline-none focus-visible:focus-dotted focus-visible:outline-offset-[-2px] disabled:cursor-wait",
+										// Highlighted as a Windows 95 list highlights the row picked.
+										picked && "bg-title-bar text-title-bar-foreground",
 									)}
 								>
 									<Poster path={candidate.posterPath} />
@@ -235,9 +235,7 @@ function LookupFound({
 											{matchName(candidate)}
 										</span>
 										{candidate.overview ? (
-											<span className="line-clamp-2 text-sm text-muted-foreground">
-												{candidate.overview}
-											</span>
+											<span className="line-clamp-2">{candidate.overview}</span>
 										) : null}
 									</span>
 									{picked || picking === candidate ? (
@@ -280,9 +278,9 @@ function Poster({ path }: { path: string | null }) {
 			alt=""
 			width={46}
 			height={69}
-			className="h-[69px] w-[46px] shrink-0 rounded-sm object-cover"
+			className="h-[69px] w-[46px] shrink-0 object-cover"
 		/>
 	) : (
-		<span className="block h-[69px] w-[46px] shrink-0 rounded-sm bg-muted" />
+		<span className="block h-[69px] w-[46px] shrink-0 bevel-status" />
 	);
 }

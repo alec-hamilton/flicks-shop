@@ -1,5 +1,4 @@
 import { type AnyFieldApi, useForm } from "@tanstack/react-form";
-import { XIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { CategoriesSelect } from "#/components/categoriesSelect";
 import { problemWith, TextField } from "#/components/textField";
@@ -18,6 +17,7 @@ import {
 	FieldLegend,
 	FieldSet,
 } from "#/components/ui/field";
+import { CloseGlyph } from "#/components/ui/glyphs";
 import {
 	NativeSelect,
 	NativeSelectOption,
@@ -418,10 +418,10 @@ function Poster({ path }: { path: string | null }) {
 			alt=""
 			width={185}
 			height={278}
-			className="aspect-[2/3] h-auto w-full max-w-[220px] rounded-md border object-cover"
+			className="aspect-[2/3] h-auto w-full max-w-[220px] border object-cover"
 		/>
 	) : (
-		<div className="flex aspect-[2/3] w-full max-w-[220px] items-center justify-center rounded-md border border-dashed bg-muted/60 text-sm text-muted-foreground">
+		<div className="flex aspect-[2/3] w-full max-w-[220px] items-center justify-center bevel-status">
 			Poster from TMDB
 		</div>
 	);
@@ -490,7 +490,7 @@ function CountriesField({
 									onChange(codes.filter((other) => other !== choice.code))
 								}
 							>
-								<XIcon />
+								<CloseGlyph scale={1} />
 							</Button>
 						</li>
 					))}

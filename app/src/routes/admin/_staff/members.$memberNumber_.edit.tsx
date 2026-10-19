@@ -5,10 +5,9 @@ import {
 	useNavigate,
 } from "@tanstack/react-router";
 import { MemberForm } from "#/components/memberForm";
-import { PageHeading } from "#/components/pageHeading";
 import { Button } from "#/components/ui/button";
 import { useStaffFn } from "#/components/useStaffFn";
-import { memberNameOrNumber } from "#/lib/format";
+import { memberNameOrNumber, windowTitle } from "#/lib/format";
 import { parseMemberNumber } from "#/lib/memberNumber";
 import { memberPage, updateMember } from "#/server/staff/members";
 
@@ -27,6 +26,15 @@ export const Route = createFileRoute(
 		}
 		return page;
 	},
+	head: ({ loaderData }) => ({
+		meta: [
+			{
+				title: windowTitle(
+					loaderData ? memberNameOrNumber(loaderData) : "No such Member",
+				),
+			},
+		],
+	}),
 	component: EditMember,
 	notFoundComponent: NoSuchMember,
 });
@@ -47,7 +55,6 @@ function EditMember() {
 
 	return (
 		<article className="space-y-6">
-			<PageHeading>{memberNameOrNumber(member)}</PageHeading>
 			<MemberForm
 				member={{
 					memberNumber: member.memberNumber,

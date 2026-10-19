@@ -2,7 +2,7 @@ import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
 import { NeverReturnedForm } from "#/components/neverReturned";
-import { PageHeading } from "#/components/pageHeading";
+import { PageNote } from "#/components/pageNote";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import { Dialog, DialogContent, DialogTrigger } from "#/components/ui/dialog";
@@ -23,6 +23,7 @@ import {
 	memberName,
 	memberNameOrNumber,
 	phonesOf,
+	windowTitle,
 } from "#/lib/format";
 import type { NeverReturnedEnding } from "#/lib/visit";
 import { confirmVisit } from "#/server/staff/counter";
@@ -38,6 +39,17 @@ import { mostOverdueFeePence } from "#/server/staff/rentalTerms";
  */
 export const Route = createFileRoute("/admin/_staff/overdue")({
 	loader: () => overdueRentals(),
+	head: ({ loaderData }) => ({
+		meta: [
+			{
+				title: windowTitle(
+					loaderData?.length === 1
+						? "1 Overdue Rental"
+						: `${loaderData?.length ?? 0} Overdue Rentals`,
+				),
+			},
+		],
+	}),
 	component: OverdueRentals,
 });
 
@@ -46,43 +58,36 @@ function OverdueRentals() {
 
 	return (
 		<div className="space-y-4">
-			<PageHeading
-				aside={
-					rentals.length === 0
-						? undefined
-						: `Longest Overdue first. Fee so far: 1 free day, then the Rental's overdue rate a day, up to £${mostOverdueFeePence / 100}.`
-				}
-			>
-				{rentals.length === 1
-					? "1 Overdue Rental"
-					: `${rentals.length} Overdue Rentals`}
-			</PageHeading>
+			{rentals.length === 0 ? null : (
+				<PageNote>
+					Longest Overdue first. Fee so far: 1 free day, then the Rental's
+					overdue rate a day, up to £{mostOverdueFeePence / 100}.
+				</PageNote>
+			)}
 			{rentals.length === 0 ? (
 				<p className="text-muted-foreground">No Rentals are Overdue.</p>
 			) : (
-				<div className="rounded-md border bg-card">
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead className="text-right">Days Overdue</TableHead>
-								<TableHead>Due</TableHead>
-								<TableHead>Title</TableHead>
-								<TableHead>Copy label</TableHead>
-								<TableHead>Member</TableHead>
-								<TableHead>Contact</TableHead>
-								<TableHead className="text-right">Fee so far</TableHead>
-								<TableHead>
-									<span className="sr-only">Actions</span>
-								</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{rentals.map((rental) => (
-								<Row key={rental.copyLabel} rental={rental} />
-							))}
-						</TableBody>
-					</Table>
-				</div>
+				<Table>
+					<TableHeader>
+						<TableRow>
+							<TableHead className="text-right">Days Overdue</TableHead>
+							<TableHead>Due</TableHead>
+							<TableHead>Title</TableHead>
+							<TableHead>Copy label</TableHead>
+							<TableHead>Member</TableHead>
+							<TableHead>Contact</TableHead>
+							<TableHead className="text-right">Fee so far</TableHead>
+							<TableHead>
+								<span className="sr-only">Actions</span>
+							</TableHead>
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{rentals.map((rental) => (
+							<Row key={rental.copyLabel} rental={rental} />
+						))}
+					</TableBody>
+				</Table>
 			)}
 		</div>
 	);

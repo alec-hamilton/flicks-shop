@@ -258,10 +258,7 @@ function NewCopyLabels({
 			</DialogHeader>
 			<ul className="flex flex-wrap gap-2.5">
 				{copyLabels.map((label) => (
-					<li
-						key={label}
-						className="rounded-md border-2 border-foreground px-4 py-2 text-2xl font-semibold"
-					>
+					<li key={label} className="bg-canvas px-4 py-2 font-bold bevel-field">
 						{label}
 					</li>
 				))}
