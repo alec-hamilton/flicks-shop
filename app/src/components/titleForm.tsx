@@ -17,6 +17,7 @@ import {
 	FieldLegend,
 	FieldSet,
 } from "#/components/ui/field";
+import { PictureFrame } from "#/components/ui/picture-frame";
 import {
 	Select,
 	SelectContent,
@@ -403,20 +404,24 @@ export function TitleForm({
 	);
 }
 
-/** The TMDB match's poster, large, or a blank in its place where there's none. */
+/** The TMDB match's poster, large and framed, or an empty frame in its place where there's none. */
 function Poster({ path }: { path: string | null }) {
-	return path ? (
-		<img
-			src={tmdbPosterUrl(path, 342)}
-			alt=""
-			width={185}
-			height={278}
-			className="aspect-[2/3] h-auto w-full max-w-[220px] border object-cover"
-		/>
-	) : (
-		<div className="flex aspect-[2/3] w-full max-w-[220px] items-center justify-center bevel-status">
-			Poster from TMDB
-		</div>
+	return (
+		<PictureFrame className="w-full max-w-[220px]">
+			{path ? (
+				<img
+					src={tmdbPosterUrl(path, 342)}
+					alt=""
+					width={185}
+					height={278}
+					className="block aspect-[2/3] h-auto w-full object-cover"
+				/>
+			) : (
+				<span className="flex aspect-[2/3] w-full items-center justify-center">
+					Poster from TMDB
+				</span>
+			)}
+		</PictureFrame>
 	);
 }
 

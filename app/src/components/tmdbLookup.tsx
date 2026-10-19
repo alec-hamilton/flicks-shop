@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from "react";
 import { Button } from "#/components/ui/button";
+import { PictureFrame } from "#/components/ui/picture-frame";
 import { useStaffFn } from "#/components/useStaffFn";
 import type { TmdbMatch } from "#/lib/titleDetails";
 import { tmdbMatchName, tmdbPageUrl, tmdbPosterUrl } from "#/lib/tmdbMatch";
@@ -272,17 +273,21 @@ function matchName({
 	return `${name}${year === null ? "" : ` (${year})`}, ${kind}`;
 }
 
-/** A small poster from TMDB, or a blank of its size where there's none. */
+/** A small poster from TMDB, framed, or an empty frame of its size where there's none. */
 function Poster({ path }: { path: string | null }) {
-	return path ? (
-		<img
-			src={tmdbPosterUrl(path, 92)}
-			alt=""
-			width={46}
-			height={69}
-			className="h-[69px] w-[46px] shrink-0 object-cover"
-		/>
-	) : (
-		<span className="block h-[69px] w-[46px] shrink-0 bevel-status" />
+	return (
+		<PictureFrame small>
+			{path ? (
+				<img
+					src={tmdbPosterUrl(path, 92)}
+					alt=""
+					width={46}
+					height={69}
+					className="block h-[69px] w-[46px] object-cover"
+				/>
+			) : (
+				<span className="block h-[69px] w-[46px]" />
+			)}
+		</PictureFrame>
 	);
 }

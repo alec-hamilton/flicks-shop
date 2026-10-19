@@ -5,6 +5,7 @@ import { Stars } from "#/components/stars";
 import { TitleFindRow } from "#/components/titleFindRow";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
+import { PictureFrame } from "#/components/ui/picture-frame";
 import { choiceName, formatDay, formatStars } from "#/lib/format";
 import { parseTitleNumber } from "#/lib/titleNumber";
 import { tmdbMatchName, tmdbPageUrl, tmdbPosterUrl } from "#/lib/tmdbMatch";
@@ -117,20 +118,24 @@ function TitlePage() {
 	);
 }
 
-/** The Title's poster from TMDB, or a box saying it has none. */
+/** The Title's poster from TMDB, framed, or a frame saying it has none. */
 function Poster({ posterPath }: { posterPath: string | null }) {
-	return posterPath ? (
-		<img
-			src={tmdbPosterUrl(posterPath, 342)}
-			alt=""
-			width={150}
-			height={225}
-			className="h-[225px] w-[150px] shrink-0 object-cover"
-		/>
-	) : (
-		<div className="flex h-[225px] w-[150px] shrink-0 items-center justify-center bevel-status">
-			No poster
-		</div>
+	return (
+		<PictureFrame>
+			{posterPath ? (
+				<img
+					src={tmdbPosterUrl(posterPath, 342)}
+					alt=""
+					width={150}
+					height={225}
+					className="block h-[225px] w-[150px] object-cover"
+				/>
+			) : (
+				<span className="flex h-[225px] w-[150px] items-center justify-center">
+					No poster
+				</span>
+			)}
+		</PictureFrame>
 	);
 }
 
