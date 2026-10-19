@@ -1,7 +1,12 @@
 import { describe, expect, test } from "vitest";
 import { type TestShop, testShop } from "#/testing/shop";
 import { confirmVisit } from "./counter";
-import { catalogueSpreadsheet, missingCopies, overdueRentals } from "./lists";
+import {
+	catalogueSpreadsheet,
+	listCounts,
+	missingCopies,
+	overdueRentals,
+} from "./lists";
 import { memberPage } from "./members";
 
 describe("the Overdue Rentals list", () => {
@@ -404,6 +409,37 @@ describe("the missing Copies list", () => {
 			["The Third Man", "21001-XB"],
 			["Zulu", "21002-XA"],
 		]);
+	});
+});
+
+describe("the list counts", () => {
+	test("count the Overdue Rentals and missing Copies the lists show", async () => {
+		const shop = await testShop();
+		const member = await shop.member();
+		// Today is Thursday 15 October: Overdue, due today, and returned after being Overdue.
+		await shop.rental(member, await shop.copy({ label: "21001-XA" }), {
+			due_at: new Date("2026-10-10T18:00:00+01:00"),
+		});
+		await shop.rental(member, await shop.copy({ label: "21002-XA" }), {
+			due_at: new Date("2026-10-15T18:00:00+01:00"),
+		});
+		await shop.rental(member, await shop.copy({ label: "21003-XA" }), {
+			out_at: new Date("2026-09-28T18:00:00+01:00"),
+			due_at: new Date("2026-10-01T18:00:00+01:00"),
+			returned_at: new Date("2026-10-05T12:00:00+01:00"),
+			ending: "returned",
+		});
+		await shop.copy({ label: "21004-XA", state: "missing" });
+		await shop.copy({ label: "21005-XA", state: "missing", hidden: true });
+		await shop.copy({ label: "21006-XA", state: "stolen" });
+
+		const counts = await shop.call(() => listCounts());
+
+		expect(counts).toEqual({
+			overdue: (await shop.call(() => overdueRentals())).length,
+			missing: (await shop.call(() => missingCopies())).length,
+		});
+		expect(counts).toEqual({ overdue: 1, missing: 2 });
 	});
 });
 

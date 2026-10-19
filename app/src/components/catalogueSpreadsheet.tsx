@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ComponentProps, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { useStaffFn } from "#/components/useStaffFn";
@@ -9,7 +9,15 @@ import { catalogueSpreadsheet } from "#/server/staff/lists";
  * a list. The browser saves it from what the server sends, so no file is written anywhere but the
  * download.
  */
-export function DownloadCatalogueSpreadsheet() {
+export function DownloadCatalogueSpreadsheet({
+	label = "Download the catalogue spreadsheet",
+	variant = "outline",
+	size,
+}: {
+	label?: string;
+	variant?: ComponentProps<typeof Button>["variant"];
+	size?: ComponentProps<typeof Button>["size"];
+}) {
 	const make = useStaffFn(catalogueSpreadsheet);
 	const [making, setMaking] = useState(false);
 
@@ -40,13 +48,12 @@ export function DownloadCatalogueSpreadsheet() {
 	return (
 		<Button
 			type="button"
-			variant="outline"
+			variant={variant}
+			size={size}
 			disabled={making}
 			onClick={() => void download()}
 		>
-			{making
-				? "Making the spreadsheet…"
-				: "Download the catalogue spreadsheet"}
+			{making ? "Making the spreadsheet…" : label}
 		</Button>
 	);
 }
