@@ -19,8 +19,9 @@
 !/tsconfig.json
 !/jest.config.ts
 
-# The app (ADR-0007), its own npm package.
+# The app (ADR-0007), its own npm package, and its CI.
 !/app/
+!/.github/
 
 # Belt and braces, in case anything slips into an allowlisted path.
 .env
