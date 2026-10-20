@@ -209,6 +209,9 @@ export function useVisit(
 	};
 }
 
+/** The visit as `useVisit` holds it, with what it comes to and what Staff can do to it. */
+export type VisitHere = ReturnType<typeof useVisit>;
+
 /**
  * What a confirm recorded, as Staff read it: 1 return, 1 ended as Never returned, 2 Rentals, a
  * payment of £5.00, an adjustment of +£1.00 and a note.
