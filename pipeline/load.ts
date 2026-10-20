@@ -8,6 +8,13 @@ import { inTransaction } from "./database";
  */
 export const cleanSchemas = ["public", "shop"];
 
+/**
+ * Rows per insert. The target parses each batch whole, as one JSON value, so a table goes in
+ * batches the smallest Supabase instance can hold: sent whole, `shop.rental`'s 350 MB crashed
+ * the free plan's Postgres.
+ */
+const batchRows = 10_000;
+
 export interface LoadedTable {
   /** Schema-qualified table name. */
   table: string;
@@ -189,17 +196,25 @@ export async function load(
 
         const loaded: LoadedTable[] = [];
         for (const { name, columnList } of tables) {
-          const { rows } = await local.query(
-            `select count(*)::int as n, coalesce(json_agg(t), '[]')::text as json
-               from ${name} t`
+          await local.query(
+            `declare load_rows no scroll cursor for select row_to_json(t)::text as row from ${name} t`
           );
-          // The rows stay JSON text end to end, so no value passes through a JavaScript type.
-          await target.query(
-            `insert into ${name} (${columnList}) overriding system value
-             select ${columnList} from json_populate_recordset(null::${name}, $1::json)`,
-            [rows[0].json]
-          );
-          loaded.push({ table: name, rows: rows[0].n });
+          let count = 0;
+          for (;;) {
+            const { rows } = await local.query(`fetch ${batchRows} from load_rows`);
+            if (rows.length === 0) {
+              break;
+            }
+            // The rows stay JSON text end to end, so no value passes through a JavaScript type.
+            await target.query(
+              `insert into ${name} (${columnList}) overriding system value
+               select ${columnList} from json_populate_recordset(null::${name}, $1::json)`,
+              [`[${rows.map((r) => r.row).join(",")}]`]
+            );
+            count += rows.length;
+          }
+          await local.query("close load_rows");
+          loaded.push({ table: name, rows: count });
         }
         await copySequences(local, target);
         return loaded;
