@@ -5,7 +5,7 @@ export function getRouter() {
 	const router = createTanStackRouter({
 		routeTree,
 		scrollRestoration: true,
-		// The admin's window scrolls inside itself, not the page (routes/admin/_staff.tsx).
+		// The admin's window scrolls inside itself, not the page (routes/_admin/_staff.tsx).
 		scrollToTopSelectors: ["#window-content"],
 		defaultPreload: "intent",
 		defaultPreloadStaleTime: 0,

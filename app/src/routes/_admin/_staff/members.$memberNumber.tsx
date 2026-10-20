@@ -46,7 +46,7 @@ import type { Note } from "#/server/staff/notes.server";
  * the Copies they have Out and their notes beside it, their whole rental history, and their Balance
  * entries. With `?return=<Copy label>`, as the home screen opens it, that Copy Out is ticked back in.
  */
-export const Route = createFileRoute("/admin/_staff/members/$memberNumber")({
+export const Route = createFileRoute("/_admin/_staff/members/$memberNumber")({
 	validateSearch: z.object({ return: z.string().optional() }),
 	loader: async ({ params }) => {
 		const memberNumber = parseMemberNumber(params.memberNumber);
@@ -182,7 +182,7 @@ function MemberHeader({
 					)}
 					<span className="break-all">{member.email ?? "No email"}</span>
 					<Link
-						to="/admin/members/$memberNumber/edit"
+						to="/members/$memberNumber/edit"
 						params={{ memberNumber: String(member.memberNumber) }}
 					>
 						Edit details

@@ -46,7 +46,7 @@ import { findMember } from "#/server/staff/members";
  * phone number. One match opens that Member; several are listed under the cards to pick from. Or
  * type a Copy label to return it: its Member's page opens with it ticked to return.
  */
-export const Route = createFileRoute("/admin/_staff/")({
+export const Route = createFileRoute("/_admin/_staff/")({
 	loader: async () => ({ today: await today() }),
 	component: Home,
 });
@@ -105,7 +105,7 @@ function Message({
 function AddMemberButton() {
 	return (
 		<Button asChild variant="outline" size="sm">
-			<Link to="/admin/members/new">
+			<Link to="/members/new">
 				<Icon src={usersIcon} />
 				Add a Member
 			</Link>
@@ -136,7 +136,7 @@ function FindMember({
 			}
 			if (search.found === "one") {
 				await navigate({
-					to: "/admin/members/$memberNumber",
+					to: "/members/$memberNumber",
 					params: { memberNumber: String(search.memberNumber) },
 				});
 			} else {
@@ -265,7 +265,7 @@ function ReturnCopy() {
 			}
 			if (found.found === "out") {
 				await navigate({
-					to: "/admin/members/$memberNumber",
+					to: "/members/$memberNumber",
 					params: { memberNumber: String(found.memberNumber) },
 					search: { return: found.copyLabel },
 				});
@@ -391,7 +391,7 @@ function BackInStock({
 				<p>
 					{label} is back in stock, so it can be rented.{" "}
 					<Link
-						to="/admin/copies/$copyLabel"
+						to="/copies/$copyLabel"
 						params={{ copyLabel: copy.copyLabel }}
 						className="underline underline-offset-4"
 					>
@@ -462,7 +462,7 @@ function Matches({
 				<TableBody>
 					{members.map((member) => {
 						const link = {
-							to: "/admin/members/$memberNumber",
+							to: "/members/$memberNumber",
 							params: { memberNumber: String(member.memberNumber) },
 							className: "font-medium underline underline-offset-4",
 						} as const;

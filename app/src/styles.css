@@ -2,7 +2,7 @@
 
 /*
  * The admin looks like Windows 95 in its classic colour scheme. Everything here applies only under
- * the `win95` class, which the root route puts on <html> while an /admin page is open, so the public
+ * the `win95` class, which the root route puts on <html> while an admin page is open, so the public
  * website can choose its own look when it moves in. On <html> rather than the admin's own element,
  * so dialogs, popovers and toasts, which Radix and Sonner put straight in <body>, are covered too,
  * and not through :root:has(), behind which Chrome ignores the scrollbar buttons' :start and :end.

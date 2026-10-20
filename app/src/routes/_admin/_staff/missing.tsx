@@ -16,7 +16,7 @@ import { missingCopies } from "#/server/staff/lists";
  * Every missing Copy, by Title, for Staff to look for. A Copy that turns up opens from here, to
  * put it back in stock.
  */
-export const Route = createFileRoute("/admin/_staff/missing")({
+export const Route = createFileRoute("/_admin/_staff/missing")({
 	loader: () => missingCopies(),
 	component: MissingCopies,
 });
@@ -52,7 +52,7 @@ function MissingCopies() {
 								<TableCell>{copy.titleNumber}</TableCell>
 								<TableCell className="min-w-32 whitespace-normal">
 									<Link
-										to="/admin/titles/$titleNumber"
+										to="/titles/$titleNumber"
 										params={{ titleNumber: String(copy.titleNumber) }}
 										className="underline underline-offset-4"
 									>
@@ -61,7 +61,7 @@ function MissingCopies() {
 								</TableCell>
 								<TableCell>
 									<Link
-										to="/admin/copies/$copyLabel"
+										to="/copies/$copyLabel"
 										params={{ copyLabel: copy.copyLabel }}
 										className="underline underline-offset-4"
 									>
@@ -72,7 +72,7 @@ function MissingCopies() {
 								<TableCell className="text-right">
 									<Button asChild variant="outline" size="sm">
 										<Link
-											to="/admin/copies/$copyLabel"
+											to="/copies/$copyLabel"
 											params={{ copyLabel: copy.copyLabel }}
 										>
 											Open Copy

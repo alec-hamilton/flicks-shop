@@ -49,12 +49,12 @@ import type { Note } from "#/server/staff/notes.server";
  * removed. Its address has the Copy label as written, so one typed in any case or without its
  * hyphen goes there.
  */
-export const Route = createFileRoute("/admin/_staff/copies/$copyLabel")({
+export const Route = createFileRoute("/_admin/_staff/copies/$copyLabel")({
 	beforeLoad: ({ params }) => {
 		const copyLabel = copyLabelTyped(params.copyLabel);
 		if (copyLabel !== params.copyLabel) {
 			throw redirect({
-				to: "/admin/copies/$copyLabel",
+				to: "/copies/$copyLabel",
 				params: { copyLabel },
 				replace: true,
 			});
@@ -95,7 +95,7 @@ function CopyPage() {
 			<header className="space-y-1.5">
 				<Eyebrow>
 					<Link
-						to="/admin/titles/$titleNumber"
+						to="/titles/$titleNumber"
 						params={{ titleNumber: String(copy.titleNumber) }}
 						className="underline underline-offset-4"
 					>
@@ -258,7 +258,7 @@ function CopyState({ copy }: { copy: CopyPageData }) {
 					<p className="text-lg font-semibold">
 						Out to{" "}
 						<Link
-							to="/admin/members/$memberNumber"
+							to="/members/$memberNumber"
 							params={{ memberNumber: String(out.member.memberNumber) }}
 							className="underline underline-offset-4"
 						>
@@ -404,7 +404,7 @@ function RemoveCopy({ copy }: { copy: CopyPageData }) {
 								} else if (outcome) {
 									toast.success(`${copy.copyLabel} removed`);
 									await navigate({
-										to: "/admin/titles/$titleNumber",
+										to: "/titles/$titleNumber",
 										params: { titleNumber: String(copy.titleNumber) },
 									});
 								}

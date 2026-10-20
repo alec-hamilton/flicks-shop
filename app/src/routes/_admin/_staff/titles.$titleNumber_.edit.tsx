@@ -15,23 +15,23 @@ import {
 } from "#/server/staff/titles";
 
 /** Changing a Title's details on the Title form. Its Title number never changes. */
-export const Route = createFileRoute("/admin/_staff/titles/$titleNumber_/edit")(
-	{
-		loader: async ({ params }) => {
-			const titleNumber = parseTitleNumber(params.titleNumber);
-			if (titleNumber === null) {
-				throw notFound();
-			}
-			const page = await titlePage({ data: { titleNumber } });
-			if (!page) {
-				throw notFound();
-			}
-			return { title: page, choices: await titleFormChoices() };
-		},
-		component: EditTitle,
-		notFoundComponent: NoSuchTitle,
+export const Route = createFileRoute(
+	"/_admin/_staff/titles/$titleNumber_/edit",
+)({
+	loader: async ({ params }) => {
+		const titleNumber = parseTitleNumber(params.titleNumber);
+		if (titleNumber === null) {
+			throw notFound();
+		}
+		const page = await titlePage({ data: { titleNumber } });
+		if (!page) {
+			throw notFound();
+		}
+		return { title: page, choices: await titleFormChoices() };
 	},
-);
+	component: EditTitle,
+	notFoundComponent: NoSuchTitle,
+});
 
 function NoSuchTitle() {
 	const { titleNumber } = Route.useParams();
@@ -43,7 +43,7 @@ function EditTitle() {
 	const navigate = useNavigate();
 	const update = useStaffFn(updateTitle, "Couldn't save the Title");
 	const titlePageLink = {
-		to: "/admin/titles/$titleNumber",
+		to: "/titles/$titleNumber",
 		params: { titleNumber: String(title.titleNumber) },
 	} as const;
 

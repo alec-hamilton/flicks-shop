@@ -8,7 +8,7 @@ import { today } from "#/server/staff/counter";
 import { addMember, suggestedMemberNumber } from "#/server/staff/members";
 
 /** Adding a Member, with the next Member number suggested, so they can rent on their first visit. */
-export const Route = createFileRoute("/admin/_staff/members/new")({
+export const Route = createFileRoute("/_admin/_staff/members/new")({
 	loader: async () => {
 		const [suggested, joinDate] = await Promise.all([
 			suggestedMemberNumber(),
@@ -41,7 +41,7 @@ function AddMember() {
 				footnote={`Joins today, ${formatDay(joinDate)}.`}
 				cancel={
 					<Button asChild variant="outline">
-						<Link to="/admin">Cancel</Link>
+						<Link to="/">Cancel</Link>
 					</Button>
 				}
 				onSave={async (member) => {
@@ -53,7 +53,7 @@ function AddMember() {
 						return `Another Member has number ${member.memberNumber}. Give this Member another.`;
 					}
 					await navigate({
-						to: "/admin/members/$memberNumber",
+						to: "/members/$memberNumber",
 						params: { memberNumber: String(outcome.memberNumber) },
 					});
 				}}

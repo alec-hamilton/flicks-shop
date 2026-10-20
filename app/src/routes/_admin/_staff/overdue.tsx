@@ -36,7 +36,7 @@ import { mostOverdueFeePence } from "#/server/staff/rentalTerms";
  * chase. From each, Staff open the Member, or end the Rental as Never returned, recorded straight
  * away, so chasing and ending Rentals as Never returned happen in one place.
  */
-export const Route = createFileRoute("/admin/_staff/overdue")({
+export const Route = createFileRoute("/_admin/_staff/overdue")({
 	loader: () => overdueRentals(),
 	component: OverdueRentals,
 });
@@ -110,7 +110,7 @@ function Row({ rental }: { rental: OverdueRental }) {
 			<TableCell>{rental.copyLabel}</TableCell>
 			<TableCell className="min-w-32 whitespace-normal">
 				<Link
-					to="/admin/members/$memberNumber"
+					to="/members/$memberNumber"
 					params={{ memberNumber: String(member.memberNumber) }}
 					className="font-medium underline underline-offset-4"
 				>
@@ -133,7 +133,7 @@ function Row({ rental }: { rental: OverdueRental }) {
 				<div className="flex justify-end gap-2">
 					<Button asChild variant="outline" size="sm">
 						<Link
-							to="/admin/members/$memberNumber"
+							to="/members/$memberNumber"
 							params={{ memberNumber: String(member.memberNumber) }}
 						>
 							Open Member

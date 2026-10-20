@@ -35,13 +35,13 @@ import { isStaffRefusal } from "#/server/staff/refusal";
  * Every Staff page, in one window on the desktop. Sends anyone the admin won't serve to the
  * signed-out page: a convenience, since every Staff function refuses them anyway.
  */
-export const Route = createFileRoute("/admin/_staff")({
+export const Route = createFileRoute("/_admin/_staff")({
 	beforeLoad: async () => {
 		try {
 			return { staff: await currentStaff() };
 		} catch (error) {
 			if (isStaffRefusal(error)) {
-				throw redirect({ to: "/admin/signed-out" });
+				throw redirect({ to: "/signed-out" });
 			}
 			throw error;
 		}
@@ -78,42 +78,39 @@ function StaffLayout() {
 					className="flex shrink-0 flex-wrap items-center gap-1 px-0.5 py-1"
 				>
 					<NavItem
-						to="/admin"
+						to="/"
 						icon={homeIcon}
-						current={
-							pathname.replace(/\/$/, "") === "/admin" ||
-							under("/admin/members")
-						}
+						current={pathname === "/" || under("/members")}
 					>
 						Counter
 					</NavItem>
 					<NavItem
-						to="/admin/titles"
+						to="/titles"
 						icon={mediaPlayerIcon}
-						current={under("/admin/titles", "/admin/copies")}
+						current={under("/titles", "/copies")}
 					>
 						Titles
 					</NavItem>
 					<NavItem
-						to="/admin/categories"
+						to="/categories"
 						icon={folderIcon}
-						current={under("/admin/categories")}
+						current={under("/categories")}
 					>
 						Categories
 					</NavItem>
 					<NavItem
-						to="/admin/overdue"
+						to="/overdue"
 						icon={calendarIcon}
-						current={under("/admin/overdue")}
+						current={under("/overdue")}
 						count={counts?.overdue}
 						countClassName="text-overdue"
 					>
 						Overdue
 					</NavItem>
 					<NavItem
-						to="/admin/missing"
+						to="/missing"
 						icon={magnifyingGlassIcon}
-						current={under("/admin/missing")}
+						current={under("/missing")}
 						count={counts?.missing}
 					>
 						Missing
@@ -155,12 +152,7 @@ function NavItem({
 	countClassName,
 	children,
 }: {
-	to:
-		| "/admin"
-		| "/admin/titles"
-		| "/admin/categories"
-		| "/admin/overdue"
-		| "/admin/missing";
+	to: "/" | "/titles" | "/categories" | "/overdue" | "/missing";
 	/** The page's icon, a 16-pixel image. */
 	icon: string;
 	current: boolean;
