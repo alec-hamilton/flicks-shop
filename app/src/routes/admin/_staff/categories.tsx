@@ -51,7 +51,7 @@ function Categories() {
 
 	return (
 		<div className="space-y-4">
-			<PageHeading aside="By name. Titles are put in Categories on the Title form.">
+			<PageHeading>
 				{listed.length === 1 ? "1 Category" : `${listed.length} Categories`}
 			</PageHeading>
 			<AddCategory />
