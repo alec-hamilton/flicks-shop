@@ -14,12 +14,24 @@ _Avoid_: Movie, film, game
 The shop's permanent number for a Title. It is part of every Copy label and of the Title's public web address.
 _Avoid_: Movie number, Flicks ID, TitleID
 
+**Certificate**:
+The UK age rating a Title carries: U, Uc, PG, 12, 15, 18, or E for a Title exempt from classification. Every Title has one.
+_Avoid_: Certification, BBFC rating
+
+**Star rating**:
+The shop's verdict on a Title, from one to five stars. Every Title has one.
+_Avoid_: Rating, score
+
+**Review**:
+What the catalogue says about a Title: the shop's own words, or TMDB's overview taken in their place. Every Title has one.
+_Avoid_: Description, synopsis, overview
+
 **Language**:
-A language a Title is spoken in. Each Title has one main language and may have others. Releases don't have languages of their own.
+A language a Title is spoken in, or Silent for a Title with no spoken dialogue. Each Title has one main language and may have others. Releases don't have languages of their own.
 _Avoid_: Spoken
 
 **Category**:
-A grouping Titles are browsed by: a genre, a theme, a director or a member of staff's favourites. A Title can be in several, in order. No two Categories share a name.
+A grouping Titles are browsed by: a genre, a theme, a director or a member of staff's favourites. Every Title is in at least one and can be in several, in order: the first is its main Category. No two Categories share a name.
 _Avoid_: Genre, tag
 
 **Country**:
