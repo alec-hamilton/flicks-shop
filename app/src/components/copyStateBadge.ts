@@ -10,7 +10,7 @@ export function copyStateVariant(
 		case "in_stock":
 			return "success";
 		case "retired":
-			return "secondary";
+			return "muted";
 		case "damaged":
 		case "missing":
 		case "stolen":

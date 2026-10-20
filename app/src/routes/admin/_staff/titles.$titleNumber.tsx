@@ -1,9 +1,11 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { TitleReleases } from "#/components/releases";
+import { Stars } from "#/components/stars";
 import { TitleFindRow } from "#/components/titleFindRow";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
+import { PictureFrame } from "#/components/ui/picture-frame";
 import { choiceName, formatDay, formatStars } from "#/lib/format";
 import { parseTitleNumber } from "#/lib/titleNumber";
 import { tmdbMatchName, tmdbPageUrl, tmdbPosterUrl } from "#/lib/tmdbMatch";
@@ -98,7 +100,7 @@ function TitlePage() {
 						</ol>
 					)}
 					{title.review ? (
-						<p className="max-w-prose whitespace-pre-line">{title.review}</p>
+						<p className="whitespace-pre-line">{title.review}</p>
 					) : (
 						<p className="text-muted-foreground">No review.</p>
 					)}
@@ -116,20 +118,24 @@ function TitlePage() {
 	);
 }
 
-/** The Title's poster from TMDB, or a box saying it has none. */
+/** The Title's poster from TMDB, framed, or a frame saying it has none. */
 function Poster({ posterPath }: { posterPath: string | null }) {
-	return posterPath ? (
-		<img
-			src={tmdbPosterUrl(posterPath, 342)}
-			alt=""
-			width={150}
-			height={225}
-			className="h-[225px] w-[150px] shrink-0 rounded-md object-cover"
-		/>
-	) : (
-		<div className="flex h-[225px] w-[150px] shrink-0 items-center justify-center rounded-md border border-dashed border-muted-foreground/50 bg-muted text-sm text-muted-foreground">
-			No poster
-		</div>
+	return (
+		<PictureFrame>
+			{posterPath ? (
+				<img
+					src={tmdbPosterUrl(posterPath, 342)}
+					alt=""
+					width={150}
+					height={225}
+					className="block h-[225px] w-[150px] object-cover"
+				/>
+			) : (
+				<span className="flex h-[225px] w-[150px] items-center justify-center">
+					No poster
+				</span>
+			)}
+		</PictureFrame>
 	);
 }
 
@@ -152,10 +158,7 @@ function Summary({ title }: { title: TitlePageData }) {
 					"No rating"
 				) : (
 					<>
-						<span aria-hidden="true">
-							{"★".repeat(title.rating)}
-							{"☆".repeat(5 - title.rating)}
-						</span>
+						<Stars stars={title.rating} outOf={5} />
 						<span className="sr-only">{formatStars(title.rating)}</span>
 					</>
 				),

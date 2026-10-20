@@ -1,9 +1,12 @@
 import { cn } from "cn";
-import { XIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import type * as React from "react";
 
 import { Button } from "#/components/ui/button";
+import { CloseGlyph } from "#/components/ui/glyphs";
+import { Icon } from "#/components/ui/icon";
+import { TitleBarButton } from "#/components/ui/window";
+import warningIcon from "#/icons/msg_warning.png";
 
 function Dialog({
 	...props
@@ -37,7 +40,8 @@ function DialogOverlay({
 		<DialogPrimitive.Overlay
 			data-slot="dialog-overlay"
 			className={cn(
-				"fixed inset-0 z-50 bg-black/50 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
+				// Windows 95 doesn't dim what's behind a dialog, though the dialog still blocks it.
+				"fixed inset-0 z-50 bg-transparent",
 				className,
 			)}
 			{...props}
@@ -59,19 +63,22 @@ function DialogContent({
 			<DialogPrimitive.Content
 				data-slot="dialog-content"
 				className={cn(
-					"fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border bg-background p-6 shadow-lg duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg",
+					// A window, its title bar made by the DialogTitle wherever it is inside.
+					"fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 bg-material px-4 pt-[46px] pb-4 text-foreground bevel-raised outline-none sm:max-w-lg",
 					className,
 				)}
 				{...props}
 			>
 				{children}
 				{showCloseButton && (
-					<DialogPrimitive.Close
-						data-slot="dialog-close"
-						className="absolute top-4 right-4 rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
-					>
-						<XIcon />
-						<span className="sr-only">Close</span>
+					<DialogPrimitive.Close asChild>
+						<TitleBarButton
+							data-slot="dialog-close"
+							className="absolute top-[9px] right-2"
+						>
+							<CloseGlyph />
+							<span className="sr-only">Close</span>
+						</TitleBarButton>
 					</DialogPrimitive.Close>
 				)}
 			</DialogPrimitive.Content>
@@ -79,13 +86,33 @@ function DialogContent({
 	);
 }
 
-function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
+/**
+ * What the dialog says, under its title bar. A dialog whose action can't be undone shows Windows
+ * 95's warning icon beside it, as a message box does.
+ */
+function DialogHeader({
+	className,
+	destructive = false,
+	children,
+	...props
+}: React.ComponentProps<"div"> & { destructive?: boolean }) {
 	return (
 		<div
 			data-slot="dialog-header"
-			className={cn("flex flex-col gap-2 text-center sm:text-left", className)}
+			className={cn(
+				destructive
+					? "grid grid-cols-[48px_1fr] items-start gap-x-3 gap-y-2"
+					: "flex flex-col gap-2",
+				"text-left",
+				className,
+			)}
 			{...props}
-		/>
+		>
+			{destructive ? (
+				<Icon src={warningIcon} large className="row-span-2" />
+			) : null}
+			{children}
+		</div>
 	);
 }
 
@@ -101,7 +128,7 @@ function DialogFooter({
 		<div
 			data-slot="dialog-footer"
 			className={cn(
-				"flex flex-col-reverse gap-2 sm:flex-row sm:justify-end",
+				"flex flex-col-reverse gap-2 sm:flex-row sm:justify-end [&_[data-slot=button]]:min-w-24",
 				className,
 			)}
 			{...props}
@@ -123,7 +150,11 @@ function DialogTitle({
 	return (
 		<DialogPrimitive.Title
 			data-slot="dialog-title"
-			className={cn("text-lg leading-none font-semibold", className)}
+			className={cn(
+				// The window's title bar, across its top.
+				"absolute top-1.5 right-1.5 left-1.5 h-7 truncate bg-title-bar pr-9 pl-1.5 leading-7 font-bold text-title-bar-foreground",
+				className,
+			)}
 			{...props}
 		/>
 	);
@@ -136,7 +167,7 @@ function DialogDescription({
 	return (
 		<DialogPrimitive.Description
 			data-slot="dialog-description"
-			className={cn("text-sm text-muted-foreground", className)}
+			className={cn("text-foreground", className)}
 			{...props}
 		/>
 	);

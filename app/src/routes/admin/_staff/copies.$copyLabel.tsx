@@ -370,7 +370,7 @@ function RemoveCopy({ copy }: { copy: CopyPageData }) {
 				</Button>
 			</DialogTrigger>
 			<DialogContent>
-				<DialogHeader>
+				<DialogHeader destructive>
 					<DialogTitle>Remove {copy.copyLabel}?</DialogTitle>
 					<DialogDescription>
 						Only for a Copy added by mistake: it goes completely, as if it had

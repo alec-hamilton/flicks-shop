@@ -1,4 +1,4 @@
-import { type ComponentProps, useState } from "react";
+import { type ComponentProps, type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { useStaffFn } from "#/components/useStaffFn";
@@ -11,10 +11,13 @@ import { catalogueSpreadsheet } from "#/server/staff/lists";
  */
 export function DownloadCatalogueSpreadsheet({
 	label = "Download the catalogue spreadsheet",
+	icon,
 	variant = "outline",
 	size,
 }: {
 	label?: string;
+	/** Shown before the label, as a toolbar button's icon is. */
+	icon?: ReactNode;
 	variant?: ComponentProps<typeof Button>["variant"];
 	size?: ComponentProps<typeof Button>["size"];
 }) {
@@ -53,6 +56,7 @@ export function DownloadCatalogueSpreadsheet({
 			disabled={making}
 			onClick={() => void download()}
 		>
+			{icon}
 			{making ? "Making the spreadsheet…" : label}
 		</Button>
 	);

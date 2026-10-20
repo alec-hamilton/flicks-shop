@@ -13,7 +13,7 @@ export function PageHeading({
 }) {
 	return (
 		<div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-			<h1 className="text-3xl font-bold">{children}</h1>
+			<h1 className="text-2xl font-bold">{children}</h1>
 			{aside ? (
 				<div className="text-sm text-muted-foreground">{aside}</div>
 			) : null}

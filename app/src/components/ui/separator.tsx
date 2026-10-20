@@ -16,7 +16,8 @@ function Separator({
 			decorative={decorative}
 			orientation={orientation}
 			className={cn(
-				"shrink-0 bg-border data-[orientation=horizontal]:h-px data-[orientation=horizontal]:w-full data-[orientation=vertical]:h-full data-[orientation=vertical]:w-px",
+				// A line cut into the window: dark, with light below or beside it.
+				"shrink-0 bg-[var(--w95-lightest)] data-[orientation=horizontal]:h-1 data-[orientation=horizontal]:w-full data-[orientation=horizontal]:shadow-[inset_0_2px_var(--w95-dark)] data-[orientation=vertical]:h-full data-[orientation=vertical]:w-1 data-[orientation=vertical]:shadow-[inset_2px_0_var(--w95-dark)]",
 				className,
 			)}
 			{...props}

@@ -1,9 +1,9 @@
 "use client";
 
 import { cn } from "cn";
-import { CircleIcon } from "lucide-react";
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
 import type * as React from "react";
+import { RadioGlyph } from "#/components/ui/glyphs";
 
 function RadioGroup({
 	className,
@@ -18,6 +18,7 @@ function RadioGroup({
 	);
 }
 
+/** Windows 95's round radio button, its dot showing when it's picked. */
 function RadioGroupItem({
 	className,
 	...props
@@ -26,17 +27,12 @@ function RadioGroupItem({
 		<RadioGroupPrimitive.Item
 			data-slot="radio-group-item"
 			className={cn(
-				"aspect-square size-4 shrink-0 rounded-full border border-input text-primary shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:bg-input/30 dark:aria-invalid:ring-destructive/40",
+				"peer size-6 shrink-0 outline-none [&_.radio-dot]:hidden data-[state=checked]:[&_.radio-dot]:block data-[disabled]:[&_.radio-dot]:fill-bevel-dark data-[disabled]:[&_.radio-face]:fill-material",
 				className,
 			)}
 			{...props}
 		>
-			<RadioGroupPrimitive.Indicator
-				data-slot="radio-group-indicator"
-				className="relative flex items-center justify-center"
-			>
-				<CircleIcon className="absolute top-1/2 left-1/2 size-2 -translate-x-1/2 -translate-y-1/2 fill-primary" />
-			</RadioGroupPrimitive.Indicator>
+			<RadioGlyph />
 		</RadioGroupPrimitive.Item>
 	);
 }

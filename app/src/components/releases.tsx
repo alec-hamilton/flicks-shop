@@ -33,9 +33,12 @@ import {
 	FieldLabel,
 } from "#/components/ui/field";
 import {
-	NativeSelect,
-	NativeSelectOption,
-} from "#/components/ui/native-select";
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "#/components/ui/select";
 import {
 	Table,
 	TableBody,
@@ -129,7 +132,7 @@ function Release({
 }) {
 	const { titleNumber } = title;
 	return (
-		<Card className="gap-0 overflow-hidden py-0">
+		<Card className="gap-0 py-0">
 			<CardHeader className="border-b py-4 [.border-b]:pb-4">
 				<CardTitle className="text-lg">
 					<h3>{choiceName(release.format)}</h3>
@@ -155,22 +158,24 @@ function Release({
 					<p className="text-muted-foreground">No Copies.</p>
 				</CardContent>
 			) : (
-				<Table className="[&_td:first-child]:pl-6 [&_th:first-child]:pl-6 [&_td:last-child]:pr-6 [&_th:last-child]:pr-6">
-					<TableHeader>
-						<TableRow>
-							<TableHead>Copy label</TableHead>
-							<TableHead>State</TableHead>
-							<TableHead>Out to</TableHead>
-							<TableHead>Bought</TableHead>
-							<TableHead className="text-right">Screen ratio</TableHead>
-						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{copiesInListOrder(release.copies).map((copy) => (
-							<CopyRow key={copy.copyLabel} copy={copy} />
-						))}
-					</TableBody>
-				</Table>
+				<CardContent className="pb-4">
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead>Copy label</TableHead>
+								<TableHead>State</TableHead>
+								<TableHead>Out to</TableHead>
+								<TableHead>Bought</TableHead>
+								<TableHead className="text-right">Screen ratio</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{copiesInListOrder(release.copies).map((copy) => (
+								<CopyRow key={copy.copyLabel} copy={copy} />
+							))}
+						</TableBody>
+					</Table>
+				</CardContent>
 			)}
 		</Card>
 	);
@@ -211,9 +216,7 @@ function CopyRow({ copy }: { copy: ReleaseCopy }) {
 	const { out } = copy;
 	const copyState = copyStateCodeNamed(copy.copyState);
 	return (
-		<TableRow
-			className={cn(copyState === "retired" && "text-muted-foreground")}
-		>
+		<TableRow className={cn(copyState === "retired" && "text-bevel-dark")}>
 			<TableCell>
 				<Link
 					to="/admin/copies/$copyLabel"
@@ -339,24 +342,29 @@ function AddRelease({
 					</DialogHeader>
 					<Field>
 						<FieldLabel htmlFor="release-format">Format</FieldLabel>
-						<NativeSelect
-							id="release-format"
-							autoFocus
+						<Select
 							value={formatCode}
-							aria-describedby="release-format-hint"
-							aria-invalid={refusal !== null && formatCode === ""}
-							onChange={(event) => {
-								setFormatCode(event.target.value);
+							onValueChange={(value) => {
+								setFormatCode(value);
 								setRefusal(null);
 							}}
 						>
-							<NativeSelectOption value="">Pick a Format…</NativeSelectOption>
-							{choices.formats.map((format) => (
-								<NativeSelectOption key={format.code} value={format.code}>
-									{choiceName(format)}
-								</NativeSelectOption>
-							))}
-						</NativeSelect>
+							<SelectTrigger
+								id="release-format"
+								autoFocus
+								aria-describedby="release-format-hint"
+								aria-invalid={refusal !== null && formatCode === ""}
+							>
+								<SelectValue placeholder="Pick a Format…" />
+							</SelectTrigger>
+							<SelectContent>
+								{choices.formats.map((format) => (
+									<SelectItem key={format.code} value={format.code}>
+										{choiceName(format)}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
 						<FieldDescription id="release-format-hint">
 							Only Formats it has no Release in yet.
 						</FieldDescription>
@@ -437,7 +445,7 @@ function RemoveRelease({
 				</Button>
 			</DialogTrigger>
 			<DialogContent>
-				<DialogHeader>
+				<DialogHeader destructive>
 					<DialogTitle>
 						Remove the {choiceName(release.format)} Release?
 					</DialogTitle>

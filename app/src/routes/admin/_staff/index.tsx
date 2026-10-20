@@ -18,6 +18,7 @@ import {
 	FieldError,
 	FieldLabel,
 } from "#/components/ui/field";
+import { Icon } from "#/components/ui/icon";
 import { Input } from "#/components/ui/input";
 import {
 	Table,
@@ -28,6 +29,7 @@ import {
 	TableRow,
 } from "#/components/ui/table";
 import { useStaffFn } from "#/components/useStaffFn";
+import usersIcon from "#/icons/users.png";
 import { formatAddressOnOneLine, formatDay, memberName } from "#/lib/format";
 import { cn } from "#/lib/utils";
 import { changeCopyState } from "#/server/staff/copies";
@@ -62,7 +64,8 @@ function Home() {
 	return (
 		<div className="space-y-6">
 			<PageHeading aside={formatDay(loaded.today)}>Counter</PageHeading>
-			<div className="grid grid-cols-[repeat(auto-fit,minmax(min(340px,100%),1fr))] items-start gap-6">
+			{/* Side by side, the two boxes are always as tall as each other. */}
+			<div className="grid grid-cols-[repeat(auto-fit,minmax(min(340px,100%),1fr))] gap-6">
 				<FindMember results={results} onResults={setResults} />
 				<ReturnCopy />
 			</div>
@@ -102,7 +105,10 @@ function Message({
 function AddMemberButton() {
 	return (
 		<Button asChild variant="outline" size="sm">
-			<Link to="/admin/members/new">Add a Member</Link>
+			<Link to="/admin/members/new">
+				<Icon src={usersIcon} />
+				Add a Member
+			</Link>
 		</Button>
 	);
 }
@@ -140,7 +146,7 @@ function FindMember({
 	});
 
 	return (
-		<Card>
+		<Card className="h-full">
 			<CardHeader className="border-b">
 				<CardTitle className="text-lg leading-8">
 					<h2>Find a Member</h2>
@@ -270,8 +276,10 @@ function ReturnCopy() {
 	});
 
 	return (
-		<Card>
-			<CardHeader className="border-b">
+		<Card className="h-full">
+			{/* As tall as Find a Member's header, with its Add a Member button, so the two boxes'
+			    inputs line up. */}
+			<CardHeader className="min-h-8 border-b">
 				<CardTitle className="text-lg leading-8">
 					<h2>Return a Copy</h2>
 				</CardTitle>
@@ -441,57 +449,50 @@ function Matches({
 			<h2 id="matches" className="text-xl font-semibold">
 				{members.length} Members match “{query}”
 			</h2>
-			<div className="rounded-md border bg-card">
-				<Table>
-					<TableHeader>
-						<TableRow>
-							<TableHead>Member no.</TableHead>
-							<TableHead>Name</TableHead>
-							<TableHead>Address</TableHead>
-							<TableHead>Phone</TableHead>
-						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{members.map((member) => {
-							const link = {
-								to: "/admin/members/$memberNumber",
-								params: { memberNumber: String(member.memberNumber) },
-								className: "font-medium underline underline-offset-4",
-							} as const;
-							const name = memberName(member);
-							return (
-								<TableRow
-									key={member.memberNumber}
-									className="[&>td]:align-top"
-								>
-									<TableCell>
-										<Link {...link}>{member.memberNumber}</Link>
-									</TableCell>
-									<TableCell className="whitespace-normal">
-										{name ? <Link {...link}>{name}</Link> : <None />}
-									</TableCell>
-									<TableCell className="whitespace-normal">
-										{member.address ? (
-											formatAddressOnOneLine(member.address)
-										) : (
-											<None />
-										)}
-									</TableCell>
-									<TableCell>
-										{member.phones.length > 0 ? (
-											member.phones.map((phone) => (
-												<div key={phone}>{phone}</div>
-											))
-										) : (
-											<None />
-										)}
-									</TableCell>
-								</TableRow>
-							);
-						})}
-					</TableBody>
-				</Table>
-			</div>
+			<Table>
+				<TableHeader>
+					<TableRow>
+						<TableHead>Member no.</TableHead>
+						<TableHead>Name</TableHead>
+						<TableHead>Address</TableHead>
+						<TableHead>Phone</TableHead>
+					</TableRow>
+				</TableHeader>
+				<TableBody>
+					{members.map((member) => {
+						const link = {
+							to: "/admin/members/$memberNumber",
+							params: { memberNumber: String(member.memberNumber) },
+							className: "font-medium underline underline-offset-4",
+						} as const;
+						const name = memberName(member);
+						return (
+							<TableRow key={member.memberNumber} className="[&>td]:align-top">
+								<TableCell>
+									<Link {...link}>{member.memberNumber}</Link>
+								</TableCell>
+								<TableCell className="whitespace-normal">
+									{name ? <Link {...link}>{name}</Link> : <None />}
+								</TableCell>
+								<TableCell className="whitespace-normal">
+									{member.address ? (
+										formatAddressOnOneLine(member.address)
+									) : (
+										<None />
+									)}
+								</TableCell>
+								<TableCell>
+									{member.phones.length > 0 ? (
+										member.phones.map((phone) => <div key={phone}>{phone}</div>)
+									) : (
+										<None />
+									)}
+								</TableCell>
+							</TableRow>
+						);
+					})}
+				</TableBody>
+			</Table>
 		</section>
 	);
 }

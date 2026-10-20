@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from "react";
 import { Button } from "#/components/ui/button";
+import { PictureFrame } from "#/components/ui/picture-frame";
 import { useStaffFn } from "#/components/useStaffFn";
 import type { TmdbMatch } from "#/lib/titleDetails";
 import { tmdbMatchName, tmdbPageUrl, tmdbPosterUrl } from "#/lib/tmdbMatch";
@@ -50,8 +51,8 @@ export function useTmdbLookup(): TmdbLookupState {
 /**
  * The Title form's TMDB lookup: the name and year made Staff type, which they look up on TMDB to
  * pick the film or series the Title is from what TMDB has, and the TMDB match that gives, which
- * they can remove. What a lookup found stays, the pick marked, until Staff change the name or year
- * made or look up again.
+ * they can remove. What a lookup found stays until Staff pick from it, change the name or year made
+ * or look up again, and looking up again marks the match already picked.
  */
 export function TmdbLookup({
 	lookup: { lookup, setLookup },
@@ -125,9 +126,9 @@ export function TmdbLookup({
 				</div>
 			</div>
 			{shown ? (
-				<div className="flex max-w-3xl flex-wrap items-center gap-3">
+				<div className="flex flex-wrap items-center gap-3">
 					<Poster path={shown.posterPath} />
-					<div className="min-w-0 flex-1 space-y-1">
+					<div className="min-w-0 space-y-1">
 						<p className="text-sm font-medium">TMDB match</p>
 						<p>{matchName(shown)}</p>
 						<a
@@ -139,7 +140,13 @@ export function TmdbLookup({
 							See it on TMDB
 						</a>
 					</div>
-					<Button type="button" variant="ghost" size="sm" onClick={onRemove}>
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						className="ml-3"
+						onClick={onRemove}
+					>
 						Remove match
 					</Button>
 				</div>
@@ -152,16 +159,12 @@ export function TmdbLookup({
 					setPicking(candidate);
 					try {
 						await onPick(candidate);
+						setLookup({ state: "idle" });
 					} finally {
 						setPicking(null);
 					}
 				}}
 			/>
-			<p className="text-sm text-muted-foreground">
-				The pick fills in the poster, and the certificate, review, main Language
-				and Countries below where they're blank. Saving takes its credits from
-				TMDB. Skip it if the film isn't on TMDB.
-			</p>
 		</div>
 	);
 }
@@ -204,8 +207,8 @@ function LookupFound({
 			) : (
 				<ul
 					aria-label="What TMDB has"
-					// Out by its padding, which keeps the rows' focus rings in view.
-					className="-mx-1 max-h-[28rem] max-w-[calc(48rem+0.5rem)] space-y-1.5 overflow-y-auto p-1"
+					// A Windows 95 list box: white, sunk into the window, scrolling inside itself.
+					className="max-h-[28rem] max-w-[48rem] overflow-y-auto bg-canvas p-1 bevel-field"
 				>
 					{lookup.candidates.map((candidate) => {
 						const picked =
@@ -224,9 +227,9 @@ function LookupFound({
 										}
 									}}
 									className={cn(
-										"flex w-full items-start gap-3 rounded-md border bg-background p-2 text-left transition-colors outline-none hover:border-primary disabled:cursor-wait",
-										"focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
-										picked && "border-primary bg-muted/60",
+										"flex w-full items-start gap-3 p-2 text-left outline-none focus-visible:focus-dotted focus-visible:outline-offset-[-2px] disabled:cursor-wait",
+										// Highlighted as a Windows 95 list highlights the row picked.
+										picked && "bg-title-bar text-title-bar-foreground",
 									)}
 								>
 									<Poster path={candidate.posterPath} />
@@ -235,9 +238,7 @@ function LookupFound({
 											{matchName(candidate)}
 										</span>
 										{candidate.overview ? (
-											<span className="line-clamp-2 text-sm text-muted-foreground">
-												{candidate.overview}
-											</span>
+											<span className="line-clamp-2">{candidate.overview}</span>
 										) : null}
 									</span>
 									{picked || picking === candidate ? (
@@ -272,17 +273,21 @@ function matchName({
 	return `${name}${year === null ? "" : ` (${year})`}, ${kind}`;
 }
 
-/** A small poster from TMDB, or a blank of its size where there's none. */
+/** A small poster from TMDB, framed, or an empty frame of its size where there's none. */
 function Poster({ path }: { path: string | null }) {
-	return path ? (
-		<img
-			src={tmdbPosterUrl(path, 92)}
-			alt=""
-			width={46}
-			height={69}
-			className="h-[69px] w-[46px] shrink-0 rounded-sm object-cover"
-		/>
-	) : (
-		<span className="block h-[69px] w-[46px] shrink-0 rounded-sm bg-muted" />
+	return (
+		<PictureFrame small>
+			{path ? (
+				<img
+					src={tmdbPosterUrl(path, 92)}
+					alt=""
+					width={46}
+					height={69}
+					className="block h-[69px] w-[46px] object-cover"
+				/>
+			) : (
+				<span className="block h-[69px] w-[46px]" />
+			)}
+		</PictureFrame>
 	);
 }

@@ -15,6 +15,7 @@ import {
 	type ReturnChange,
 	type Sent,
 	summaryOf,
+	toSettle,
 	visitAfter,
 } from "#/lib/visit";
 import { changeCopyState } from "#/server/staff/copies";
@@ -75,6 +76,8 @@ export function useVisit(
 		amountToPayPence: amountToPay(visit, balance),
 		/** The Balance the visit leaves the Member with, if it's confirmed as it is (`balanceAfter`). */
 		balanceAfter: balanceAfter(visit, balance),
+		/** What Staff settle with the Member before confirming (`toSettle`). */
+		toSettle: toSettle(visit, balance),
 
 		/** Ticks a Copy Out back in, returned today unless Staff set an earlier day. */
 		tickReturn(copy: CopyOut) {

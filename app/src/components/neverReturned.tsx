@@ -102,7 +102,7 @@ export function NeverReturnedForm({
 			}}
 			className="space-y-4"
 		>
-			<DialogHeader>
+			<DialogHeader destructive>
 				<DialogTitle>End as Never returned</DialogTitle>
 				<DialogDescription>
 					The shop stops expecting it back: it's no longer Out, and its Copy
@@ -116,7 +116,7 @@ export function NeverReturnedForm({
 					) : null}
 				</DialogDescription>
 			</DialogHeader>
-			<dl className="grid grid-cols-[6rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1.5 rounded-lg bg-muted px-4 py-3 text-sm">
+			<dl className="grid grid-cols-[6rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1.5 bg-canvas px-4 py-3 bevel-status">
 				<dt className="text-muted-foreground">Rental</dt>
 				<dd>
 					<span className="font-semibold">{copy.titleName}</span> ·{" "}

@@ -23,6 +23,7 @@ import {
 	type ReturnChange,
 	returnFee,
 	summaryOf,
+	toSettle,
 	type Visit,
 	type VisitEvent,
 	type VisitStatus,
@@ -1607,5 +1608,89 @@ describe("the Balance after the visit", () => {
 		],
 	])("%s", (_, balance, events, after) => {
 		expect(balanceAfter(visitAfterAll(...events), balance)).toEqual(after);
+	});
+});
+
+describe("what Staff settle with the Member", () => {
+	/** 1234-XA brought back three days Overdue, £4 by the rule, and 1234-XB going out at £3. */
+	const charges: VisitEvent[] = [
+		ticked(copyOut("1234-XA")),
+		found(copy("1234-XB")),
+	];
+
+	test("hands over each Copy going out, with its Due date, and takes back each Copy brought back, in the order added, but not one ended as Never returned", () => {
+		const visit = visitAfterAll(
+			found(copy("1234-XB"), copy("5678-XA", { titleName: "Pretend Film" })),
+			{
+				type: "lineChanged",
+				copyLabel: "5678-XA",
+				change: { dueDate: "2026-10-18" },
+			},
+			ticked(copyOut("1234-XA")),
+			endedAsNeverReturned(copyOut("1234-XC")),
+			ticked(copyOut("9012-XA", { titleName: "Invented Movie" })),
+		);
+
+		const settle = toSettle(visit, { state: "clear", pence: 0 });
+
+		expect(settle.handOver).toEqual([
+			{
+				titleName: "Imaginary Picture",
+				copyLabel: "1234-XB",
+				dueDate: "2026-10-22",
+			},
+			{
+				titleName: "Pretend Film",
+				copyLabel: "5678-XA",
+				dueDate: "2026-10-18",
+			},
+		]);
+		expect(settle.takeBack).toEqual([
+			{ titleName: "Imaginary Picture", copyLabel: "1234-XA" },
+			{ titleName: "Invented Movie", copyLabel: "9012-XA" },
+		]);
+	});
+
+	test.each<[string, Balance, VisitEvent[], number, number]>([
+		[
+			"with no payment typed, leaves them owing what they had to pay",
+			{ state: "owing", pence: 200 },
+			charges,
+			0,
+			900,
+		],
+		[
+			"with no payment typed and nothing to pay, leaves them owing nothing",
+			{ state: "inCredit", pence: 1_000 },
+			charges,
+			0,
+			0,
+		],
+		[
+			"takes the payment typed, leaving them owing nothing once it's what they had to pay",
+			{ state: "owing", pence: 200 },
+			[...charges, { type: "paymentChanged", change: { amount: "9" } }],
+			900,
+			0,
+		],
+		[
+			"takes part of what they had to pay, leaving them owing the rest",
+			{ state: "owing", pence: 200 },
+			[...charges, { type: "paymentChanged", change: { amount: "5" } }],
+			500,
+			400,
+		],
+		[
+			"gives back a refund, as a negative payment",
+			{ state: "inCredit", pence: 500 },
+			[{ type: "paymentChanged", change: { amount: "-5" } }],
+			-500,
+			0,
+		],
+	])("%s", (_, balance, events, paymentPence, owedAfterPence) => {
+		expect(toSettle(visitAfterAll(...events), balance)).toMatchObject({
+			paymentPence,
+			owedAfterPence,
+		});
 	});
 });

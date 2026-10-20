@@ -1,7 +1,6 @@
 import { useForm } from "@tanstack/react-form";
 import { Link } from "@tanstack/react-router";
-import { XIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { Alert, AlertDescription } from "#/components/ui/alert";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
@@ -29,6 +28,7 @@ import {
 	FieldError,
 	FieldLabel,
 } from "#/components/ui/field";
+import { CloseGlyph } from "#/components/ui/glyphs";
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "#/components/ui/radio-group";
@@ -738,7 +738,7 @@ function GoingOut({
 			</CardHeader>
 			{lines > 0 ? (
 				// Not a form, so Enter in a price, Due date or note box doesn't confirm the visit.
-				<Table className="[&_td]:align-top [&_td:first-child]:pl-6 [&_th:first-child]:pl-6 [&_td:last-child]:pr-6 [&_th:last-child]:pr-6">
+				<Table className="[&_td]:align-top [&_td:first-child]:pl-6 [&_th:first-child]:pl-6">
 					<TableHeader>
 						<TableRow>
 							<TableHead>Title and Copy</TableHead>
@@ -799,7 +799,7 @@ function RemoveButton({
 			aria-label={`Remove ${copyLabel}`}
 			onClick={onRemove}
 		>
-			<XIcon />
+			<CloseGlyph scale={1.5} />
 		</Button>
 	);
 }
@@ -836,13 +836,8 @@ function VisitLine({
 
 	if (refusal?.refused === "out" || refusal?.refused === "notInStock") {
 		return (
-			<TableRow
-				className={
-					refusal.refused === "out"
-						? "bg-muted/60 hover:bg-muted/60"
-						: "bg-destructive/10 hover:bg-destructive/10"
-				}
-			>
+			// A problem line stands out from the white list in the window's own colour.
+			<TableRow className="bg-material">
 				<TableCell colSpan={6} className="py-3 whitespace-normal">
 					<div className="flex items-start justify-between gap-3">
 						<div className="min-w-0 space-y-2">
@@ -897,7 +892,8 @@ function VisitLine({
 						value={line.price}
 						aria-invalid={!priceValid}
 						onChange={(event) => onChange({ price: event.target.value })}
-						className="w-24 tabular-nums"
+						// Room for 100.00, so the line fits without scrolling.
+						className="w-16 tabular-nums"
 					/>
 				</TableCell>
 				<TableCell>
@@ -1068,7 +1064,7 @@ function UnknownLabel({
 }) {
 	const { title } = label;
 	return (
-		<TableRow className="bg-muted/60 hover:bg-muted/60">
+		<TableRow className="bg-material">
 			<TableCell colSpan={6} className="py-3 whitespace-normal">
 				<div role="alert" className="flex items-start justify-between gap-3">
 					<div className="min-w-0 space-y-2">
@@ -1111,8 +1107,8 @@ function UnknownLabel({
 }
 
 /**
- * The money side of the visit: what the Member has to pay, the payment and its note, an
- * adjustment, and a note about the Member.
+ * The money side of the visit, a line each: what the Member has to pay, the payment and its note,
+ * an adjustment, and a note about the Member.
  */
 function Money({
 	visit,
@@ -1159,22 +1155,12 @@ function Money({
 						</Button>
 					) : null}
 				</div>
-				<div className="grid gap-6 sm:grid-cols-2">
-					<PaymentFields
-						payment={visit.payment}
-						problem={visit.paymentProblem}
-						disabled={confirming}
-						onChange={visit.changePayment}
-					/>
-					<div className="space-y-3">
-						<h3 className="text-sm leading-snug font-medium">Adjustment</h3>
-						<AdjustmentLine
-							adjustment={visit.adjustment}
-							disabled={confirming}
-							onAdjust={visit.adjust}
-						/>
-					</div>
-				</div>
+				<PaymentFields
+					payment={visit.payment}
+					problem={visit.paymentProblem}
+					disabled={confirming}
+					onChange={visit.changePayment}
+				/>
 				{visit.largePayment && visit.paymentPence !== null ? (
 					<LargePaymentCheck
 						paymentPence={visit.paymentPence}
@@ -1183,6 +1169,14 @@ function Money({
 						onCheck={visit.checkPayment}
 					/>
 				) : null}
+				<div className="space-y-2">
+					<h3 className="text-sm leading-snug font-medium">Adjustment</h3>
+					<AdjustmentLine
+						adjustment={visit.adjustment}
+						disabled={confirming}
+						onAdjust={visit.adjust}
+					/>
+				</div>
 				<Field>
 					<FieldLabel htmlFor="member-note">Note about this Member</FieldLabel>
 					<Textarea
@@ -1199,7 +1193,7 @@ function Money({
 	);
 }
 
-/** The payment: its amount, negative for a refund, and a note. */
+/** The payment: its amount, negative for a refund, and a note, on one line. */
 function PaymentFields({
 	payment,
 	problem,
@@ -1214,7 +1208,8 @@ function PaymentFields({
 	return (
 		<Field>
 			<FieldLabel htmlFor="payment-amount">Payment</FieldLabel>
-			<div>
+			{/* The amount and its note on one line, as they're one payment. */}
+			<div className="flex gap-2">
 				<Input
 					id="payment-amount"
 					autoComplete="off"
@@ -1224,7 +1219,19 @@ function PaymentFields({
 					aria-invalid={problem === "notAnAmount" || problem === "noAmount"}
 					disabled={disabled}
 					onChange={(event) => onChange({ amount: event.target.value })}
-					className="w-28 tabular-nums"
+					className="w-28 shrink-0 tabular-nums"
+				/>
+				<Label htmlFor="payment-note" className="sr-only">
+					Note on the payment
+				</Label>
+				<Input
+					id="payment-note"
+					autoComplete="off"
+					placeholder="Note, such as “Online top-up, 14 Oct”, with your initials"
+					value={payment.note}
+					disabled={disabled}
+					onChange={(event) => onChange({ note: event.target.value })}
+					className="min-w-0 flex-1"
 				/>
 			</div>
 			{problem === "notAnAmount" ? (
@@ -1239,17 +1246,6 @@ function PaymentFields({
 					refund.
 				</FieldDescription>
 			)}
-			<Label htmlFor="payment-note" className="sr-only">
-				Note on the payment
-			</Label>
-			<Input
-				id="payment-note"
-				autoComplete="off"
-				placeholder="Note, such as “Online top-up, 14 Oct”, with your initials"
-				value={payment.note}
-				disabled={disabled}
-				onChange={(event) => onChange({ note: event.target.value })}
-			/>
 		</Field>
 	);
 }
@@ -1288,8 +1284,8 @@ function LargePaymentCheck({
 }
 
 /**
- * The adjustment added, with ways to change or remove it, or a way to add one: a dialog, since
- * most visits have none.
+ * The adjustment added, with ways to change or remove it, or that there's none and a way to add
+ * one: a dialog, since most visits have none.
  */
 function AdjustmentLine({
 	adjustment,
@@ -1327,7 +1323,7 @@ function AdjustmentLine({
 					</DialogTrigger>
 					<Button
 						type="button"
-						variant="ghost"
+						variant="outline"
 						size="sm"
 						disabled={disabled}
 						onClick={() => onAdjust(null)}
@@ -1336,11 +1332,19 @@ function AdjustmentLine({
 					</Button>
 				</div>
 			) : (
-				<DialogTrigger asChild>
-					<Button type="button" variant="outline" size="sm" disabled={disabled}>
-						Adjust Balance…
-					</Button>
-				</DialogTrigger>
+				<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+					<p className="text-muted-foreground">None.</p>
+					<DialogTrigger asChild>
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							disabled={disabled}
+						>
+							Adjust Balance…
+						</Button>
+					</DialogTrigger>
+				</div>
 			)}
 			<DialogContent>
 				<AdjustmentForm
@@ -1494,8 +1498,8 @@ function adjustmentProblemText(problem: AdjustmentProblem): string {
 
 /**
  * What the visit comes to: the Member's Balance before it, what each kind of thing in it adds to
- * what they owe or takes off, and their Balance after it, then Confirm, with why it can't be
- * confirmed yet or why confirming failed.
+ * what they owe or takes off, and their Balance after it, then Confirm, which opens what to settle
+ * with the Member first, with why it can't be confirmed yet or why confirming failed.
  */
 function ThisVisit({
 	visit,
@@ -1511,6 +1515,7 @@ function ThisVisit({
 	onConfirm: () => void;
 }) {
 	const confirming = visit.status.is === "confirming";
+	const [settling, setSettling] = useState(false);
 	const { lines, otherMembers } = whatTheVisitComesTo(visit);
 	const empty =
 		visit.returns.length === 0 &&
@@ -1569,16 +1574,171 @@ function ThisVisit({
 						<AlertDescription>{problem}</AlertDescription>
 					</Alert>
 				) : null}
-				<Button
-					type="button"
-					className="h-11 w-full"
-					disabled={!visit.ready || confirming}
-					onClick={onConfirm}
-				>
-					Confirm visit
-				</Button>
+				<Dialog open={settling} onOpenChange={setSettling}>
+					<DialogTrigger asChild>
+						<Button
+							type="button"
+							className="h-11 w-full"
+							disabled={!visit.ready || confirming}
+						>
+							Confirm visit…
+						</Button>
+					</DialogTrigger>
+					<SettleDialog
+						visit={visit}
+						onConfirm={() => {
+							setSettling(false);
+							onConfirm();
+						}}
+					/>
+				</Dialog>
 			</CardContent>
 		</Card>
+	);
+}
+
+/**
+ * What Staff settle with the Member before the visit's confirmed, so no payment is forgotten: the
+ * Copies to hand over and take back, the money, and the Balance it leaves them with. A payment
+ * forgotten, leaving them owing, is said first, beside Windows 95's warning, with Back ready for
+ * Enter; otherwise Confirm is.
+ */
+function SettleDialog({
+	visit,
+	onConfirm,
+}: {
+	visit: VisitHere;
+	onConfirm: () => void;
+}) {
+	const { handOver, takeBack, paymentPence, owedAfterPence } = visit.toSettle;
+	const forgotten = paymentPence === 0 && owedAfterPence > 0;
+	const backRef = useRef<HTMLButtonElement>(null);
+	const confirmRef = useRef<HTMLButtonElement>(null);
+
+	return (
+		<DialogContent
+			onOpenAutoFocus={(event) => {
+				event.preventDefault();
+				(forgotten ? backRef : confirmRef).current?.focus();
+			}}
+		>
+			<DialogHeader destructive={forgotten}>
+				<DialogTitle>Confirm this visit</DialogTitle>
+				<DialogDescription>
+					{forgotten ? (
+						<>
+							No payment taken. They'll owe{" "}
+							<span className="font-semibold tabular-nums">
+								{formatPence(owedAfterPence)}
+							</span>{" "}
+							after this visit.
+						</>
+					) : (
+						"Go through it with the Member, then confirm."
+					)}
+				</DialogDescription>
+			</DialogHeader>
+			{handOver.length > 0 ? (
+				<SettleList heading={`Hand over (${handOver.length})`}>
+					{handOver.map((copy) => (
+						<li key={copy.copyLabel}>
+							<span className="font-semibold">{copy.titleName}</span>{" "}
+							<span className="whitespace-nowrap">{copy.copyLabel}</span>, due{" "}
+							<span className="whitespace-nowrap">
+								{formatDay(copy.dueDate)}
+							</span>
+						</li>
+					))}
+				</SettleList>
+			) : null}
+			{takeBack.length > 0 ? (
+				<SettleList heading={`Take back (${takeBack.length})`}>
+					{takeBack.map((copy) => (
+						<li key={copy.copyLabel}>
+							<span className="font-semibold">{copy.titleName}</span>{" "}
+							<span className="whitespace-nowrap">{copy.copyLabel}</span>
+						</li>
+					))}
+				</SettleList>
+			) : null}
+			<SettleList heading="Money">
+				<li>
+					{paymentPence > 0 ? (
+						<>
+							Take{" "}
+							<span className="font-semibold tabular-nums">
+								{formatPence(paymentPence)}
+							</span>
+							.
+						</>
+					) : paymentPence < 0 ? (
+						<>
+							Give back{" "}
+							<span className="font-semibold tabular-nums">
+								{formatPence(-paymentPence)}
+							</span>
+							.
+						</>
+					) : (
+						"No payment."
+					)}
+					{paymentPence > 0 && owedAfterPence > 0 ? (
+						<> They'll still owe {formatPence(owedAfterPence)}.</>
+					) : null}
+				</li>
+				{visit.adjustment ? (
+					<li>
+						Adjustment{" "}
+						<span className="tabular-nums">
+							{formatPenceChange(visit.adjustment.amountPence)}
+						</span>
+						: {visit.adjustment.note}
+					</li>
+				) : null}
+				<li className="flex justify-between gap-4 font-semibold">
+					<span>Balance after</span>
+					<span className="tabular-nums">
+						{formatBalance(visit.balanceAfter)}
+					</span>
+				</li>
+			</SettleList>
+			<DialogFooter>
+				<DialogClose asChild>
+					{/* Ringed as Enter's when it's Back that has the focus. */}
+					<Button
+						ref={backRef}
+						type="button"
+						variant={forgotten ? "default" : "outline"}
+					>
+						{forgotten ? "Back to take payment" : "Back"}
+					</Button>
+				</DialogClose>
+				<Button
+					ref={confirmRef}
+					type="button"
+					variant={forgotten ? "outline" : "default"}
+					onClick={onConfirm}
+				>
+					{forgotten ? "Confirm without payment" : "Confirm visit"}
+				</Button>
+			</DialogFooter>
+		</DialogContent>
+	);
+}
+
+/** One part of what Staff settle, under its heading: a white list sunk into the dialog. */
+function SettleList({
+	heading,
+	children,
+}: {
+	heading: string;
+	children: ReactNode;
+}) {
+	return (
+		<section className="space-y-1.5">
+			<h3 className="text-sm leading-snug font-medium">{heading}</h3>
+			<ul className="space-y-1 bg-canvas px-3 py-2 bevel-field">{children}</ul>
+		</section>
 	);
 }
 

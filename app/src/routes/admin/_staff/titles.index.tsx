@@ -81,38 +81,34 @@ function Matches({ query, titles }: { query: string; titles: TitleMatch[] }) {
 			<h2 className="text-sm text-muted-foreground">
 				{titles.length} Titles match “{query}”
 			</h2>
-			<div className="rounded-md border bg-card">
-				<Table>
-					<TableHeader>
-						<TableRow>
-							<TableHead>Title</TableHead>
-							<TableHead>Name</TableHead>
-							<TableHead className="text-right">Year made</TableHead>
+			<Table>
+				<TableHeader>
+					<TableRow>
+						<TableHead>Title</TableHead>
+						<TableHead>Name</TableHead>
+						<TableHead className="text-right">Year made</TableHead>
+					</TableRow>
+				</TableHeader>
+				<TableBody>
+					{titles.map((title) => (
+						<TableRow key={title.titleNumber}>
+							<TableCell className="tabular-nums">
+								<Link
+									to="/admin/titles/$titleNumber"
+									params={{ titleNumber: String(title.titleNumber) }}
+									className="font-medium underline underline-offset-4"
+								>
+									{title.titleNumber}
+								</Link>
+							</TableCell>
+							<TableCell className="whitespace-normal">{title.name}</TableCell>
+							<TableCell className="text-right tabular-nums">
+								{title.yearMade}
+							</TableCell>
 						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{titles.map((title) => (
-							<TableRow key={title.titleNumber}>
-								<TableCell className="tabular-nums">
-									<Link
-										to="/admin/titles/$titleNumber"
-										params={{ titleNumber: String(title.titleNumber) }}
-										className="font-medium underline underline-offset-4"
-									>
-										{title.titleNumber}
-									</Link>
-								</TableCell>
-								<TableCell className="whitespace-normal">
-									{title.name}
-								</TableCell>
-								<TableCell className="text-right tabular-nums">
-									{title.yearMade}
-								</TableCell>
-							</TableRow>
-						))}
-					</TableBody>
-				</Table>
-			</div>
+					))}
+				</TableBody>
+			</Table>
 		</section>
 	);
 }

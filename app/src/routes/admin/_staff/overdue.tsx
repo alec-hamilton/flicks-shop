@@ -60,29 +60,27 @@ function OverdueRentals() {
 			{rentals.length === 0 ? (
 				<p className="text-muted-foreground">No Rentals are Overdue.</p>
 			) : (
-				<div className="rounded-md border bg-card">
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead className="text-right">Days Overdue</TableHead>
-								<TableHead>Due</TableHead>
-								<TableHead>Title</TableHead>
-								<TableHead>Copy label</TableHead>
-								<TableHead>Member</TableHead>
-								<TableHead>Contact</TableHead>
-								<TableHead className="text-right">Fee so far</TableHead>
-								<TableHead>
-									<span className="sr-only">Actions</span>
-								</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{rentals.map((rental) => (
-								<Row key={rental.copyLabel} rental={rental} />
-							))}
-						</TableBody>
-					</Table>
-				</div>
+				<Table>
+					<TableHeader>
+						<TableRow>
+							<TableHead className="text-right">Days Overdue</TableHead>
+							<TableHead>Due</TableHead>
+							<TableHead>Title</TableHead>
+							<TableHead>Copy label</TableHead>
+							<TableHead>Member</TableHead>
+							<TableHead>Contact</TableHead>
+							<TableHead className="text-right">Fee so far</TableHead>
+							<TableHead>
+								<span className="sr-only">Actions</span>
+							</TableHead>
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{rentals.map((rental) => (
+							<Row key={rental.copyLabel} rental={rental} />
+						))}
+					</TableBody>
+				</Table>
 			)}
 		</div>
 	);

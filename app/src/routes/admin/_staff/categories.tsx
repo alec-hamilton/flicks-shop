@@ -51,7 +51,7 @@ function Categories() {
 
 	return (
 		<div className="space-y-4">
-			<PageHeading aside="By name. Titles are put in Categories on the Title form.">
+			<PageHeading>
 				{listed.length === 1 ? "1 Category" : `${listed.length} Categories`}
 			</PageHeading>
 			<AddCategory />
@@ -60,37 +60,35 @@ function Categories() {
 					The catalogue has no Categories.
 				</p>
 			) : (
-				<div className="rounded-md border bg-card">
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Category</TableHead>
-								<TableHead className="text-right">Titles in it</TableHead>
-								<TableHead>
-									<span className="sr-only">Actions</span>
-								</TableHead>
+				<Table>
+					<TableHeader>
+						<TableRow>
+							<TableHead>Category</TableHead>
+							<TableHead className="text-right">Titles in it</TableHead>
+							<TableHead>
+								<span className="sr-only">Actions</span>
+							</TableHead>
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{listed.map((category) => (
+							<TableRow key={category.id}>
+								<TableCell className="whitespace-normal">
+									{category.name}
+								</TableCell>
+								<TableCell className="text-right tabular-nums">
+									{category.titleCount.toLocaleString("en-GB")}
+								</TableCell>
+								<TableCell>
+									<div className="flex justify-end gap-2">
+										<RenameCategory category={category} />
+										<DeleteCategory category={category} />
+									</div>
+								</TableCell>
 							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{listed.map((category) => (
-								<TableRow key={category.id}>
-									<TableCell className="whitespace-normal">
-										{category.name}
-									</TableCell>
-									<TableCell className="text-right tabular-nums">
-										{category.titleCount.toLocaleString("en-GB")}
-									</TableCell>
-									<TableCell>
-										<div className="flex justify-end gap-2">
-											<RenameCategory category={category} />
-											<DeleteCategory category={category} />
-										</div>
-									</TableCell>
-								</TableRow>
-							))}
-						</TableBody>
-					</Table>
-				</div>
+						))}
+					</TableBody>
+				</Table>
 			)}
 		</div>
 	);
@@ -282,7 +280,7 @@ function DeleteCategory({ category }: { category: ListedCategory }) {
 				</Button>
 			</DialogTrigger>
 			<DialogContent>
-				<DialogHeader>
+				<DialogHeader destructive>
 					<DialogTitle>Delete {category.name}?</DialogTitle>
 					<DialogDescription>
 						{category.titleCount === 0

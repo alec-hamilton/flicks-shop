@@ -7,16 +7,33 @@ import {
 } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { DownloadCatalogueSpreadsheet } from "#/components/catalogueSpreadsheet";
-import { Badge } from "#/components/ui/badge";
+import { buttonVariants } from "#/components/ui/button";
+import { Icon } from "#/components/ui/icon";
+import { Separator } from "#/components/ui/separator";
 import { Toaster } from "#/components/ui/sonner";
+import {
+	StatusBar,
+	StatusBarPanel,
+	TitleBar,
+	TitleBarText,
+	Window,
+	WindowControls,
+} from "#/components/ui/window";
+import filmIcon from "#/icons/active_movie.png";
+import calendarIcon from "#/icons/calendar.png";
+import folderIcon from "#/icons/directory_closed.png";
+import homeIcon from "#/icons/home.png";
+import magnifyingGlassIcon from "#/icons/magnifying_glass.png";
+import mediaPlayerIcon from "#/icons/media_player.png";
+import notepadFileIcon from "#/icons/notepad_file.png";
 import { cn } from "#/lib/utils";
 import { currentStaff } from "#/server/staff/currentStaff";
 import { listCounts } from "#/server/staff/lists";
 import { isStaffRefusal } from "#/server/staff/refusal";
 
 /**
- * Every Staff page. Sends anyone the admin won't serve to the signed-out page: a convenience,
- * since every Staff function refuses them anyway.
+ * Every Staff page, in one window on the desktop. Sends anyone the admin won't serve to the
+ * signed-out page: a convenience, since every Staff function refuses them anyway.
  */
 export const Route = createFileRoute("/admin/_staff")({
 	beforeLoad: async () => {
@@ -50,72 +67,92 @@ function StaffLayout() {
 		paths.some((path) => pathname === path || pathname.startsWith(`${path}/`));
 	return (
 		<>
-			<header className="border-b bg-[var(--header-bg)]">
-				<div className="mx-auto flex max-w-[1232px] flex-wrap items-center gap-x-6 gap-y-2 px-6 py-2.5">
-					<Link to="/admin" className="text-lg font-bold no-underline">
-						20th Century Flicks
-					</Link>
-					<nav aria-label="Main" className="flex flex-wrap gap-1">
-						<NavItem
-							to="/admin"
-							current={
-								pathname.replace(/\/$/, "") === "/admin" ||
-								under("/admin/members")
-							}
-						>
-							Counter
-						</NavItem>
-						<NavItem
-							to="/admin/titles"
-							current={under("/admin/titles", "/admin/copies")}
-						>
-							Titles
-						</NavItem>
-						<NavItem
-							to="/admin/categories"
-							current={under("/admin/categories")}
-						>
-							Categories
-						</NavItem>
-						<NavItem
-							to="/admin/overdue"
-							current={under("/admin/overdue")}
-							count={counts?.overdue}
-							countVariant="overdue"
-						>
-							Overdue
-						</NavItem>
-						<NavItem
-							to="/admin/missing"
-							current={under("/admin/missing")}
-							count={counts?.missing}
-							countVariant="secondary"
-						>
-							Missing
-						</NavItem>
-					</nav>
-					<div className="ml-auto flex flex-wrap items-center gap-4">
-						<DownloadCatalogueSpreadsheet label="Catalogue CSV" size="sm" />
-						<span className="text-sm text-muted-foreground">
-							Signed in as {staff.name}
-						</span>
+			<Window className="h-dvh w-full max-w-[1232px]">
+				<TitleBar>
+					<Icon src={filmIcon} />
+					<TitleBarText>20th Century Flicks</TitleBarText>
+					<WindowControls />
+				</TitleBar>
+				<nav
+					aria-label="Main"
+					className="flex shrink-0 flex-wrap items-center gap-1 px-0.5 py-1"
+				>
+					<NavItem
+						to="/admin"
+						icon={homeIcon}
+						current={
+							pathname.replace(/\/$/, "") === "/admin" ||
+							under("/admin/members")
+						}
+					>
+						Counter
+					</NavItem>
+					<NavItem
+						to="/admin/titles"
+						icon={mediaPlayerIcon}
+						current={under("/admin/titles", "/admin/copies")}
+					>
+						Titles
+					</NavItem>
+					<NavItem
+						to="/admin/categories"
+						icon={folderIcon}
+						current={under("/admin/categories")}
+					>
+						Categories
+					</NavItem>
+					<NavItem
+						to="/admin/overdue"
+						icon={calendarIcon}
+						current={under("/admin/overdue")}
+						count={counts?.overdue}
+						countClassName="text-overdue"
+					>
+						Overdue
+					</NavItem>
+					<NavItem
+						to="/admin/missing"
+						icon={magnifyingGlassIcon}
+						current={under("/admin/missing")}
+						count={counts?.missing}
+					>
+						Missing
+					</NavItem>
+					<div className="ml-auto">
+						<DownloadCatalogueSpreadsheet
+							label="Catalogue CSV"
+							icon={<Icon src={notepadFileIcon} />}
+						/>
 					</div>
-				</div>
-			</header>
-			<main className="mx-auto max-w-[1232px] px-6 py-6">
-				<Outlet />
-			</main>
+				</nav>
+				<Separator />
+				{/* Positioned, so what's absolutely positioned inside, such as the hidden select Radix
+				    puts in a form, scrolls with it rather than stretching the page past the window. */}
+				<main
+					id="window-content"
+					data-scroll-restoration-id="window-content"
+					className="relative min-h-0 flex-1 overflow-y-auto px-3 py-4"
+				>
+					<Outlet />
+				</main>
+				<StatusBar>
+					<StatusBarPanel className="flex-1">
+						Signed in as {staff.name}
+					</StatusBarPanel>
+				</StatusBar>
+			</Window>
 			<Toaster position="bottom-right" closeButton />
 		</>
 	);
 }
 
-/** One of the nav's pages, filled in while Staff are on it or a page under it. */
+/** One of the nav's pages, a toolbar button that stays down while Staff are on it or a page under it. */
 function NavItem({
 	to,
+	icon,
 	current,
 	count,
-	countVariant,
+	countClassName,
 	children,
 }: {
 	to:
@@ -124,11 +161,13 @@ function NavItem({
 		| "/admin/categories"
 		| "/admin/overdue"
 		| "/admin/missing";
+	/** The page's icon, a 16-pixel image. */
+	icon: string;
 	current: boolean;
 	/** How long the page's list is, if it has one and it's known. */
 	count?: number;
-	/** The count's Badge: Overdue's own colour for Overdue, muted for the rest. */
-	countVariant?: "overdue" | "secondary";
+	/** The count's colour: Overdue's own for Overdue, the text's for the rest. */
+	countClassName?: string;
 	children: ReactNode;
 }) {
 	return (
@@ -139,17 +178,16 @@ function NavItem({
 			activeProps={{}}
 			aria-current={current ? "page" : undefined}
 			className={cn(
-				"inline-flex h-9 items-center gap-2 rounded-md px-3 text-sm font-medium no-underline",
-				current
-					? "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground"
-					: "text-foreground hover:bg-muted hover:text-foreground",
+				buttonVariants({ variant: current ? "pressed" : "outline" }),
+				"text-foreground no-underline",
 			)}
 		>
+			<Icon src={icon} />
 			{children}
 			{count !== undefined ? (
-				<Badge variant={countVariant} className="tabular-nums">
-					{count}
-				</Badge>
+				<span>
+					(<span className={cn("tabular-nums", countClassName)}>{count}</span>)
+				</span>
 			) : null}
 		</Link>
 	);

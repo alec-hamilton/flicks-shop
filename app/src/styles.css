@@ -1,146 +1,105 @@
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Manrope:wght@400;500;600;700;800&display=swap');
 @import 'tailwindcss';
-@plugin '@tailwindcss/typography';
 
-@import 'tw-animate-css';
-
-@custom-variant dark (&:is(.dark *));
-
-:root {
-  --sea-ink: #173a40;
-  --sea-ink-soft: #416166;
-  --lagoon: #4fb8b2;
-  --lagoon-deep: #328f97;
-  --palm: #2f6a4a;
-  --sand: #e7f0e8;
-  --foam: #f3faf5;
-  --surface: rgba(255, 255, 255, 0.74);
-  --surface-strong: rgba(255, 255, 255, 0.9);
-  --line: rgba(23, 58, 64, 0.14);
-  --inset-glint: rgba(255, 255, 255, 0.82);
-  --kicker: rgba(47, 106, 74, 0.9);
-  --bg-base: #e7f3ec;
-  --header-bg: rgba(251, 255, 248, 0.84);
-  --chip-bg: rgba(255, 255, 255, 0.8);
-  --chip-line: rgba(47, 106, 74, 0.18);
-  --link-bg-hover: rgba(255, 255, 255, 0.9);
-  --hero-a: rgba(79, 184, 178, 0.36);
-  --hero-b: rgba(47, 106, 74, 0.2);
-
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.141 0.005 285.823);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.141 0.005 285.823);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.141 0.005 285.823);
-  --primary: oklch(0.21 0.006 285.885);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.967 0.001 286.375);
-  --secondary-foreground: oklch(0.21 0.006 285.885);
-  --muted: oklch(0.967 0.001 286.375);
-  --muted-foreground: oklch(0.552 0.016 285.938);
-  --accent: oklch(0.967 0.001 286.375);
-  --accent-foreground: oklch(0.21 0.006 285.885);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.577 0.245 27.325);
-  --border: oklch(0.92 0.004 286.32);
-  --input: oklch(0.92 0.004 286.32);
-  --ring: oklch(0.871 0.006 286.286);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.141 0.005 285.823);
-  --sidebar-primary: oklch(0.21 0.006 285.885);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.967 0.001 286.375);
-  --sidebar-accent-foreground: oklch(0.21 0.006 285.885);
-  --sidebar-border: oklch(0.92 0.004 286.32);
-  --sidebar-ring: oklch(0.871 0.006 286.286);
-
-  /* States the theme has no colour of its own for. Orange is for Overdue only, green for a Copy
-     in stock; refusals and missing, stolen or damaged Copies use --destructive. */
-  --overdue: #8a4300;
-  --overdue-surface: #fff4e5;
-  --overdue-line: #c26a00;
-  --info: #173ead;
-  --info-surface: #e3ecff;
-  --info-line: #1d4ed8;
-  --success: #166534;
-  --success-surface: #dcfce7;
-  --success-line: #16a34a;
+/*
+ * The admin looks like Windows 95 in its classic colour scheme. Everything here applies only under
+ * the `win95` class, which the root route puts on <html> while an /admin page is open, so the public
+ * website can choose its own look when it moves in. On <html> rather than the admin's own element,
+ * so dialogs, popovers and toasts, which Radix and Sonner put straight in <body>, are covered too,
+ * and not through :root:has(), behind which Chrome ignores the scrollbar buttons' :start and :end.
+ *
+ * The font is the "MS Sans Serif" FontStruction by "lou"
+ * (https://fontstruct.com/fontstructions/show/1384746), licensed CC BY-SA 3.0
+ * (https://creativecommons.org/licenses/by-sa/3.0/), as converted to woff2 by 98.css (MIT).
+ */
+@font-face {
+  font-family: 'Pixelated MS Sans Serif';
+  src: url('./fonts/ms_sans_serif.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
 }
 
-.dark {
-  --sea-ink: #d7ece8;
-  --sea-ink-soft: #afcdc8;
-  --lagoon: #60d7cf;
-  --lagoon-deep: #8de5db;
-  --palm: #6ec89a;
-  --sand: #0f1a1e;
-  --foam: #101d22;
-  --surface: rgba(16, 30, 34, 0.8);
-  --surface-strong: rgba(15, 27, 31, 0.92);
-  --line: rgba(141, 229, 219, 0.18);
-  --inset-glint: rgba(194, 247, 238, 0.14);
-  --kicker: #b8efe5;
-  --bg-base: #0a1418;
-  --header-bg: rgba(10, 20, 24, 0.8);
-  --chip-bg: rgba(13, 28, 32, 0.9);
-  --chip-line: rgba(141, 229, 219, 0.24);
-  --link-bg-hover: rgba(24, 44, 49, 0.8);
-  --hero-a: rgba(96, 215, 207, 0.18);
-  --hero-b: rgba(110, 200, 154, 0.12);
+@font-face {
+  font-family: 'Pixelated MS Sans Serif';
+  src: url('./fonts/ms_sans_serif_bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+}
 
-  --background: oklch(0.141 0.005 285.823);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.141 0.005 285.823);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.141 0.005 285.823);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.985 0 0);
-  --primary-foreground: oklch(0.21 0.006 285.885);
-  --secondary: oklch(0.274 0.006 286.033);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.274 0.006 286.033);
-  --muted-foreground: oklch(0.705 0.015 286.067);
-  --accent: oklch(0.274 0.006 286.033);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.396 0.141 25.723);
-  --destructive-foreground: oklch(0.637 0.237 25.331);
-  --border: oklch(0.274 0.006 286.033);
-  --input: oklch(0.274 0.006 286.033);
-  --ring: oklch(0.442 0.017 285.786);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.21 0.006 285.885);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.274 0.006 286.033);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(0.274 0.006 286.033);
-  --sidebar-ring: oklch(0.442 0.017 285.786);
+:root.win95 {
+  /* The Windows Standard scheme: silver windows, a navy title bar, on a teal desktop. */
+  --w95-material: #c0c0c0;
+  --w95-text: #000000;
+  --w95-lightest: #ffffff;
+  --w95-light: #dfdfdf;
+  --w95-dark: #808080;
+  --w95-darkest: #000000;
+  --w95-canvas: #ffffff;
+  --w95-header: #000080;
+  --w95-header-text: #ffffff;
+  --w95-desktop: #008080;
+  --w95-link: #0000ff;
 
-  --overdue: #ffb366;
-  --overdue-surface: rgba(194, 106, 0, 0.18);
-  --overdue-line: #c26a00;
-  --info: #9db8ff;
-  --info-surface: rgba(29, 78, 216, 0.2);
-  --info-line: #5b7fe6;
-  --success: #86efac;
-  --success-surface: rgba(22, 163, 74, 0.2);
-  --success-line: #22c55e;
+  --background: var(--w95-material);
+  --foreground: var(--w95-text);
+  --card: var(--w95-material);
+  --card-foreground: var(--w95-text);
+  --popover: var(--w95-canvas);
+  --popover-foreground: var(--w95-text);
+  --primary: var(--w95-header);
+  --primary-foreground: var(--w95-header-text);
+  --secondary: var(--w95-material);
+  --secondary-foreground: var(--w95-text);
+  --muted: var(--w95-light);
+  /* Grey text is hard to read on silver, so what other themes mute is black here. */
+  --muted-foreground: var(--w95-text);
+  --accent: var(--w95-header);
+  --accent-foreground: var(--w95-header-text);
+  --border: var(--w95-dark);
+  --input: var(--w95-dark);
+  --ring: var(--w95-darkest);
+
+  /* What things mean, from the 16-colour palette but for Overdue's orange. Shown as text on white,
+     where each reads well, and never as a tinted background. */
+  --destructive: #800000;
+  --overdue: #8a4300;
+  --info: #000080;
+  --success: #008000;
+
+  /* One size for everything but a page's heading, which is twice it, and no rounding. 16px is
+     where the pixel font's pixels land on whole screen pixels of a Retina display; at 32px they
+     land on whole pixels of any screen. */
+  --text-xs: 16px;
+  --text-xs--line-height: 20px;
+  --text-sm: 16px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 20px;
+  --text-lg: 16px;
+  --text-lg--line-height: 20px;
+  --text-xl: 16px;
+  --text-xl--line-height: 20px;
+  --text-2xl: 16px;
+  --text-2xl--line-height: 20px;
+  --text-3xl: 32px;
+  --text-3xl--line-height: 40px;
+  --radius-xs: 0;
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 0;
+  --radius-xl: 0;
+
+  background-color: var(--w95-desktop);
+  color: var(--w95-text);
+  font-family: 'Pixelated MS Sans Serif', 'MS Sans Serif', Arial, sans-serif;
+  font-size: 16px;
+  line-height: 20px;
+  font-synthesis: none;
+  -webkit-font-smoothing: none;
+  -moz-osx-font-smoothing: unset;
 }
 
 @theme inline {
-  --font-sans: 'Manrope', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Pixelated MS Sans Serif', 'MS Sans Serif', Arial, sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -156,229 +115,255 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
   --color-overdue: var(--overdue);
-  --color-overdue-surface: var(--overdue-surface);
-  --color-overdue-line: var(--overdue-line);
   --color-info: var(--info);
-  --color-info-surface: var(--info-surface);
-  --color-info-line: var(--info-line);
   --color-success: var(--success);
-  --color-success-surface: var(--success-surface);
-  --color-success-line: var(--success-line);
+  --color-material: var(--w95-material);
+  --color-canvas: var(--w95-canvas);
+  --color-title-bar: var(--w95-header);
+  --color-title-bar-foreground: var(--w95-header-text);
+  --color-desktop: var(--w95-desktop);
+  --color-bevel-dark: var(--w95-dark);
 }
 
-html,
-body,
-#app {
-  min-height: 100%;
+/*
+ * The bevels. Each is two 2px bands, as React95 draws them, made of inset shadows so they take no
+ * room of their own: give the element padding of at least the bevel's width.
+ */
+
+/* A button, or a window's frame: lit from the top left. */
+@utility bevel-raised {
+  box-shadow:
+    inset -2px -2px var(--w95-darkest),
+    inset 2px 2px var(--w95-light),
+    inset -4px -4px var(--w95-dark),
+    inset 4px 4px var(--w95-lightest);
 }
 
-body {
-  margin: 0;
-  color: var(--sea-ink);
-  font-family: var(--font-sans);
-  background-color: var(--bg-base);
-  background:
-    radial-gradient(1100px 620px at -8% -10%, var(--hero-a), transparent 58%),
-    radial-gradient(1050px 620px at 112% -12%, var(--hero-b), transparent 62%),
-    radial-gradient(720px 380px at 50% 115%, rgba(79, 184, 178, 0.1), transparent 68%),
-    linear-gradient(180deg, color-mix(in oklab, var(--sand) 68%, white) 0%, var(--foam) 44%, var(--bg-base) 100%);
-  overflow-x: hidden;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+/* A button held down, or one that stays down. */
+@utility bevel-pressed {
+  box-shadow:
+    inset 2px 2px var(--w95-darkest),
+    inset -2px -2px var(--w95-light),
+    inset 4px 4px var(--w95-dark),
+    inset -4px -4px var(--w95-lightest);
 }
 
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: -1;
-  opacity: 0.28;
-  background:
-    radial-gradient(circle at 20% 15%, rgba(255, 255, 255, 0.8), transparent 34%),
-    radial-gradient(circle at 78% 26%, rgba(79, 184, 178, 0.2), transparent 42%),
-    radial-gradient(circle at 42% 82%, rgba(47, 106, 74, 0.14), transparent 36%);
+/* The main action's button: raised, inside a black ring. */
+@utility bevel-default {
+  box-shadow:
+    inset 0 0 0 2px var(--w95-darkest),
+    inset -4px -4px var(--w95-darkest),
+    inset 4px 4px var(--w95-light),
+    inset -6px -6px var(--w95-dark),
+    inset 6px 6px var(--w95-lightest);
 }
 
-body::after {
-  content: '';
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: -1;
-  opacity: 0.14;
+/* The main action's button, held down: its ring, and a flat dark edge inside it. */
+@utility bevel-default-pressed {
+  box-shadow:
+    inset 0 0 0 2px var(--w95-darkest),
+    inset 0 0 0 4px var(--w95-dark);
+}
+
+/* A tab: raised on three sides, open at the bottom onto its panel. */
+@utility bevel-tab {
+  box-shadow:
+    inset -2px 0 var(--w95-darkest),
+    inset 2px 2px var(--w95-light),
+    inset -4px 0 var(--w95-dark),
+    inset 4px 4px var(--w95-lightest);
+}
+
+/* Somewhere to type, a list or a table: sunk into the window. */
+@utility bevel-field {
+  box-shadow:
+    inset 2px 2px var(--w95-dark),
+    inset -2px -2px var(--w95-lightest),
+    inset 4px 4px var(--w95-darkest),
+    inset -4px -4px var(--w95-light);
+}
+
+/* A shallow dip, as the status bar's panels and read-only boxes have. */
+@utility bevel-status {
+  box-shadow:
+    inset 2px 2px var(--w95-dark),
+    inset -2px -2px var(--w95-lightest);
+}
+
+/* A line cut into the window, around a group box. */
+@utility bevel-etched {
+  box-shadow:
+    inset 2px 2px var(--w95-dark),
+    inset -2px -2px var(--w95-lightest),
+    inset 4px 4px var(--w95-lightest),
+    inset -4px -4px var(--w95-dark);
+}
+
+/* The checkerboard a button that stays down is filled with. */
+@utility dither {
+  background-color: var(--w95-lightest);
   background-image:
-    linear-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
-  background-size: 28px 28px;
-  mask-image: radial-gradient(circle at 50% 30%, black, transparent 78%);
+    linear-gradient(45deg, var(--w95-material) 25%, transparent 25%, transparent 75%, var(--w95-material) 75%),
+    linear-gradient(45deg, var(--w95-material) 25%, transparent 25%, transparent 75%, var(--w95-material) 75%);
+  background-size: 4px 4px;
+  background-position:
+    0 0,
+    2px 2px;
 }
 
-
-code {
-  font-size: 0.9em;
-  border: 1px solid var(--line);
-  background: color-mix(in oklab, var(--surface-strong) 82%, white 18%);
-  border-radius: 7px;
-  padding: 2px 7px;
+/* Text on a disabled control, cut into the window. */
+@utility etched-text {
+  color: var(--w95-dark);
+  text-shadow: 1.5px 1.5px 0 var(--w95-lightest);
 }
 
-pre code {
-  border: 0;
-  background: transparent;
-  padding: 0;
-  border-radius: 0;
-  font-size: inherit;
-  color: inherit;
-}
-
-.prose pre {
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: #1d2e45;
-  color: #e8efff;
-}
-
-.page-wrap {
-  width: min(1080px, calc(100% - 2rem));
-  margin-inline: auto;
-}
-
-.display-title {
-  font-family: 'Fraunces', Georgia, serif;
-}
-
-.island-shell {
-  border: 1px solid var(--line);
-  background: linear-gradient(165deg, var(--surface-strong), var(--surface));
-  box-shadow:
-    0 1px 0 var(--inset-glint) inset,
-    0 22px 44px rgba(30, 90, 72, 0.1),
-    0 6px 18px rgba(23, 58, 64, 0.08);
-  backdrop-filter: blur(4px);
-}
-
-.feature-card {
-  background: linear-gradient(165deg, color-mix(in oklab, var(--surface-strong) 93%, white 7%), var(--surface));
-  box-shadow:
-    0 1px 0 var(--inset-glint) inset,
-    0 18px 34px rgba(30, 90, 72, 0.1),
-    0 4px 14px rgba(23, 58, 64, 0.06);
-}
-
-.feature-card:hover {
-  transform: translateY(-2px);
-  border-color: color-mix(in oklab, var(--lagoon-deep) 35%, var(--line));
-}
-
-button,
-.island-shell,
-a {
-  transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease,
-    transform 180ms ease;
-}
-
-.island-kicker {
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  font-weight: 700;
-  font-size: 0.69rem;
-  color: var(--kicker);
-}
-
-.nav-link {
-  position: relative;
-  text-decoration: none;
-  color: var(--sea-ink-soft);
-}
-
-.nav-link::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  bottom: -8px;
-  width: 100%;
-  height: 2px;
-  transform: scaleX(0);
-  transform-origin: left;
-  background: linear-gradient(90deg, var(--lagoon), #7ed3bf);
-  transition: transform 170ms ease;
-}
-
-.nav-link:hover,
-.nav-link.is-active {
-  color: var(--sea-ink);
-}
-
-.nav-link:hover::after,
-.nav-link.is-active::after {
-  transform: scaleX(1);
-}
-
-.rise-in {
-  animation: rise-in 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-@keyframes rise-in {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.site-footer {
-  border-top: 1px solid var(--line);
-  background: color-mix(in oklab, var(--header-bg) 84%, transparent 16%);
+/* The dotted rectangle that shows where the keyboard is. */
+@utility focus-dotted {
+  outline: 1px dotted var(--w95-darkest);
+  outline-offset: -6px;
 }
 
 @layer base {
-  * {
-    @apply border-border outline-ring/50;
+  .win95 * {
+    @apply border-border;
   }
+
+  /* Nothing animates. Radix sees no animation and opens and closes at once. */
+  .win95 *,
+  .win95 ::before,
+  .win95 ::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .win95 body {
+    margin: 0;
+    background-color: var(--w95-desktop);
+  }
+
+  .win95 ::selection {
+    background-color: var(--w95-header);
+    color: var(--w95-header-text);
+  }
+
+  .win95 :focus-visible {
+    outline: 1px dotted var(--w95-darkest);
+    outline-offset: 2px;
+  }
+
   /* In the base layer, so a link styled as a button or a nav item takes its own colours. */
-  a {
-    color: var(--lagoon-deep);
-    text-decoration-color: rgba(50, 143, 151, 0.4);
-    text-decoration-thickness: 1px;
-    text-underline-offset: 2px;
+  .win95 a {
+    color: var(--w95-link);
+    text-decoration-line: underline;
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 3px;
   }
-  a:hover {
-    color: #246f76;
-  }
+
   /* A link drawn as a button is coloured as buttons are, not as links. */
-  a[data-slot="button"],
-  a[data-slot="button"]:hover {
+  .win95 a[data-slot='button'] {
     color: inherit;
     text-decoration-line: none;
   }
-  body {
-    background-color: var(--background);
-    color: var(--foreground);
+
+  .win95 ::placeholder {
+    color: var(--w95-dark);
+    opacity: 1;
   }
+
+  /* Scrollbars, in Chrome, Edge and Safari. Firefox draws its own, coloured to match. */
+  .win95 ::-webkit-scrollbar {
+    width: 24px;
+    height: 24px;
+  }
+
+  .win95 ::-webkit-scrollbar-track {
+    background-color: var(--w95-lightest);
+    background-image:
+      linear-gradient(45deg, var(--w95-material) 25%, transparent 25%, transparent 75%, var(--w95-material) 75%),
+      linear-gradient(45deg, var(--w95-material) 25%, transparent 25%, transparent 75%, var(--w95-material) 75%);
+    background-size: 4px 4px;
+    background-position:
+      0 0,
+      2px 2px;
+  }
+
+  .win95 ::-webkit-scrollbar-thumb {
+    background-color: var(--w95-material);
+    box-shadow:
+      inset -2px -2px var(--w95-darkest),
+      inset 2px 2px var(--w95-light),
+      inset -4px -4px var(--w95-dark),
+      inset 4px 4px var(--w95-lightest);
+  }
+
+  /* An arrow button at each end of the bar: the one that goes back at the start and the one that
+     goes on at the end. Chrome draws buttons only when this plain rule sizes them, and then draws
+     both at each end, so the two that point the wrong way are hidden below. */
+  .win95 ::-webkit-scrollbar-button {
+    display: block;
+    width: 24px;
+    height: 24px;
+    background-color: var(--w95-material);
+    background-repeat: no-repeat;
+    background-position: center;
+    box-shadow:
+      inset -2px -2px var(--w95-darkest),
+      inset 2px 2px var(--w95-light),
+      inset -4px -4px var(--w95-dark),
+      inset 4px 4px var(--w95-lightest);
+  }
+
+  .win95 ::-webkit-scrollbar-button:vertical:start:increment,
+  .win95 ::-webkit-scrollbar-button:vertical:end:decrement,
+  .win95 ::-webkit-scrollbar-button:horizontal:start:increment,
+  .win95 ::-webkit-scrollbar-button:horizontal:end:decrement {
+    display: none;
+  }
+
+  .win95 ::-webkit-scrollbar-button:vertical:start:decrement {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='8' viewBox='0 0 7 4' shape-rendering='crispEdges'%3E%3Cpath fill='%23000000' d='M3 0h1v1H3zM2 1h3v1H2zM1 2h5v1H1zM0 3h7v1H0z'/%3E%3C/svg%3E");
+  }
+
+  .win95 ::-webkit-scrollbar-button:vertical:end:increment {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='8' viewBox='0 0 7 4' shape-rendering='crispEdges'%3E%3Cpath fill='%23000000' d='M0 0h7v1H0zM1 1h5v1H1zM2 2h3v1H2zM3 3h1v1H3z'/%3E%3C/svg%3E");
+  }
+
+  .win95 ::-webkit-scrollbar-button:horizontal:start:decrement {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='14' viewBox='0 0 4 7' shape-rendering='crispEdges'%3E%3Cpath fill='%23000000' d='M0 3h1v1H0zM1 2h1v3H1zM2 1h1v5H2zM3 0h1v7H3z'/%3E%3C/svg%3E");
+  }
+
+  .win95 ::-webkit-scrollbar-button:horizontal:end:increment {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='14' viewBox='0 0 4 7' shape-rendering='crispEdges'%3E%3Cpath fill='%23000000' d='M0 0h1v7H0zM1 1h1v5H1zM2 2h1v3H2zM3 3h1v1H3z'/%3E%3C/svg%3E");
+  }
+
+  .win95 ::-webkit-scrollbar-button:active {
+    background-position: calc(50% + 1px) calc(50% + 1px);
+    box-shadow:
+      inset 2px 2px var(--w95-dark),
+      inset -2px -2px var(--w95-dark);
+  }
+
+  .win95 ::-webkit-scrollbar-corner {
+    background-color: var(--w95-material);
+  }
+
+  @supports (-moz-appearance: none) {
+    .win95 * {
+      scrollbar-color: var(--w95-material) var(--w95-lightest);
+    }
+  }
+}
+
+/* Radix hides a select list's scrollbar, from a style of its own outside any layer; a Windows 95
+   list shows one. */
+.win95 [data-radix-select-viewport] {
+  scrollbar-width: auto;
+}
+
+.win95 [data-radix-select-viewport]::-webkit-scrollbar {
+  display: block;
 }
