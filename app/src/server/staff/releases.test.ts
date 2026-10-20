@@ -11,7 +11,7 @@ import {
 import { titlePage } from "./titles";
 
 /** £4 for 3 days, then £2 a day overdue. */
-const newFilmTerms = {
+const newTitleTerms = {
 	rentalPricePence: 400,
 	loanPeriodDays: 3,
 	overdueRatePence: 200,
@@ -57,7 +57,7 @@ describe("the Title page", () => {
 		expect(page?.releases).toEqual([
 			{
 				format: { code: "BR", description: "Blu-Ray" },
-				terms: newFilmTerms,
+				terms: newTitleTerms,
 				copies: [
 					{
 						copyLabel: "1866-A",
@@ -182,7 +182,7 @@ describe("the Title page", () => {
 });
 
 describe("adding a Release", () => {
-	test("in a Title in the new-film run starts it on new-film terms: £4 for 3 days, then £2 a day overdue", async () => {
+	test("in a Title in the new-Title run starts it on new-Title terms: £4 for 3 days, then £2 a day overdue", async () => {
 		const shop = await testShop();
 		await shop.format("BR", "Blu-Ray");
 		await shop.title({ title_number: 21237 });
@@ -198,7 +198,7 @@ describe("adding a Release", () => {
 		).toEqual([
 			{
 				format: { code: "BR", description: "Blu-Ray" },
-				terms: newFilmTerms,
+				terms: newTitleTerms,
 				copies: [],
 				newCopies: { boughtDate: "2026-10-15", screenRatio: null },
 			},
@@ -208,8 +208,8 @@ describe("adding a Release", () => {
 	test.each([
 		[1866, "back-catalogue", backCatalogueTerms],
 		[19_999, "back-catalogue", backCatalogueTerms],
-		[20_000, "new-film", newFilmTerms],
-		[29_999, "new-film", newFilmTerms],
+		[20_000, "new-Title", newTitleTerms],
+		[29_999, "new-Title", newTitleTerms],
 		[30_000, "back-catalogue", backCatalogueTerms],
 	])("in Title %i starts it on %s terms", async (titleNumber, _, terms) => {
 		const shop = await testShop();
@@ -313,11 +313,11 @@ describe("the form for adding a Release", () => {
 				{ code: "VHS", description: "VHS Format" },
 				{ code: "LD", description: null },
 			],
-			terms: newFilmTerms,
+			terms: newTitleTerms,
 		});
 	});
 
-	test("offers back-catalogue terms for a Title outside the new-film run", async () => {
+	test("offers back-catalogue terms for a Title outside the new-Title run", async () => {
 		const shop = await testShop();
 		await shop.title({ title_number: 1866 });
 

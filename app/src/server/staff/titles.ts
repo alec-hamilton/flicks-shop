@@ -1,8 +1,8 @@
 import { z } from "zod";
 import {
-	newTitleNumber,
 	titleDetails,
 	titleName,
+	titleNumber,
 	tmdbMatch,
 	yearMade,
 } from "#/lib/titleDetails";
@@ -22,9 +22,12 @@ export const titlePage = staffFn({ method: "GET" })
 		catalogue.titlePage(context.db, data.titleNumber, context.now()),
 	);
 
-/** The Title number to suggest for a new Title, so numbers stay consecutive. */
-export const suggestedTitleNumber = staffFn({ method: "GET" }).handler(
-	({ context }) => catalogue.suggestedTitleNumber(context.db),
+/**
+ * The Title numbers to suggest for a Title being added: the next in the new-Title run for a New
+ * Title, and the lowest free one below it for an older Title, if any is.
+ */
+export const suggestedTitleNumbers = staffFn({ method: "GET" }).handler(
+	({ context }) => catalogue.suggestedTitleNumbers(context.db),
 );
 
 /** What Staff pick from on the Title form. */
@@ -57,15 +60,15 @@ export const tmdbPickDetails = staffFn({ method: "GET" })
  * needs every detail on the Title form but a TMDB match (`titleDetails`).
  */
 export const addTitle = staffFn({ method: "POST" })
-	.validator(titleDetails.extend({ titleNumber: newTitleNumber }))
+	.validator(titleDetails.extend({ titleNumber }))
 	.handler(({ data, context }) =>
 		catalogue.addTitle(context.db, context.tmdb, data, context.now()),
 	);
 
 /**
  * Changes everything on the Title form about the Title with this Title number, which needs every
- * detail but a TMDB match, as a new Title does, though it was imported without some. Its Title
- * number itself never changes, so Copy labels and web addresses never break.
+ * detail but a TMDB match, as a Title being added does, though it was imported without some. Its
+ * Title number itself never changes, so Copy labels and web addresses never break.
  */
 export const updateTitle = staffFn({ method: "POST" })
 	.validator(titleDetails.extend({ titleNumber: z.int32() }))

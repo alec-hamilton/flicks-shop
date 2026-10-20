@@ -4,14 +4,17 @@ import { Button } from "#/components/ui/button";
 import { useStaffFn } from "#/components/useStaffFn";
 import {
 	addTitle,
-	suggestedTitleNumber,
+	suggestedTitleNumbers,
 	titleFormChoices,
 } from "#/server/staff/titles";
 
-/** Adding a Title, with the next Title number suggested, so a new film is in the day it arrives. */
+/**
+ * Adding a Title, with a Title number suggested for a new Title, so it is in the day it comes out,
+ * and one for an older Title. Staff decide which the Title is.
+ */
 export const Route = createFileRoute("/_admin/_staff/titles/new")({
 	loader: async () => ({
-		suggested: await suggestedTitleNumber(),
+		suggested: await suggestedTitleNumbers(),
 		choices: await titleFormChoices(),
 	}),
 	component: AddTitle,
@@ -27,7 +30,7 @@ function AddTitle() {
 			<h1 className="text-2xl font-bold">Add a Title</h1>
 			<TitleForm
 				title={{
-					titleNumber: suggested,
+					titleNumber: null,
 					name: "",
 					yearMade: null,
 					certificationCode: null,
@@ -40,7 +43,7 @@ function AddTitle() {
 				}}
 				posterPath={null}
 				choices={choices}
-				adding
+				suggestedTitleNumbers={suggested}
 				saveLabel="Add Title"
 				cancel={
 					<Button asChild variant="outline">
@@ -56,6 +59,8 @@ function AddTitle() {
 						switch (outcome.reason) {
 							case "titleNumberInUse":
 								return `Title number ${title.titleNumber} is in use. Give this Title another.`;
+							case "titleNumberUsedBefore":
+								return `Title number ${title.titleNumber} was used in the old system. Give this Title another.`;
 							case "tmdbDidNotAnswer":
 								return "TMDB didn't answer, so nothing was saved. Try again in a moment.";
 						}

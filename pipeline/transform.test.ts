@@ -2925,6 +2925,117 @@ describe("transform", () => {
     });
   });
 
+  describe("Used Title numbers", () => {
+    async function usedTitleNumbers() {
+      const { rows } = await db.query(
+        "select title_number from public.used_title_number order by title_number"
+      );
+      return rows.map((r) => r.title_number);
+    }
+
+    it("should list each Title number the old data carried that no Title has: a dropped Title's, the 1997–2001 system's, and those on Copy labels, Rentals and the old website", async () => {
+      await loadStagingFixture(
+        db,
+        withCopies(
+          [
+            legacyItem({ itemid: "1234-XA", releaseid: 10 }),
+            // Relabelled: its label names 4411, but its Release is 1234's.
+            legacyItem({ itemid: "4411-XA", releaseid: 10 }),
+            // Its Release's Title isn't a Title, so the catalogue leaves it out. Retired, so
+            // rejecting it fails no hard check.
+            legacyItem({ itemid: "999-XA", releaseid: 30, locationid: "DE" }),
+          ],
+          {
+            title: [
+              legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" }),
+              legacyTitle({ titleid: 5678, title1: "BRIEF ENCOUNTER" }),
+              // Junk with no Copies, so dropped.
+              legacyTitle({ titleid: 9, title1: null }),
+            ],
+            release: [
+              legacyRelease({ releaseid: 10, titleid: 1234 }),
+              legacyRelease({ releaseid: 20, titleid: 5678 }),
+              legacyRelease({ releaseid: 30, titleid: 999 }),
+            ],
+            // A hard-deleted Copy's label.
+            itemaudit: [legacyItemAudit("1234-XA"), legacyItemAudit("2001-XB")],
+            // A label that was never a Copy's.
+            rental: [legacyRental("1234-XA"), legacyRental("3001-XC")],
+            movie: [legacyMovie("4001", "THE BIG SLEEP")],
+            // By its Title number and its Copy label.
+            rent: [legacyRent("4002", "4003-A")],
+          }
+        ),
+        {
+          titles: [
+            websiteTitle(5678, "BRIEF ENCOUNTER"),
+            websiteTitle(5001, "SPEED"),
+          ],
+        }
+      );
+
+      const { exitCode } = await runTransform();
+
+      expect(exitCode).toBe(0);
+      expect(await usedTitleNumbers()).toEqual([
+        9, 999, 2001, 3001, 4001, 4002, 4003, 4411, 5001,
+      ]);
+    });
+
+    it("should leave off a number a Title or merged Title has, and any not written as the shop writes Title numbers, or too big for one", async () => {
+      await loadStagingFixture(
+        db,
+        withCopies(
+          [
+            legacyItem({ itemid: "1234-XA", releaseid: 10 }),
+            legacyItem({ itemid: "1235-XA", releaseid: 11 }),
+            // Relabelled onto 1234's Release.
+            legacyItem({ itemid: "0777-XA", releaseid: 10 }),
+            legacyItem({ itemid: "XB-0888", releaseid: 10 }),
+          ],
+          {
+            title: [
+              legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" }),
+              legacyTitle({ titleid: 1235, title1: "THE THIRD MAN" }),
+              legacyTitle({ titleid: 5678, title1: "BRIEF ENCOUNTER" }),
+              // Junk with no Copies, so dropped.
+              legacyTitle({ titleid: 0, title1: "TEST" }),
+            ],
+            release: [
+              legacyRelease({ releaseid: 10, titleid: 1234 }),
+              legacyRelease({ releaseid: 11, titleid: 1235 }),
+              legacyRelease({ releaseid: 20, titleid: 5678 }),
+            ],
+            itemaudit: [legacyItemAudit("1235-XB"), legacyItemAudit("99999999999-A")],
+            rental: [legacyRental("5678-XZ"), legacyRental("1235-XB"), legacyRental("-5-A")],
+            movie: [legacyMovie("1234", "THE THIRD MAN"), legacyMovie("0042", "THE BIG SLEEP")],
+            rent: [
+              legacyRent("1235"),
+              legacyRent("12A4", "12A4-A"),
+              legacyRent("2147483648", "2147483648-A"),
+              // Still listed.
+              legacyRent("4002", null),
+            ],
+          }
+        ),
+        {
+          titles: [
+            websiteTitle(1235, "THE THIRD MAN"),
+            websiteTitle(5678, "BRIEF ENCOUNTER"),
+            websiteTitle(0, "SPEED"),
+          ],
+        }
+      );
+
+      const { exitCode } = await runTransform({
+        "possible-duplicate-titles.csv": "Title number,Decision\n1235,1234\n",
+      });
+
+      expect(exitCode).toBe(0);
+      expect(await usedTitleNumbers()).toEqual([4002]);
+    });
+  });
+
   describe("Languages", () => {
     async function languages() {
       const { rows } = await db.query("select * from public.language order by code");

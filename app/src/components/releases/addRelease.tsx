@@ -29,7 +29,7 @@ import {
 import { useStaffFn } from "#/components/useStaffFn";
 import { choiceName, formatTerms } from "#/lib/format";
 import type { ReleaseTerms } from "#/lib/releaseTerms";
-import { inNewFilmRun } from "#/lib/titleNumber";
+import { inNewTitleRun } from "#/lib/titleNumber";
 import { termsKind } from "#/lib/titleReleases";
 import { addRelease } from "#/server/staff/releases";
 import type { NewReleaseChoices } from "#/server/staff/releases.server";
@@ -158,7 +158,7 @@ export function AddRelease({
 
 /**
  * The terms a new Release of the Title starts on, saying which of the shop's usual terms they are
- * and, for new-film terms, why.
+ * and, for new-Title terms, why.
  */
 function StartingTerms({
 	titleNumber,
@@ -168,10 +168,10 @@ function StartingTerms({
 	terms: ReleaseTerms;
 }) {
 	switch (termsKind(terms)) {
-		case "newFilm":
-			return inNewFilmRun(titleNumber)
-				? `It starts on new-film terms, as ${titleNumber} is in the new-film run: ${formatTerms(terms)}.`
-				: `It starts on new-film terms: ${formatTerms(terms)}.`;
+		case "newTitle":
+			return inNewTitleRun(titleNumber)
+				? `It starts on new-Title terms, as ${titleNumber} is in the new-Title run: ${formatTerms(terms)}.`
+				: `It starts on new-Title terms: ${formatTerms(terms)}.`;
 		case "backCatalogue":
 			return `It starts on back-catalogue terms: ${formatTerms(terms)}.`;
 		case null:

@@ -10,8 +10,8 @@ import { z } from "zod";
 /** Why a Title number is refused. */
 export const titleNumberProblem = "A Title number is a whole number from 1 up.";
 
-/** A new Title's Title number. */
-export const newTitleNumber = z
+/** The Title number of a Title being added. */
+export const titleNumber = z
 	.int32(titleNumberProblem)
 	.min(1, titleNumberProblem);
 

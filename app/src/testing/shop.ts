@@ -81,6 +81,8 @@ export type TestShop = {
 	): Promise<TestTitle>;
 	/** Records that the Title that had this Title number was merged into another, as its duplicate. */
 	mergedTitle(oldTitleNumber: number, into: TestTitle): Promise<void>;
+	/** Records a Title number the old system used, which no Title or merged Title has now. */
+	usedTitleNumber(titleNumber: number): Promise<void>;
 	/** Adds a Certification, described by its code unless given a description, unless it's there. */
 	certification(code: string, description?: string | null): Promise<void>;
 	/**
@@ -120,12 +122,12 @@ export type TestShop = {
 		terms?: Partial<Insertable<DB["release"]>>,
 	): Promise<void>;
 	/**
-	 * Adds a Copy of the Title's Release in the Format, adding either if missing. A new Title
-	 * unless given one, a DVD unless given another Format, the Title's next DVD Copy label unless
-	 * given one, in stock unless given another Copy state, not Hidden unless said to be, for rent
-	 * unless said not to be, bought on 1 Jan 2026 unless given another day, and with no screen ratio
-	 * unless given one. A Release it adds rents for £3 for 7 days, then £1 a day overdue, unless
-	 * given other terms.
+	 * Adds a Copy of the Title's Release in the Format, adding either if missing. Of a Title it
+	 * adds unless given one, a DVD unless given another Format, the Title's next DVD Copy label
+	 * unless given one, in stock unless given another Copy state, not Hidden unless said to be, for
+	 * rent unless said not to be, bought on 1 Jan 2026 unless given another day, and with no screen
+	 * ratio unless given one. A Release it adds rents for £3 for 7 days, then £1 a day overdue,
+	 * unless given other terms.
 	 */
 	copy(options?: {
 		title?: TestTitle;
@@ -344,6 +346,13 @@ export async function testShop(): Promise<TestShop> {
 					old_title_number: oldTitleNumber,
 					surviving_title_number: into.titleNumber,
 				})
+				.execute();
+		},
+
+		async usedTitleNumber(titleNumber) {
+			await db
+				.insertInto("used_title_number")
+				.values({ title_number: titleNumber })
 				.execute();
 		},
 

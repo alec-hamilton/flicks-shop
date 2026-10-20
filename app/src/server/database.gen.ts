@@ -413,6 +413,10 @@ export interface TitleVisibility {
   title_number: number | null;
 }
 
+export interface UsedTitleNumber {
+  title_number: number;
+}
+
 export interface DB {
   category: Category;
   certification: Certification;
@@ -439,4 +443,5 @@ export interface DB {
   title_language: TitleLanguage;
   title_merge: TitleMerge;
   title_visibility: TitleVisibility;
+  used_title_number: UsedTitleNumber;
 }

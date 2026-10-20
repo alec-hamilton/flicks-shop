@@ -1,9 +1,12 @@
-/** The Title numbers new films take, one after another. Older films fill gaps below. */
-export const newFilmRun = { first: 20_000, last: 29_999 } as const;
+/**
+ * The new-Title run: the Title numbers new Titles take, one after another. Older Titles fill free
+ * numbers below it.
+ */
+export const newTitleRun = { first: 20_000, last: 29_999 } as const;
 
-/** Whether a Title number is in the new-film run, 20000 to 29999. */
-export function inNewFilmRun(titleNumber: number): boolean {
-	return titleNumber >= newFilmRun.first && titleNumber <= newFilmRun.last;
+/** Whether a Title number is in the new-Title run, 20000 to 29999. */
+export function inNewTitleRun(titleNumber: number): boolean {
+	return titleNumber >= newTitleRun.first && titleNumber <= newTitleRun.last;
 }
 
 /** The largest number a Title number can be, as Postgres stores it. */

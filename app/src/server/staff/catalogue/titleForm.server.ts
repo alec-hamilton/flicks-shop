@@ -1,7 +1,7 @@
-import { sql, type Transaction } from "kysely";
+import { type QueryCreator, sql, type Transaction } from "kysely";
 import { sortTitle } from "#/lib/sortTitle";
 import type { TitleDetails, TmdbMatch } from "#/lib/titleDetails";
-import { newFilmRun } from "#/lib/titleNumber";
+import { newTitleRun } from "#/lib/titleNumber";
 import type { DB } from "../../database.gen";
 import type { TmdbClient } from "../../tmdb";
 import type { ShopStaffDatabase } from "../connection.server";
@@ -12,27 +12,52 @@ import {
 } from "../tmdbLookup.server";
 import { type CategoryChoice, type Choice, choiceFrom } from "./choices.server";
 
+/** The Title numbers suggested for a Title being added, each free. */
+export type SuggestedTitleNumbers = {
+	/** For a new Title: the next free number in the new-Title run. */
+	newTitle: number;
+	/** For an older Title: the lowest free number below the new-Title run, or null if none is. */
+	olderTitle: number | null;
+};
+
 /**
- * The Title number to suggest for a new Title: one more than the Title number of the newest
- * Title in the new-film run, skipping numbers in use. Newest is the Title added in the admin
- * most recently, or, before any have been, the one whose first Copy was bought most recently.
- * Not one more than the highest Title number in the run, since old "tc" records sit far above
- * the newest films. The run's first number, 20000, while it has no Titles; and past its last,
- * 29999, once the run is full.
+ * The Title numbers to suggest for a Title being added, one for a new Title and one for an older
+ * Title, as Staff decide which it is. Each is free: no Title has it, no merged Title had it, and
+ * the old system never used it.
  */
-export async function suggestedTitleNumber(
+export async function suggestedTitleNumbers(
 	db: ShopStaffDatabase,
-): Promise<number> {
-	// The last number in the run of numbers in use that starts at the newest Title's.
+): Promise<SuggestedTitleNumbers> {
+	return {
+		newTitle: await suggestedNewTitleNumber(db),
+		olderTitle: await suggestedOlderTitleNumber(db),
+	};
+}
+
+/**
+ * The Title numbers that aren't free: a Title's, a merged Title's old one, which Copy labels and
+ * links still carry, and one the old system used.
+ */
+function takenTitleNumbers(db: QueryCreator<DB>) {
+	return db
+		.selectFrom("title")
+		.select("title_number as number")
+		.union(db.selectFrom("title_merge").select("old_title_number as number"))
+		.union(db.selectFrom("used_title_number").select("title_number as number"));
+}
+
+/**
+ * For a new Title: one more than the Title number of the newest Title in the new-Title run,
+ * skipping numbers that aren't free. Newest is the Title added in the admin most recently, or,
+ * before any have been, the one whose first Copy was bought most recently. Not one more than the
+ * highest Title number in the run, since old "tc" records sit far above the newest Titles. The
+ * run's first number, 20000, while it has no Titles; and past its last, 29999, once the run is
+ * full.
+ */
+async function suggestedNewTitleNumber(db: ShopStaffDatabase): Promise<number> {
+	// The last number in the run of taken numbers that starts at the newest Title's.
 	const endOfRun = await db
-		.with("in_use", (db) =>
-			db
-				.selectFrom("title")
-				.select("title_number as number")
-				.union(
-					db.selectFrom("title_merge").select("old_title_number as number"),
-				),
-		)
+		.with("taken", takenTitleNumbers)
 		.with("first_bought", (db) =>
 			db
 				.selectFrom("copy")
@@ -53,7 +78,7 @@ export async function suggestedTitleNumber(
 				)
 				.select("title.title_number")
 				.where((eb) =>
-					eb.between("title.title_number", newFilmRun.first, newFilmRun.last),
+					eb.between("title.title_number", newTitleRun.first, newTitleRun.last),
 				)
 				// Imported Titles have no added-at time, and some no Copies.
 				.orderBy("title.added_at", sql`desc nulls last`)
@@ -61,24 +86,55 @@ export async function suggestedTitleNumber(
 				.orderBy("title.title_number", "desc")
 				.limit(1),
 		)
-		.selectFrom("in_use")
+		.selectFrom("taken")
 		.innerJoin("newest", (join) =>
-			join.onRef("in_use.number", ">=", "newest.title_number"),
+			join.onRef("taken.number", ">=", "newest.title_number"),
 		)
-		.select("in_use.number")
+		.select("taken.number")
 		.where(({ eb, not, exists, selectFrom }) =>
 			not(
 				exists(
-					selectFrom("in_use as next")
+					selectFrom("taken as next")
 						.select("next.number")
-						.where("next.number", "=", eb("in_use.number", "+", 1)),
+						.where("next.number", "=", eb("taken.number", "+", 1)),
 				),
 			),
 		)
-		.orderBy("in_use.number")
+		.orderBy("taken.number")
 		.limit(1)
 		.executeTakeFirst();
-	return endOfRun ? endOfRun.number + 1 : newFilmRun.first;
+	return endOfRun ? endOfRun.number + 1 : newTitleRun.first;
+}
+
+/** For an older Title: the lowest free number below the new-Title run, or null if none is. */
+async function suggestedOlderTitleNumber(
+	db: ShopStaffDatabase,
+): Promise<number | null> {
+	const lowest = await db
+		.with("taken", takenTitleNumbers)
+		// The lowest free number is one more than a taken number, or 1. Short of the run.
+		.with("candidate", (db) =>
+			db
+				.selectFrom("taken")
+				.select((eb) => eb("taken.number", "+", 1).as("number"))
+				.where("taken.number", "<", newTitleRun.first - 1)
+				.union(db.selectNoFrom((eb) => eb.lit(1).as("number"))),
+		)
+		.selectFrom("candidate")
+		.select("candidate.number")
+		.where(({ not, exists, selectFrom }) =>
+			not(
+				exists(
+					selectFrom("taken")
+						.select("taken.number")
+						.whereRef("taken.number", "=", "candidate.number"),
+				),
+			),
+		)
+		.orderBy("candidate.number")
+		.limit(1)
+		.executeTakeFirst();
+	return lowest?.number ?? null;
 }
 
 /** What Staff pick from on the Title form. */
@@ -121,16 +177,18 @@ export async function titleFormChoices(
 /** What adding a Title did. */
 export type TitleAdded =
 	| { added: true; titleNumber: number }
-	/** The Title number is in use, so nothing was saved. */
+	/** A Title has the Title number, or a merged Title had it, so nothing was saved. */
 	| { added: false; reason: "titleNumberInUse" }
+	/** The old system used the Title number, so nothing was saved. */
+	| { added: false; reason: "titleNumberUsedBefore" }
 	/** TMDB didn't answer for the Title's TMDB match, so nothing was saved. */
 	| { added: false; reason: "tmdbDidNotAnswer" };
 
 /**
  * Adds a Title with this Title number, added at `now`, unless the number is in use: another
  * Title has it, or a Title merged into another had it, as old Copy labels and links still carry.
- * With a TMDB match, it takes its poster and credits from TMDB, so adds nothing if TMDB doesn't
- * answer.
+ * Nor if the old system used it, as old discs, Rentals and links may still carry it. With a TMDB
+ * match, it takes its poster and credits from TMDB, so adds nothing if TMDB doesn't answer.
  */
 export async function addTitle(
 	db: ShopStaffDatabase,
@@ -156,6 +214,14 @@ export async function addTitle(
 			.executeTakeFirst();
 		if (merged) {
 			return { added: false, reason: "titleNumberInUse" };
+		}
+		const used = await trx
+			.selectFrom("used_title_number")
+			.select("title_number")
+			.where("title_number", "=", titleNumber)
+			.executeTakeFirst();
+		if (used) {
+			return { added: false, reason: "titleNumberUsedBefore" };
 		}
 		const title = await trx
 			.insertInto("title")

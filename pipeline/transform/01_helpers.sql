@@ -13,6 +13,23 @@ language sql immutable as $$
   select case when upper(btrim(value)) in ('', '0', '-1') then null else upper(btrim(value)) end
 $$;
 
+-- The Title number text is, written as the shop writes Title numbers: digits with no leading
+-- zero. Null if it isn't one, or is too big for a Title number.
+create or replace function pg_temp.written_title_number(value text) returns integer
+language sql immutable as $$
+  select case
+    when value ~ '^[1-9][0-9]{0,9}$' then
+      case when value::bigint <= 2147483647 then value::integer end
+  end
+$$;
+
+-- The Title number a Copy label carries: the one it starts with, before the hyphen, written as the
+-- shop writes Title numbers. Null for a label that doesn't start like that.
+create or replace function pg_temp.label_title_number(label text) returns integer
+language sql immutable as $$
+  select pg_temp.written_title_number(substring(label from '^([0-9]+)-'))
+$$;
+
 -- A Title name as website salvage compares it with the website's: lowercased, with only its
 -- letters and digits, so "KON-TIKI" is "Kon Tiki" and "DON'T" is "DONT".
 create or replace function pg_temp.website_comparable_name(value text) returns text
