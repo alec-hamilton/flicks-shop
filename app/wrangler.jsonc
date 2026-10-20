@@ -10,7 +10,7 @@
 	"routes": [{ "pattern": "admin.20thcenturyflicks.co.uk", "custom_domain": true }],
 	"hyperdrive": [
 		{
-			// The shop_staff connection to the London project, flicks-shop-staff, with caching off
+			// The shop_staff connection to production, flicks-shop-staff, with caching off
 			// so Staff never see stale Rentals. In development,
 			// CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_SHOP_STAFF_DB in app/.env connects
 			// straight to the dev target instead.

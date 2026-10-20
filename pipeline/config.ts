@@ -43,9 +43,9 @@ export function supabaseDatabaseUrl(env: Environment): string {
 }
 
 /**
- * The local dev target that `npm run target:start` runs (`supabase/target`), standing in for the
- * hosted project. `set-role-passwords` sets the app's role passwords here and nowhere else: the
- * London project's are set by hand.
+ * The local dev target that `npm run target:start` runs (`supabase/target`), standing in for
+ * production. `set-role-passwords` sets the app's role passwords here and nowhere else:
+ * production's are set by hand.
  */
 export function devTargetDatabaseUrl(env: Environment): string {
   return (
