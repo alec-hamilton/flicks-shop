@@ -17,10 +17,6 @@ export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
 export interface Category {
   /**
-   * Named by the old system's list of adult categories, which it kept out of a Member's history. How to treat them is the website's choice.
-   */
-  adult: boolean;
-  /**
    * Its name, e.g. Drama. No two Categories share one, ignoring case and spacing.
    */
   description: string;
@@ -28,14 +24,6 @@ export interface Category {
    * The internal key. An imported Category is numbered in the order of its legacy code; others are numbered after them. Not shown to Staff.
    */
   id: Generated<number>;
-  /**
-   * Listed among the categories to browse. Legacy Display.
-   */
-  shown_in_browse: boolean;
-  /**
-   * One of the staff's picks, listed together on the old site. Legacy StaffFave.
-   */
-  staff_favourite: boolean;
 }
 
 export interface Certification {

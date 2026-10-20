@@ -7,7 +7,6 @@ import { main } from "./main";
 import { reconcile } from "./reconciliation";
 import { recordAsOf, type StagingRow } from "./staging";
 import {
-  legacyAdultCategoryList,
   legacyCategories,
   legacyCategory,
   legacyCertification,
@@ -3343,11 +3342,11 @@ describe("transform", () => {
       return rows;
     }
 
-    it("should number each Category in the order of its legacy code trimmed and uppercased, keeping its name and its shown-in-browse and staff-favourite flags but not the code", async () => {
+    it("should number each Category in the order of its legacy code trimmed and uppercased, keeping its name but not the code", async () => {
       await loadStagingFixture(db, {
         category: [
-          legacyCategory("Apo", "Apocalypse", { display: 0, stafffave: null }),
-          legacyCategory("AD ", " Adam's Faves", { stafffave: true }),
+          legacyCategory("Apo", "Apocalypse"),
+          legacyCategory("AD ", " Adam's Faves"),
           legacyCategory("AA ", "Action/Adventure"),
           legacyCategory(" ", "Blank"),
         ],
@@ -3357,27 +3356,9 @@ describe("transform", () => {
 
       expect(exitCode).toBe(0);
       expect(await categories()).toEqual([
-        {
-          id: 1,
-          description: "Action/Adventure",
-          shown_in_browse: true,
-          staff_favourite: false,
-          adult: false,
-        },
-        {
-          id: 2,
-          description: "Adam's Faves",
-          shown_in_browse: true,
-          staff_favourite: true,
-          adult: false,
-        },
-        {
-          id: 3,
-          description: "Apocalypse",
-          shown_in_browse: false,
-          staff_favourite: false,
-          adult: false,
-        },
+        { id: 1, description: "Action/Adventure" },
+        { id: 2, description: "Adam's Faves" },
+        { id: 3, description: "Apocalypse" },
       ]);
       // A Category added after a load is numbered after them.
       const { rows: sequences } = await db.query(
@@ -3525,40 +3506,6 @@ describe("transform", () => {
           exactly: 1,
           "once trimmed and uppercased": 1,
         });
-      });
-    });
-
-    it("should mark the Categories the adult category list names as adult, and account for the list", async () => {
-      await loadStagingFixture(
-        db,
-        withCopies([], {
-          title: [legacyTitle({ titleid: 1234, title1: "THE THIRD MAN" })],
-          category: legacyCategories,
-          // TC is a deleted Category's code, which a Title still uses.
-          setting: [legacyAdultCategoryList("sc, DR ,TC")],
-          titlecategory: [legacyTitleCategory(1, 1234, "TC", 1)],
-        })
-      );
-
-      const { exitCode, report } = await runTransform();
-
-      expect(exitCode).toBe(0);
-      expect((await categories()).map((c) => [c.description, c.adult])).toEqual([
-        ["Action/Adventure", false],
-        ["Art House", false],
-        ["Drama", true],
-        ["Soft Core", true],
-        ["War", false],
-      ]);
-      expect(report.tables).toContainEqual({
-        source: "legacy.setting",
-        target: null,
-        read: 1,
-        written: 0,
-        dropped: { "The adult category list sets Categories' adult flags": 1 },
-        rejected: {},
-        difference: 0,
-        balanced: true,
       });
     });
 
@@ -3785,7 +3732,7 @@ describe("transform", () => {
       });
     });
 
-    it("should report how each link's code matched a Category, and the adult Categories", async () => {
+    it("should report how each link's code matched a Category", async () => {
       await loadStagingFixture(
         db,
         withCopies([], {
@@ -3795,7 +3742,6 @@ describe("transform", () => {
             legacyTitle({ titleid: 5678, title1: "BRIEF ENCOUNTER" }),
           ],
           category: legacyCategories,
-          setting: [legacyAdultCategoryList("SC,TC")],
           titlecategory: [
             legacyTitleCategory(1, 1234, "DR", 1),
             legacyTitleCategory(2, 1234, "AA ", 2),
@@ -3818,7 +3764,6 @@ describe("transform", () => {
           "dropped as a deleted Category's": 2,
           "with no code": 1,
         },
-        adult: ["Soft Core"],
       });
       expect(summary).toContain(
         [
@@ -3828,7 +3773,6 @@ describe("transform", () => {
           "    2: once trimmed and uppercased",
           "    2: dropped as a deleted Category's",
           "    1: with no code",
-          "  Adult Categories: Soft Core",
         ].join("\n")
       );
     });
@@ -5434,7 +5378,7 @@ describe("transform", () => {
         category: [
           legacyCategory("ac ", "action"),
           legacyCategory("AC", "Action"),
-          legacyCategory("Ac", "Action (old)", { display: 0 }),
+          legacyCategory("Ac", "Action (old)"),
           legacyCategory("DR", "Drama"),
         ],
         titlecategory: [
@@ -5448,12 +5392,9 @@ describe("transform", () => {
 
       expect(exitCode).toBe(0);
       const { rows: categories } = await db.query(
-        "select description, shown_in_browse from public.category order by id"
+        "select description from public.category order by id"
       );
-      expect(categories).toEqual([
-        { description: "Action", shown_in_browse: true },
-        { description: "Drama", shown_in_browse: true },
-      ]);
+      expect(categories).toEqual([{ description: "Action" }, { description: "Drama" }]);
       const { rows: links } = await db.query(
         `select t.title_number, c.description
            from public.title_category t
@@ -5490,9 +5431,9 @@ describe("transform", () => {
           "Category",
           "AC",
           [
-            '{"display": 1, "stafffave": false, "categoryid": "AC", "description": "Action"}',
-            '{"display": 0, "stafffave": false, "categoryid": "Ac", "description": "Action (old)"}',
-            '{"display": 1, "stafffave": false, "categoryid": "ac ", "description": "action"}',
+            '{"categoryid": "AC", "description": "Action"}',
+            '{"categoryid": "Ac", "description": "Action (old)"}',
+            '{"categoryid": "ac ", "description": "action"}',
           ].join("\n"),
           '"AC"',
           "",
@@ -5586,7 +5527,6 @@ describe("transform", () => {
         legacySpoken(5, 77, "GB"),
       ],
       category: [...legacyCategories, legacyCategory("dr ", "Dramas")],
-      setting: [legacyAdultCategoryList("SC,TC")],
       titlecategory: [
         legacyTitleCategory(1, 1, "WA", 2),
         legacyTitleCategory(2, 1, "dr", null),
@@ -8899,7 +8839,6 @@ describe("transform", () => {
         ["legacy.language", 0],
         ["legacy.spoken", 0],
         ["legacy.category", 0],
-        ["legacy.setting", 0],
         ["legacy.titlecategory", 0],
         ["legacy.country", 0],
         // Each Title's Country, which every fixture Title has.

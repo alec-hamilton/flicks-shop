@@ -54,11 +54,6 @@ export interface StagingTable {
   writtenIf?: string;
   /** Copied as its distinct rows, for a table where only which values occur matters. */
   distinct?: boolean;
-  /**
-   * Copied only where this SQL Server condition holds, for a table the catalogue needs few rows
-   * of.
-   */
-  where?: string;
   columns: StagingColumn[];
 }
 
@@ -184,24 +179,10 @@ export const legacyTables: StagingTable[] = inSchema("legacy", [
     name: "category",
     source: "CFusion.category",
     target: "public.category",
-    // Display puts a Category on the old site's browse list. Dropped: CatType, which is F (film)
-    // for every Category in the October 2026 backup; IsKey, which is always empty; and
-    // RentalCount, a rental counter.
-    columns: [
-      column("CategoryID", "text"),
-      column("Description", "text"),
-      column("Display", "integer"),
-      column("StaffFave", "boolean"),
-    ],
-  },
-  {
-    // Only the Setting listing the adult category codes. The others are the old site's colours,
-    // fonts, fees and admin addresses.
-    name: "setting",
-    source: "CFusion.Setting",
-    target: null,
-    where: "[Id] = 'PornCategoryList'",
-    columns: [column("Id", "text"), column("Value", "text")],
+    // Dropped: CatType, which is F (film) for every Category in the October 2026 backup; IsKey,
+    // which is always empty; RentalCount, a rental counter; and Display and StaffFave, which put
+    // a Category on the old site's browse and Staff favourites lists, flags the shop doesn't want.
+    columns: [column("CategoryID", "text"), column("Description", "text")],
   },
   {
     name: "titlecategory",

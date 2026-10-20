@@ -101,10 +101,8 @@ describe("clean schema constraints", () => {
 
   /** Adds Categories by name. */
   function categories(...names: (string | null)[]): string {
-    return `insert into public.category (description, shown_in_browse, staff_favourite, adult)
-            values ${names
-              .map((name) => `(${name === null ? "null" : `'${name}'`}, true, false, false)`)
-              .join(", ")}`;
+    return `insert into public.category (description)
+            values ${names.map((name) => `(${name === null ? "null" : `'${name}'`})`).join(", ")}`;
   }
 
   describe("Categories", () => {

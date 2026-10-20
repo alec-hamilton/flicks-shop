@@ -39,8 +39,7 @@ function sourceQuery(table: StagingTable): string {
     .map((c) => `[${c.source}] as [${c.name}]`)
     .join(", ");
   const distinct = table.distinct ? "distinct " : "";
-  const where = table.where ? ` where ${table.where}` : "";
-  return `select ${distinct}${columns} from ${quotedSourceName(table)}${where}`;
+  return `select ${distinct}${columns} from ${quotedSourceName(table)}`;
 }
 
 async function countSourceRows(
