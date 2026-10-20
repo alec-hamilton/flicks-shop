@@ -37,6 +37,7 @@ concurrency:
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
   app:
@@ -56,6 +57,21 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run typecheck
+      # The tests run Supabase's Postgres image, which public.ecr.aws refuses to pull anonymously
+      # for an IP past its limits, and runners share their IPs with everyone else's jobs. So this
+      # pulls the repo's private copy of its linux/amd64 image from GitHub's registry, by digest,
+      # and gives it the name the tests use, so they pull nothing. When the Supabase CLI pin moves
+      # to a new image, copy that one into the same package with `docker buildx imagetools create
+      # --prefer-index=false`, signed in to ghcr.io with a token that can write packages, and pull
+      # its digest here.
+      - name: Pull the tests' Postgres image from the repo's copy
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          COPY: ghcr.io/alec-hamilton/flicks-shop/supabase-postgres@sha256:5e52ca81790ae3aa1c2f8c20df41dd96404c8ab29632dddf113b881de785ee92
+        run: |
+          echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker pull --quiet "$COPY"
+          docker tag "$COPY" public.ecr.aws/supabase/postgres:17.6.1.106
       # Starts the throwaway Supabase Postgres the tests build from the migrations, in Docker.
       - run: npm test
       - run: npm run build
