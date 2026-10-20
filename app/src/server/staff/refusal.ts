@@ -16,3 +16,18 @@ export function isStaffRefusal(error: unknown): error is Response {
 		error instanceof Response && (error.status === 401 || error.status === 403)
 	);
 }
+
+/**
+ * Whether Cloudflare Access answered a call to a Staff function itself, for want of a sign-in, so
+ * the call never reached the function: as when the sign-in ends while a page is open. Told by the
+ * 401 naming Access as what to sign in with. Access answers a call that says it's a script's, by
+ * `X-Requested-With`, so; any other, it sends to its sign-in page, which a script can't follow.
+ */
+export function isAccessRefusal(response: Response): boolean {
+	return (
+		response.status === 401 &&
+		/^\s*Cloudflare-Access(\s|,|$)/i.test(
+			response.headers.get("WWW-Authenticate") ?? "",
+		)
+	);
+}
