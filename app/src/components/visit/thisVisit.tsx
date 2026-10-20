@@ -20,7 +20,7 @@ import {
 	formatPence,
 	formatPenceChange,
 } from "#/lib/format";
-import { lineRefusal, type Return, returnFee } from "#/lib/visit";
+import { lineRefusal, type Return, returnFee, type Visit } from "#/lib/visit";
 import type { VisitHere } from "../useVisit";
 
 /**
@@ -34,7 +34,9 @@ export function ThisVisit({
 	problem,
 	onConfirm,
 }: {
-	visit: VisitHere;
+	visit: VisitTotalled &
+		VisitToSettle &
+		Pick<VisitHere, "anyRefused" | "ready">;
 	/** The Member's Balance before the visit. */
 	balance: Balance;
 	/** Why confirming was refused, if it just was. */
@@ -124,6 +126,12 @@ export function ThisVisit({
 	);
 }
 
+/** What Staff settle with the Member, and the visit's adjustment and the Balance it leaves. */
+type VisitToSettle = Pick<
+	VisitHere,
+	"toSettle" | "adjustment" | "balanceAfter"
+>;
+
 /**
  * What Staff settle with the Member before the visit's confirmed, so no payment is forgotten: the
  * Copies to hand over and take back, the money, and the Balance it leaves them with. A payment
@@ -134,7 +142,7 @@ function SettleDialog({
 	visit,
 	onConfirm,
 }: {
-	visit: VisitHere;
+	visit: VisitToSettle;
 	onConfirm: () => void;
 }) {
 	const { handOver, takeBack, paymentPence, owedAfterPence } = visit.toSettle;
@@ -269,6 +277,18 @@ function SettleList({
 	);
 }
 
+/** The visit, with what its fees, prices, charges, adjustment and payment come to, in pence. */
+type VisitTotalled = Visit &
+	Pick<
+		VisitHere,
+		| "feesPence"
+		| "otherMembersFeesPence"
+		| "pricesPence"
+		| "neverReturnedPence"
+		| "adjustmentPence"
+		| "paymentPence"
+	>;
+
 /**
  * What each kind of thing in the visit that changes the Member's Balance comes to, as Staff read
  * it, in pence, positive for what it adds to what they owe and negative for what it takes off:
@@ -276,7 +296,7 @@ function SettleList({
  * -£1.00, Payment -£13.00. Only what can be confirmed counts, as in the visit's total. Overdue
  * fees of Copies booked in from other Members go on their Balances, so are said apart.
  */
-function whatTheVisitComesTo(visit: VisitHere): {
+function whatTheVisitComesTo(visit: VisitTotalled): {
 	lines: [what: string, pence: number][];
 	/** What goes on other Members' Balances, if anything does. */
 	otherMembers: string | null;
