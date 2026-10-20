@@ -689,6 +689,40 @@ export function balanceAfter(visit: Visit, balance: Balance): Balance {
 	);
 }
 
+/**
+ * What Staff settle with the Member before confirming a visit, as its confirmation dialog lists
+ * it: the Copies to hand over and to take back, the payment to take or give back, and what the
+ * Member is left owing, which, with no payment typed, is the payment forgotten.
+ */
+export function toSettle(
+	visit: Visit,
+	balance: Balance,
+): {
+	/** The Copies going out, each with its Due date, as YYYY-MM-DD, in the order added. */
+	handOver: { titleName: string; copyLabel: string; dueDate: string }[];
+	/** The Copies brought back, in the order ticked: not those ended as Never returned. */
+	takeBack: { titleName: string; copyLabel: string }[];
+	/** The payment typed, in pence: negative for a refund, 0 for none. */
+	paymentPence: number;
+	/** What the Member owes once it's confirmed, in pence: 0 if nothing. */
+	owedAfterPence: number;
+} {
+	const after = balanceAfter(visit, balance);
+	return {
+		handOver: visit.lines.map(({ copy, dueDate }) => ({
+			titleName: copy.titleName,
+			copyLabel: copy.copyLabel,
+			dueDate,
+		})),
+		takeBack: visit.returns.map(({ copy }) => ({
+			titleName: copy.titleName,
+			copyLabel: copy.copyLabel,
+		})),
+		paymentPence: summaryOf(visit).paymentPence ?? 0,
+		owedAfterPence: after.state === "owing" ? after.pence : 0,
+	};
+}
+
 /** The adjustment an adjustment typed in its dialog makes, or why it can't be added. */
 export function adjustmentFrom(
 	draft: AdjustmentDraft,

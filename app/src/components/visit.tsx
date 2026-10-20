@@ -1,6 +1,6 @@
 import { useForm } from "@tanstack/react-form";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { Alert, AlertDescription } from "#/components/ui/alert";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
@@ -1498,8 +1498,8 @@ function adjustmentProblemText(problem: AdjustmentProblem): string {
 
 /**
  * What the visit comes to: the Member's Balance before it, what each kind of thing in it adds to
- * what they owe or takes off, and their Balance after it, then Confirm, with why it can't be
- * confirmed yet or why confirming failed.
+ * what they owe or takes off, and their Balance after it, then Confirm, which opens what to settle
+ * with the Member first, with why it can't be confirmed yet or why confirming failed.
  */
 function ThisVisit({
 	visit,
@@ -1515,6 +1515,7 @@ function ThisVisit({
 	onConfirm: () => void;
 }) {
 	const confirming = visit.status.is === "confirming";
+	const [settling, setSettling] = useState(false);
 	const { lines, otherMembers } = whatTheVisitComesTo(visit);
 	const empty =
 		visit.returns.length === 0 &&
@@ -1573,16 +1574,171 @@ function ThisVisit({
 						<AlertDescription>{problem}</AlertDescription>
 					</Alert>
 				) : null}
-				<Button
-					type="button"
-					className="h-11 w-full"
-					disabled={!visit.ready || confirming}
-					onClick={onConfirm}
-				>
-					Confirm visit
-				</Button>
+				<Dialog open={settling} onOpenChange={setSettling}>
+					<DialogTrigger asChild>
+						<Button
+							type="button"
+							className="h-11 w-full"
+							disabled={!visit.ready || confirming}
+						>
+							Confirm visit…
+						</Button>
+					</DialogTrigger>
+					<SettleDialog
+						visit={visit}
+						onConfirm={() => {
+							setSettling(false);
+							onConfirm();
+						}}
+					/>
+				</Dialog>
 			</CardContent>
 		</Card>
+	);
+}
+
+/**
+ * What Staff settle with the Member before the visit's confirmed, so no payment is forgotten: the
+ * Copies to hand over and take back, the money, and the Balance it leaves them with. A payment
+ * forgotten, leaving them owing, is said first, beside Windows 95's warning, with Back ready for
+ * Enter; otherwise Confirm is.
+ */
+function SettleDialog({
+	visit,
+	onConfirm,
+}: {
+	visit: VisitHere;
+	onConfirm: () => void;
+}) {
+	const { handOver, takeBack, paymentPence, owedAfterPence } = visit.toSettle;
+	const forgotten = paymentPence === 0 && owedAfterPence > 0;
+	const backRef = useRef<HTMLButtonElement>(null);
+	const confirmRef = useRef<HTMLButtonElement>(null);
+
+	return (
+		<DialogContent
+			onOpenAutoFocus={(event) => {
+				event.preventDefault();
+				(forgotten ? backRef : confirmRef).current?.focus();
+			}}
+		>
+			<DialogHeader destructive={forgotten}>
+				<DialogTitle>Confirm this visit</DialogTitle>
+				<DialogDescription>
+					{forgotten ? (
+						<>
+							No payment taken. They'll owe{" "}
+							<span className="font-semibold tabular-nums">
+								{formatPence(owedAfterPence)}
+							</span>{" "}
+							after this visit.
+						</>
+					) : (
+						"Go through it with the Member, then confirm."
+					)}
+				</DialogDescription>
+			</DialogHeader>
+			{handOver.length > 0 ? (
+				<SettleList heading={`Hand over (${handOver.length})`}>
+					{handOver.map((copy) => (
+						<li key={copy.copyLabel}>
+							<span className="font-semibold">{copy.titleName}</span>{" "}
+							<span className="whitespace-nowrap">{copy.copyLabel}</span>, due{" "}
+							<span className="whitespace-nowrap">
+								{formatDay(copy.dueDate)}
+							</span>
+						</li>
+					))}
+				</SettleList>
+			) : null}
+			{takeBack.length > 0 ? (
+				<SettleList heading={`Take back (${takeBack.length})`}>
+					{takeBack.map((copy) => (
+						<li key={copy.copyLabel}>
+							<span className="font-semibold">{copy.titleName}</span>{" "}
+							<span className="whitespace-nowrap">{copy.copyLabel}</span>
+						</li>
+					))}
+				</SettleList>
+			) : null}
+			<SettleList heading="Money">
+				<li>
+					{paymentPence > 0 ? (
+						<>
+							Take{" "}
+							<span className="font-semibold tabular-nums">
+								{formatPence(paymentPence)}
+							</span>
+							.
+						</>
+					) : paymentPence < 0 ? (
+						<>
+							Give back{" "}
+							<span className="font-semibold tabular-nums">
+								{formatPence(-paymentPence)}
+							</span>
+							.
+						</>
+					) : (
+						"No payment."
+					)}
+					{paymentPence > 0 && owedAfterPence > 0 ? (
+						<> They'll still owe {formatPence(owedAfterPence)}.</>
+					) : null}
+				</li>
+				{visit.adjustment ? (
+					<li>
+						Adjustment{" "}
+						<span className="tabular-nums">
+							{formatPenceChange(visit.adjustment.amountPence)}
+						</span>
+						: {visit.adjustment.note}
+					</li>
+				) : null}
+				<li className="flex justify-between gap-4 font-semibold">
+					<span>Balance after</span>
+					<span className="tabular-nums">
+						{formatBalance(visit.balanceAfter)}
+					</span>
+				</li>
+			</SettleList>
+			<DialogFooter>
+				<DialogClose asChild>
+					{/* Ringed as Enter's when it's Back that has the focus. */}
+					<Button
+						ref={backRef}
+						type="button"
+						variant={forgotten ? "default" : "outline"}
+					>
+						{forgotten ? "Back to take payment" : "Back"}
+					</Button>
+				</DialogClose>
+				<Button
+					ref={confirmRef}
+					type="button"
+					variant={forgotten ? "outline" : "default"}
+					onClick={onConfirm}
+				>
+					{forgotten ? "Confirm without payment" : "Confirm visit"}
+				</Button>
+			</DialogFooter>
+		</DialogContent>
+	);
+}
+
+/** One part of what Staff settle, under its heading: a white list sunk into the dialog. */
+function SettleList({
+	heading,
+	children,
+}: {
+	heading: string;
+	children: ReactNode;
+}) {
+	return (
+		<section className="space-y-1.5">
+			<h3 className="text-sm leading-snug font-medium">{heading}</h3>
+			<ul className="space-y-1 bg-canvas px-3 py-2 bevel-field">{children}</ul>
+		</section>
 	);
 }
 
