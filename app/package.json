@@ -16,8 +16,7 @@
     "db:types": "node scripts/database-types.ts",
     "format": "biome format",
     "lint": "biome lint",
-    "check": "biome check",
-    "deploy": "npm run build && wrangler deploy"
+    "check": "biome check"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.18",
