@@ -1,9 +1,7 @@
 import { z } from "zod";
 import {
-	categoryIds,
-	countryCodes,
 	newTitleNumber,
-	starRating,
+	titleDetails,
 	titleName,
 	tmdbMatch,
 	yearMade,
@@ -55,34 +53,22 @@ export const tmdbPickDetails = staffFn({ method: "GET" })
 	);
 
 /**
- * A Title's details, as the Title form has Staff type them. Only its name and the Countries it was
- * made in are needed.
+ * Adds a Title, added now, with the Title number Staff gave it, unless the number is in use. It
+ * needs every detail on the Title form but a TMDB match (`titleDetails`).
  */
-const titleDetails = {
-	name: titleName,
-	yearMade: yearMade.nullable(),
-	certificationCode: z.string().nullable(),
-	rating: starRating.nullable(),
-	review: z.string(),
-	mainLanguageCode: z.string().nullable(),
-	categoryIds,
-	countryCodes,
-	tmdbMatch: tmdbMatch.nullable(),
-};
-
-/** Adds a Title, added now, with the Title number Staff gave it, unless the number is in use. */
 export const addTitle = staffFn({ method: "POST" })
-	.validator(z.object({ titleNumber: newTitleNumber, ...titleDetails }))
+	.validator(titleDetails.extend({ titleNumber: newTitleNumber }))
 	.handler(({ data, context }) =>
 		catalogue.addTitle(context.db, context.tmdb, data, context.now()),
 	);
 
 /**
- * Changes everything on the Title form about the Title with this Title number. Its Title number
- * itself never changes, so Copy labels and web addresses never break.
+ * Changes everything on the Title form about the Title with this Title number, which needs every
+ * detail but a TMDB match, as a new Title does, though it was imported without some. Its Title
+ * number itself never changes, so Copy labels and web addresses never break.
  */
 export const updateTitle = staffFn({ method: "POST" })
-	.validator(z.object({ titleNumber: z.int32(), ...titleDetails }))
+	.validator(titleDetails.extend({ titleNumber: z.int32() }))
 	.handler(({ data, context }) =>
 		catalogue.updateTitle(context.db, context.tmdb, data),
 	);

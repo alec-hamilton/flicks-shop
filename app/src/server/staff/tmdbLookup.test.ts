@@ -22,20 +22,30 @@ import {
 } from "./titles";
 
 /**
- * A new Title's details as the Title form sends them, with nothing filled in but its name and the
- * Country every Title needs, Britain (GB), which the test adds unless a Title it adds has it.
+ * A new Title's details as the Title form sends them, with every one it needs filled in: made in
+ * 1949, Certificate PG, 3 stars, a Review, English (GB) as its main Language, in the first
+ * Category in the test's database, and made in Britain (GB). The test adds what they pick from
+ * (`choices`).
  */
-const blankDetails = {
+const titleDetails = {
 	name: "Made-Up Film",
-	yearMade: null,
-	certificationCode: null,
-	rating: null,
-	review: "",
-	mainLanguageCode: null,
-	categoryIds: [],
+	yearMade: 1949,
+	certificationCode: "PG",
+	rating: 3,
+	review: "A made-up Review.",
+	mainLanguageCode: "GB",
+	categoryIds: [1],
 	countryCodes: ["GB"],
 	tmdbMatch: null,
 };
+
+/** Adds what `titleDetails` picks from: Certificate PG, English, Drama as Category 1, and Britain. */
+async function choices(shop: TestShop) {
+	await shop.certification("PG", "Parental guidance");
+	await shop.language("GB", "English", "en");
+	await shop.category("Drama");
+	await shop.country("GB", "Britain");
+}
 
 /** A Title page's credits as Staff read them: each Role, with the names credited in it. */
 function namesByRole(page: TitlePage | null) {
@@ -235,13 +245,13 @@ describe("looking a Title up on TMDB", () => {
 describe("saving a Title's TMDB match", () => {
 	test("sets its TMDB media type, ID and poster, and credits TMDB's director and its first 8 cast as Stars, in billing order", async () => {
 		const shop = await testShop();
-		await shop.country("GB");
+		await choices(shop);
 
 		const added = await shop.call(
 			() =>
 				addTitle({
 					data: {
-						...blankDetails,
+						...titleDetails,
 						titleNumber: 21237,
 						name: "The Third Man",
 						tmdbMatch: { mediaType: "movie", tmdbId: 1092 },
@@ -278,7 +288,7 @@ describe("saving a Title's TMDB match", () => {
 
 	test("credits each of TMDB's directors, in TMDB's order", async () => {
 		const shop = await testShop();
-		await shop.country("GB");
+		await choices(shop);
 		const redShoes = tmdbFilmDetails({
 			id: 19542,
 			title: "The Red Shoes",
@@ -297,7 +307,7 @@ describe("saving a Title's TMDB match", () => {
 			() =>
 				addTitle({
 					data: {
-						...blankDetails,
+						...titleDetails,
 						titleNumber: 21237,
 						tmdbMatch: { mediaType: "movie", tmdbId: 19542 },
 					},
@@ -315,7 +325,7 @@ describe("saving a Title's TMDB match", () => {
 
 	test("of a TV series credits the series' cast, and takes no poster TMDB doesn't have", async () => {
 		const shop = await testShop();
-		await shop.country("GB");
+		await choices(shop);
 		const series = tmdbSeriesDetails({
 			id: 5521,
 			name: "The Third Man",
@@ -328,7 +338,7 @@ describe("saving a Title's TMDB match", () => {
 			() =>
 				addTitle({
 					data: {
-						...blankDetails,
+						...titleDetails,
 						titleNumber: 21237,
 						tmdbMatch: { mediaType: "tv", tmdbId: 5521 },
 					},
@@ -352,7 +362,7 @@ describe("saving a Title's TMDB match", () => {
 			() =>
 				addTitle({
 					data: {
-						...blankDetails,
+						...titleDetails,
 						titleNumber: 21237,
 						tmdbMatch: { mediaType: "movie", tmdbId: 1092 },
 					},
@@ -377,7 +387,7 @@ describe("the People a TMDB match credits", () => {
 		credits: TmdbCredits,
 		titleNumber = 21237,
 	) {
-		await shop.country("GB");
+		await choices(shop);
 		const film = tmdbFilmDetails({
 			id: titleNumber,
 			title: "Made-Up Film",
@@ -388,7 +398,7 @@ describe("the People a TMDB match credits", () => {
 			() =>
 				addTitle({
 					data: {
-						...blankDetails,
+						...titleDetails,
 						titleNumber,
 						tmdbMatch: { mediaType: "movie", tmdbId: titleNumber },
 					},
@@ -557,6 +567,7 @@ describe("changing a Title's TMDB match", () => {
 
 	/** The Third Man as it was imported, crediting its director, a star and its writer. */
 	async function importedThirdMan(shop: TestShop) {
+		await choices(shop);
 		const title = await shop.title({
 			title_number: 1866,
 			name: "THE THIRD MAN",
@@ -588,7 +599,7 @@ describe("changing a Title's TMDB match", () => {
 				() =>
 					updateTitle({
 						data: {
-							...blankDetails,
+							...titleDetails,
 							titleNumber: 1866,
 							name: "THE THIRD MAN",
 							tmdbMatch,
@@ -665,7 +676,7 @@ describe("changing a Title's TMDB match", () => {
 			() =>
 				updateTitle({
 					data: {
-						...blankDetails,
+						...titleDetails,
 						titleNumber: 1866,
 						name: "The Third Man",
 						tmdbMatch: { mediaType: "movie", tmdbId: 1092 },
@@ -697,7 +708,7 @@ describe("changing a Title's TMDB match", () => {
 			() =>
 				updateTitle({
 					data: {
-						...blankDetails,
+						...titleDetails,
 						titleNumber: 1866,
 						name: "The Third Man",
 						tmdbMatch: { mediaType: "movie", tmdbId: 1092 },
@@ -715,6 +726,7 @@ describe("changing a Title's TMDB match", () => {
 
 	test("not at all keeps the poster an imported Title has with no match, from the website", async () => {
 		const shop = await testShop();
+		await choices(shop);
 		await shop.title({ title_number: 1866, tmdb_poster_path: "/website.jpg" });
 
 		await matching(null, unansweringTmdb())(shop);

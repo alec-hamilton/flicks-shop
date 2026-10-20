@@ -3,6 +3,13 @@
 
 import { type Balance, balanceOf, penceOf } from "#/lib/balance";
 import { parsePounds, parseSignedPounds, penceAsPounds } from "#/lib/pounds";
+import {
+	type DueDateRefusal,
+	dueDateRefusal,
+	noteHasAmount,
+	type ReturnedDateRefusal,
+	returnedDateRefusal,
+} from "#/lib/visitRules";
 import type {
 	LabelFound,
 	NeverReturnedCopyState,
@@ -101,10 +108,10 @@ export type NeverReturned = NeverReturnedEnding & {
 };
 
 /**
- * A payment or refund of more than this, in pence, isn't sent until Staff say it's right, so a
- * slip like £400 for £4.00 is caught: £90, as in the old system.
+ * A payment, refund or adjustment of more than this, in pence, isn't sent until Staff say it's
+ * right, so a slip like £400 for £4.00 is caught: £90, as in the old system.
  */
-export const largePaymentPence = 9000;
+export const largeAmountPence = 9000;
 
 /** What the Member pays, as Staff have it. */
 export type Payment = {
@@ -144,6 +151,16 @@ export type AdjustmentDraft = {
 	note: string;
 };
 
+/** What's wrong with a return's day, which Staff change before the visit can be confirmed. */
+export type ReturnedDateProblem =
+	/** It's blank, as when its box is cleared. */
+	"noReturnedDate" | ReturnedDateRefusal;
+
+/** What's wrong with a line's Due date, which Staff change before the visit can be confirmed. */
+export type DueDateProblem =
+	/** It's blank, as when its box is cleared. */
+	"noDueDate" | DueDateRefusal;
+
 /** Why an adjustment as typed can't be added. */
 export type AdjustmentProblem =
 	/** What's typed isn't an amount. */
@@ -160,10 +177,15 @@ export type LabelNotFound = Extract<LabelFound, { found: "none" }>;
 export type VisitStatus =
 	| { is: "open" }
 	| { is: "confirming" }
-	/** Looking labels up or confirming failed, and why, as Staff read it. */
+	/**
+	 * Putting a Copy back in stock or confirming was refused, and why, as Staff read it. Failures
+	 * nobody planned for are the error toast's to tell.
+	 */
 	| { is: "failed"; problem: string };
 
 export type Visit = {
+	/** The day of the visit, in Bristol as YYYY-MM-DD, as the Member's page has it. */
+	today: string;
 	/** The Copies Out the Member brought back, in the order ticked. */
 	returns: Return[];
 	/** The Copies Out the shop has stopped expecting back, in the order ended. */
@@ -174,6 +196,8 @@ export type Visit = {
 	payment: Payment;
 	/** The adjustment Staff added, if any. */
 	adjustment: Adjustment | null;
+	/** The large adjustment Staff said is right, in pence, or null if they haven't. */
+	adjustmentCheckedPence: number | null;
 	/** What Staff wrote about the Member, with their initials. */
 	memberNote: string;
 	status: VisitStatus;
@@ -211,6 +235,8 @@ export type VisitEvent =
 	| { type: "paymentChecked"; checked: boolean }
 	/** Staff added an adjustment, changed it, or removed it, as null. */
 	| { type: "adjusted"; adjustment: Adjustment | null }
+	/** Staff said a large adjustment is right, or took that back. */
+	| { type: "adjustmentChecked"; checked: boolean }
 	| { type: "memberNoteChanged"; note: string }
 	| { type: "confirming" }
 	/** Confirming recorded nothing, since some of what it sent was refused. */
@@ -220,19 +246,33 @@ export type VisitEvent =
 	 * the page tells Staff so, apart from the visit.
 	 */
 	| { type: "confirmed"; sent: Sent }
+	/**
+	 * Confirming failed for a reason nobody planned for, which the error toast tells Staff, so
+	 * nothing was recorded.
+	 */
+	| { type: "confirmFailed" }
 	| { type: "failed"; problem: string };
 
-/** A visit before anything is typed. */
-export const newVisit: Visit = {
-	returns: [],
-	neverReturned: [],
-	lines: [],
-	notFound: [],
+/** What a visit's payment, adjustment and note about the Member are before anything is typed. */
+const noMoneyOrNote = {
 	payment: { amount: "", note: "", checkedPence: null },
 	adjustment: null,
+	adjustmentCheckedPence: null,
 	memberNote: "",
-	status: { is: "open" },
-};
+} as const satisfies Partial<Visit>;
+
+/** A visit on a day, in Bristol as YYYY-MM-DD, before anything is typed. */
+export function visitOn(today: string): Visit {
+	return {
+		today,
+		returns: [],
+		neverReturned: [],
+		lines: [],
+		notFound: [],
+		...noMoneyOrNote,
+		status: { is: "open" },
+	};
+}
 
 /**
  * What changes the payment, adjustment or note about the Member, none of which change while a
@@ -242,6 +282,7 @@ const heldWhileConfirming = new Set<VisitEvent["type"]>([
 	"paymentChanged",
 	"paymentChecked",
 	"adjusted",
+	"adjustmentChecked",
 	"memberNoteChanged",
 ]);
 
@@ -403,7 +444,8 @@ export function visitAfter(visit: Visit, event: VisitEvent): Visit {
 								// Confirming checks a new Due date again.
 								refusal:
 									event.change.dueDate !== undefined &&
-									line.refusal?.refused === "dueBeforeToday"
+									(line.refusal?.refused === "dueBeforeToday" ||
+										line.refusal?.refused === "dueOverAYearAhead")
 										? null
 										: line.refusal,
 							}
@@ -448,6 +490,13 @@ export function visitAfter(visit: Visit, event: VisitEvent): Visit {
 			};
 		case "adjusted":
 			return { ...visit, adjustment: event.adjustment };
+		case "adjustmentChecked":
+			return {
+				...visit,
+				adjustmentCheckedPence: event.checked
+					? (visit.adjustment?.amountPence ?? null)
+					: null,
+			};
 		case "memberNoteChanged":
 			return { ...visit, memberNote: event.note };
 		case "confirming":
@@ -512,12 +561,12 @@ export function visitAfter(visit: Visit, event: VisitEvent): Visit {
 				),
 				notFound: [],
 				// These held still while it was under way, so it sent them as they are.
-				payment: newVisit.payment,
-				adjustment: newVisit.adjustment,
-				memberNote: newVisit.memberNote,
+				...noMoneyOrNote,
 				status: { is: "open" },
 			};
 		}
+		case "confirmFailed":
+			return { ...visit, status: { is: "open" } };
 		case "failed":
 			return { ...visit, status: { is: "failed", problem: event.problem } };
 	}
@@ -561,6 +610,37 @@ export function returnFee(ret: Return): {
 }
 
 /**
+ * What's wrong with a return's day, or null if nothing is: it's blank, or before the day its
+ * Copy went out, or after the visit's day (`returnedDateRefusal`).
+ */
+export function returnedDateProblem(
+	visit: Visit,
+	ret: Return,
+): ReturnedDateProblem | null {
+	if (ret.returnedDate === "") {
+		return "noReturnedDate";
+	}
+	return returnedDateRefusal(ret.returnedDate, {
+		outDate: ret.copy.outDate,
+		today: visit.today,
+	});
+}
+
+/**
+ * What's wrong with a line's Due date, or null if nothing is: it's blank, or before the visit's
+ * day, or more than a year after it (`dueDateRefusal`).
+ */
+export function dueDateProblem(
+	visit: Visit,
+	line: Line,
+): DueDateProblem | null {
+	if (line.dueDate === "") {
+		return "noDueDate";
+	}
+	return dueDateRefusal(line.dueDate, visit.today);
+}
+
+/**
  * Why a line can't go out: what finding it or confirming the visit said, unless that's that it's
  * Out to the Member and this visit books it back in, which settles it, as returns are booked in
  * before Rentals go out.
@@ -600,12 +680,15 @@ export function summaryOf(visit: Visit) {
 	);
 	const paymentPence = amountPence(visit.payment.amount, parseSignedPounds);
 	const largePayment =
-		paymentPence !== null && Math.abs(paymentPence) > largePaymentPence;
+		paymentPence !== null && Math.abs(paymentPence) > largeAmountPence;
 	const paymentProblem = paymentProblemOf(paymentPence, visit.payment.note);
 	// An amount changed since Staff said it was right needs saying again.
 	const largePaymentChecked =
 		largePayment && visit.payment.checkedPence === paymentPence;
 	const adjustmentPence = visit.adjustment?.amountPence ?? 0;
+	const largeAdjustment = Math.abs(adjustmentPence) > largeAmountPence;
+	const largeAdjustmentChecked =
+		largeAdjustment && visit.adjustmentCheckedPence === adjustmentPence;
 	return {
 		/**
 		 * What the Overdue fees of the returns that can be booked in from the Member visiting come
@@ -639,6 +722,10 @@ export function summaryOf(visit: Visit) {
 		largePaymentChecked,
 		/** The adjustment, in pence: negative for a charge, or 0 for none. */
 		adjustmentPence,
+		/** Whether the adjustment is large enough that Staff must say it's right before it's sent. */
+		largeAdjustment,
+		/** Whether Staff said the large adjustment, as it is now, is right. */
+		largeAdjustmentChecked,
 		/** Whether any return, Never returned ending or line was refused. */
 		anyRefused:
 			canBookIn.length < visit.returns.length ||
@@ -646,9 +733,9 @@ export function summaryOf(visit: Visit) {
 			canGoOut.length < visit.lines.length,
 		/**
 		 * Whether it can be confirmed: it has returns, Never returned endings, lines, a payment, an
-		 * adjustment or a note about the Member, each return can be booked in on a day for a fee,
-		 * each Never returned ending can be ended, each line can go out at a price on a day, and the
-		 * payment can be sent, once Staff say it's right if it's large.
+		 * adjustment or a note about the Member, each return can be booked in on its day for a fee,
+		 * each Never returned ending can be ended, each line can go out at a price on its Due date,
+		 * and the payment and adjustment can be sent, once Staff say each is right if it's large.
 		 */
 		ready:
 			(canBookIn.length + canEnd.length + canGoOut.length > 0 ||
@@ -659,13 +746,18 @@ export function summaryOf(visit: Visit) {
 			canEnd.length === visit.neverReturned.length &&
 			canGoOut.length === visit.lines.length &&
 			canBookIn.every(
-				(ret) => ret.returnedDate !== "" && returnFee(ret).feePence !== null,
+				(ret) =>
+					returnedDateProblem(visit, ret) === null &&
+					returnFee(ret).feePence !== null,
 			) &&
 			canGoOut.every(
-				(line) => parsePounds(line.price) !== null && line.dueDate !== "",
+				(line) =>
+					parsePounds(line.price) !== null &&
+					dueDateProblem(visit, line) === null,
 			) &&
 			paymentProblem === null &&
-			(!largePayment || largePaymentChecked),
+			(!largePayment || largePaymentChecked) &&
+			(!largeAdjustment || largeAdjustmentChecked),
 	};
 }
 
@@ -775,7 +867,7 @@ export function neverReturnedFrom(
 	if (chargePence === null) {
 		return { ending: null, problem: "notAnAmount" };
 	}
-	if (chargePence === 0 && draft.note.trim() !== "") {
+	if (!noteHasAmount(chargePence, draft.note)) {
 		return { ending: null, problem: "noAmount" };
 	}
 	return {
@@ -809,7 +901,7 @@ function paymentProblemOf(
 	if (pence === null) {
 		return "notAnAmount";
 	}
-	if (pence === 0 && note.trim() !== "") {
+	if (!noteHasAmount(pence, note)) {
 		return "noAmount";
 	}
 	return null;

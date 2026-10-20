@@ -39,7 +39,7 @@ function NoSuchMember() {
 function EditMember() {
 	const member = Route.useLoaderData();
 	const navigate = useNavigate();
-	const update = useStaffFn(updateMember);
+	const update = useStaffFn(updateMember, "Couldn't save the Member");
 	const memberPageLink = {
 		to: "/admin/members/$memberNumber",
 		params: { memberNumber: String(member.memberNumber) },

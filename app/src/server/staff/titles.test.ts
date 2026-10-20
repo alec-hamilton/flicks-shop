@@ -10,20 +10,30 @@ import {
 } from "./titles";
 
 /**
- * A new Title's details as the Title form sends them, with nothing filled in but its name and the
- * Country every Title needs, Britain (GB), which the test adds unless a Title it adds has it.
+ * A new Title's details as the Title form sends them, with every one it needs filled in: made in
+ * 1949, Certificate PG, 3 stars, a Review, English (GB) as its main Language, in the first
+ * Category in the test's database, and made in Britain (GB). The test adds what they pick from
+ * (`choices`) unless a Title it adds has them.
  */
-const blankDetails = {
+const titleDetails = {
 	name: "Made-Up Film",
-	yearMade: null,
-	certificationCode: null,
-	rating: null,
-	review: "",
-	mainLanguageCode: null,
-	categoryIds: [],
+	yearMade: 1949,
+	certificationCode: "PG",
+	rating: 3,
+	review: "A made-up Review.",
+	mainLanguageCode: "GB",
+	categoryIds: [1],
 	countryCodes: ["GB"],
 	tmdbMatch: null,
 };
+
+/** Adds what `titleDetails` picks from: Certificate PG, English, Drama as Category 1, and Britain. */
+async function choices(shop: TestShop) {
+	await shop.certification("PG", "Parental guidance");
+	await shop.language("GB", "English");
+	await shop.category("Drama");
+	await shop.country("GB", "Britain");
+}
 
 describe("finding a Title", () => {
 	test("by its Title number opens that Title", async () => {
@@ -243,14 +253,15 @@ describe("the suggested Title number", () => {
 	describe("once Titles are added in the admin", () => {
 		test("follows the Title added most recently, whatever Title number Staff gave it", async () => {
 			const shop = await testShop();
+			await choices(shop);
 			const imported = await shop.title({ title_number: 21236 });
 			await shop.copy({ title: imported, boughtDate: "2026-10-15" });
 			await shop.call(
-				() => addTitle({ data: { ...blankDetails, titleNumber: 21400 } }),
+				() => addTitle({ data: { ...titleDetails, titleNumber: 21400 } }),
 				{ now: new Date("2026-10-15T10:00:00+01:00") },
 			);
 			await shop.call(
-				() => addTitle({ data: { ...blankDetails, titleNumber: 21300 } }),
+				() => addTitle({ data: { ...titleDetails, titleNumber: 21300 } }),
 				{ now: new Date("2026-10-15T10:05:00+01:00") },
 			);
 
@@ -259,13 +270,13 @@ describe("the suggested Title number", () => {
 
 		test("follows the newest in the new-film run, after Staff fill a gap in the back catalogue", async () => {
 			const shop = await testShop();
-			await shop.country("GB");
+			await choices(shop);
 			await shop.call(
-				() => addTitle({ data: { ...blankDetails, titleNumber: 21237 } }),
+				() => addTitle({ data: { ...titleDetails, titleNumber: 21237 } }),
 				{ now: new Date("2026-10-15T10:00:00+01:00") },
 			);
 			await shop.call(
-				() => addTitle({ data: { ...blankDetails, titleNumber: 1950 } }),
+				() => addTitle({ data: { ...titleDetails, titleNumber: 1950 } }),
 				{ now: new Date("2026-10-15T10:05:00+01:00") },
 			);
 
@@ -376,6 +387,7 @@ describe("adding a Title", () => {
 
 	test("refuses a Title number another Title has, saving nothing", async () => {
 		const shop = await testShop();
+		await choices(shop);
 		const thriller = await shop.category("Thriller");
 		await shop.title(
 			{ title_number: 21237, name: "Made-Up Film" },
@@ -385,7 +397,7 @@ describe("adding a Title", () => {
 		const added = await shop.call(() =>
 			addTitle({
 				data: {
-					...blankDetails,
+					...titleDetails,
 					titleNumber: 21237,
 					name: "The Third Man",
 					categoryIds: [thriller.id],
@@ -405,11 +417,12 @@ describe("adding a Title", () => {
 
 	test("refuses the Title number of a Title merged into another, which old Copy labels and links still carry", async () => {
 		const shop = await testShop();
+		await choices(shop);
 		const survivor = await shop.title({ title_number: 1866 });
 		await shop.mergedTitle(21237, survivor);
 
 		const added = await shop.call(() =>
-			addTitle({ data: { ...blankDetails, titleNumber: 21237 } }),
+			addTitle({ data: { ...titleDetails, titleNumber: 21237 } }),
 		);
 
 		expect(added).toEqual({ added: false, reason: "titleNumberInUse" });
@@ -422,10 +435,20 @@ describe("adding a Title", () => {
 		["with no name", { name: " " }],
 		["with Title number 0", { titleNumber: 0 }],
 		["with a Title number below 0", { titleNumber: -21237 }],
+		["with no year made", { yearMade: null }],
 		["made before 1880", { yearMade: 1879 }],
 		["made after 2100", { yearMade: 2101 }],
+		["made in a year and a half", { yearMade: 1949.5 }],
+		["with no Certificate", { certificationCode: null }],
+		["with a blank Certificate", { certificationCode: "" }],
+		["with no Star rating", { rating: null }],
 		["with no stars", { rating: 0 }],
 		["with more than 5 stars", { rating: 6 }],
+		["with no Review", { review: "" }],
+		["with a Review of only spaces", { review: " \n\t " }],
+		["with no main Language", { mainLanguageCode: null }],
+		["with a blank main Language", { mainLanguageCode: "" }],
+		["in no Category", { categoryIds: [] }],
 		["in a Category twice", { categoryIds: [1, 2, 1] }],
 		["made in no Country", { countryCodes: [] }],
 		["made in a Country twice", { countryCodes: ["GB", "GB"] }],
@@ -441,10 +464,14 @@ describe("adding a Title", () => {
 	])("refuses a Title %s, saving nothing", async (_, refused) => {
 		const shop = await testShop();
 		// Numbered 1 and 2, the first Categories in the test's database.
-		await shop.category("Thriller");
+		await choices(shop);
 		await shop.category("Film noir");
-		await shop.country("GB");
-		const title = { ...blankDetails, titleNumber: 21237, ...refused };
+		// As a browser could send it, whatever the types say.
+		const title = {
+			...titleDetails,
+			titleNumber: 21237,
+			...refused,
+		} as Parameters<typeof addTitle>[0]["data"];
 
 		await expect(shop.call(() => addTitle({ data: title }))).rejects.toThrow();
 
@@ -474,10 +501,10 @@ describe("adding a Title", () => {
 			["Une Femme est une Femme", "Femme est une Femme, Une"],
 		])("named %s as %s, moving its leading article to the end", async (name, sortTitle) => {
 			const shop = await testShop();
-			await shop.country("GB");
+			await choices(shop);
 
 			await shop.call(() =>
-				addTitle({ data: { ...blankDetails, titleNumber: 21237, name } }),
+				addTitle({ data: { ...titleDetails, titleNumber: 21237, name } }),
 			);
 
 			expect(
@@ -493,10 +520,10 @@ describe("adding a Title", () => {
 			["an article inside it", "Night of the Hunter"],
 		])("named with %s by its name", async (_, name) => {
 			const shop = await testShop();
-			await shop.country("GB");
+			await choices(shop);
 
 			await shop.call(() =>
-				addTitle({ data: { ...blankDetails, titleNumber: 21237, name } }),
+				addTitle({ data: { ...titleDetails, titleNumber: 21237, name } }),
 			);
 
 			expect(
@@ -506,12 +533,12 @@ describe("adding a Title", () => {
 
 		test("by its name without the spaces typed around it and its article", async () => {
 			const shop = await testShop();
-			await shop.country("GB");
+			await choices(shop);
 
 			await shop.call(() =>
 				addTitle({
 					data: {
-						...blankDetails,
+						...titleDetails,
 						titleNumber: 21237,
 						name: "  The  Third Man ",
 					},
@@ -611,18 +638,17 @@ describe("editing a Title", () => {
 		});
 	});
 
-	test("saves details left blank as none, and trims what's typed", async () => {
+	test("trims what's typed", async () => {
 		const shop = await testShop();
 		await importedThirdMan(shop);
 
 		await shop.call(() =>
 			updateTitle({
 				data: {
-					...blankDetails,
+					...titleDetails,
 					titleNumber: 1866,
 					name: " The Third Man\n",
-					review: " \n ",
-					mainLanguageCode: "GB",
+					review: " \n Holly Martins arrives in post-war Vienna.\n ",
 				},
 			}),
 		);
@@ -631,11 +657,57 @@ describe("editing a Title", () => {
 			await shop.call(() => titlePage({ data: { titleNumber: 1866 } })),
 		).toMatchObject({
 			name: "The Third Man",
+			review: "Holly Martins arrives in post-war Vienna.",
+		});
+	});
+
+	test("missing details since it was imported, needs them before it saves, then has them", async () => {
+		const shop = await testShop();
+		await choices(shop);
+		await shop.title(
+			{
+				title_number: 1866,
+				name: "THE THIRD MAN",
+				year_made: null,
+				certification_code: null,
+				rating: null,
+				description: null,
+			},
+			{ countries: ["GB"] },
+		);
+		// As the form had it, if it didn't check.
+		const asImported = {
+			...titleDetails,
+			titleNumber: 1866,
+			name: "THE THIRD MAN",
 			yearMade: null,
-			certification: null,
+			certificationCode: null,
 			rating: null,
-			review: null,
-			categories: [],
+			review: "",
+			mainLanguageCode: null,
+			categoryIds: [],
+		} as unknown as Parameters<typeof updateTitle>[0]["data"];
+
+		await expect(
+			shop.call(() => updateTitle({ data: asImported })),
+		).rejects.toThrow();
+		const updated = await shop.call(() =>
+			updateTitle({
+				data: { ...titleDetails, titleNumber: 1866, name: "The Third Man" },
+			}),
+		);
+
+		expect(updated).toEqual({ updated: true });
+		expect(
+			await shop.call(() => titlePage({ data: { titleNumber: 1866 } })),
+		).toMatchObject({
+			name: "The Third Man",
+			yearMade: 1949,
+			certification: { code: "PG" },
+			rating: 3,
+			review: "A made-up Review.",
+			mainLanguage: { code: "GB" },
+			categories: [{ name: "Drama" }],
 		});
 	});
 
@@ -654,9 +726,8 @@ describe("editing a Title", () => {
 		const updated = await shop.call(() =>
 			updateTitle({
 				data: {
-					...blankDetails,
+					...titleDetails,
 					titleNumber: 1866,
-					mainLanguageCode: "GB",
 					countryCodes: ["US", "GB", "AT", "IT", "DE"],
 				},
 			}),
@@ -684,7 +755,7 @@ describe("editing a Title", () => {
 		await shop.call(() =>
 			updateTitle({
 				data: {
-					...blankDetails,
+					...titleDetails,
 					titleNumber: 1866,
 					mainLanguageCode: "IT",
 				},
@@ -706,7 +777,7 @@ describe("editing a Title", () => {
 		await shop.call(() =>
 			updateTitle({
 				data: {
-					...blankDetails,
+					...titleDetails,
 					titleNumber: 1866,
 					mainLanguageCode: "DE",
 				},
@@ -721,68 +792,32 @@ describe("editing a Title", () => {
 		});
 	});
 
-	test("with no main Language leaves a Title spoken in no other Language with none", async () => {
-		const shop = await testShop();
-		await shop.title({ title_number: 1866 }, { mainLanguage: "GB" });
-
-		const updated = await shop.call(() =>
-			updateTitle({ data: { ...blankDetails, titleNumber: 1866 } }),
-		);
-
-		expect(updated).toEqual({ updated: true });
-		expect(
-			await shop.call(() => titlePage({ data: { titleNumber: 1866 } })),
-		).toMatchObject({ mainLanguage: null, otherLanguages: [] });
-	});
-
-	test("refuses to leave a Title spoken in other Languages with no main one, changing nothing", async () => {
-		const shop = await testShop();
-		await importedThirdMan(shop);
-
-		const updated = await shop.call(() =>
-			updateTitle({
-				data: {
-					...blankDetails,
-					titleNumber: 1866,
-					name: "The Third Man",
-					mainLanguageCode: null,
-				},
-			}),
-		);
-
-		expect(updated).toEqual({ updated: false, reason: "needsMainLanguage" });
-		expect(
-			await shop.call(() => titlePage({ data: { titleNumber: 1866 } })),
-		).toMatchObject({
-			name: "THE THIRD MAN",
-			mainLanguage: { code: "GB", description: "English" },
-			otherLanguages: [{ code: "DE", description: "German" }],
-			categories: [{ name: "Drama" }, { name: "War" }],
-		});
-	});
-
 	test.each([
 		["with no name", { name: " " }],
+		["with no year made", { yearMade: null }],
 		["made before 1880", { yearMade: 1879 }],
+		["with no Certificate", { certificationCode: null }],
+		["with no Star rating", { rating: null }],
 		["with more than 5 stars", { rating: 6 }],
+		["with a Review of only spaces", { review: " \n " }],
+		// Spoken in German too, so it once needed a main Language only then.
+		["with no main Language", { mainLanguageCode: null }],
+		["in no Category", { categoryIds: [] }],
 		// War, the second Category in the test's database.
 		["in a Category twice", { categoryIds: [2, 2] }],
 		["made in no Country", { countryCodes: [] }],
 	])("refuses details %s, changing nothing", async (_, refused) => {
 		const shop = await testShop();
 		await importedThirdMan(shop);
+		// As a browser could send it, whatever the types say.
+		const details = {
+			...titleDetails,
+			titleNumber: 1866,
+			...refused,
+		} as Parameters<typeof updateTitle>[0]["data"];
 
 		await expect(
-			shop.call(() =>
-				updateTitle({
-					data: {
-						...blankDetails,
-						titleNumber: 1866,
-						mainLanguageCode: "GB",
-						...refused,
-					},
-				}),
-			),
+			shop.call(() => updateTitle({ data: details })),
 		).rejects.toThrow();
 
 		expect(
@@ -790,18 +825,24 @@ describe("editing a Title", () => {
 		).toMatchObject({
 			name: "THE THIRD MAN",
 			yearMade: 1948,
+			certification: { code: "PG" },
 			rating: 4,
+			review: "An imported review.",
+			mainLanguage: { code: "GB" },
+			otherLanguages: [{ code: "DE" }],
+			categories: [{ name: "Drama" }, { name: "War" }],
 			countries: [{ code: "GB", description: "Britain" }],
 		});
 	});
 
 	test("changes no Title for a Title number no Title has", async () => {
 		const shop = await testShop();
+		await choices(shop);
 		await shop.title({ title_number: 1866, name: "Made-Up Film" });
 
 		const updated = await shop.call(() =>
 			updateTitle({
-				data: { ...blankDetails, titleNumber: 1867, name: "The Third Man" },
+				data: { ...titleDetails, titleNumber: 1867, name: "The Third Man" },
 			}),
 		);
 

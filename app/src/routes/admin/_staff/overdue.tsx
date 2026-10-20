@@ -181,7 +181,7 @@ function Contact({ member }: { member: OverdueRental["member"] }) {
  */
 function EndAsNeverReturned({ rental }: { rental: OverdueRental }) {
 	const router = useRouter();
-	const record = useStaffFn(confirmVisit);
+	const record = useStaffFn(confirmVisit, "Couldn't end it as Never returned");
 	const [open, setOpen] = useState(false);
 	const [recording, setRecording] = useState(false);
 	const { member, copyLabel } = rental;
@@ -213,11 +213,6 @@ function EndAsNeverReturned({ rental }: { rental: OverdueRental }) {
 				});
 			}
 			await router.invalidate();
-		} catch (error) {
-			console.error(error);
-			toast.error(
-				"Couldn't end it as Never returned, so nothing was recorded. Try again.",
-			);
 		} finally {
 			setRecording(false);
 		}

@@ -587,6 +587,64 @@ describe("a line's Due date", () => {
 			},
 		});
 	});
+
+	test("takes a line due back a year from today, as long as the longest loan period", async () => {
+		const shop = await testShop();
+		await shop.member({ member_number: 4411 });
+		await shop.copy({ label: "1234-XA" });
+
+		const confirmed = await shop.call(() =>
+			confirmVisit({
+				data: {
+					memberNumber: 4411,
+					rentals: [
+						{
+							copyLabel: "1234-XA",
+							rentalPricePence: 300,
+							dueDate: "2027-10-15",
+						},
+					],
+				},
+			}),
+		);
+
+		expect(confirmed).toMatchObject({ confirmed: true });
+	});
+
+	test("refuses a line due back more than a year from today, as a typo in its year would be, recording nothing", async () => {
+		const shop = await testShop();
+		await shop.member({ member_number: 4411 });
+		await shop.copy({ label: "1234-XA" });
+
+		const confirmed = await shop.call(() =>
+			confirmVisit({
+				data: {
+					memberNumber: 4411,
+					rentals: [
+						{
+							copyLabel: "1234-XA",
+							rentalPricePence: 300,
+							dueDate: "2027-10-16",
+						},
+					],
+				},
+			}),
+		);
+
+		expect(confirmed).toEqual({
+			confirmed: false,
+			refusals: {
+				rentals: [
+					{ copyLabel: "1234-XA", refusal: { refused: "dueOverAYearAhead" } },
+				],
+				returns: [],
+				neverReturned: [],
+			},
+		});
+		expect(
+			await shop.call(() => memberPage({ data: { memberNumber: 4411 } })),
+		).toMatchObject({ copiesOut: [], balanceEntries: [] });
+	});
 });
 
 describe("a Copy of a Release with no rental price or overdue rate, as some imported ones have", () => {
@@ -1659,10 +1717,7 @@ describe("a payment", () => {
 
 		const confirmed = await shop.call(() =>
 			confirmVisit({
-				data: {
-					memberNumber: 4411,
-					payment: { amountPence: 0, note: "Nothing today. JB" },
-				},
+				data: { memberNumber: 4411, payment: { amountPence: 0, note: " " } },
 			}),
 		);
 
@@ -1674,6 +1729,34 @@ describe("a payment", () => {
 			(await shop.call(() => memberPage({ data: { memberNumber: 4411 } })))
 				?.balanceEntries,
 		).toMatchObject([{ kind: "opening" }]);
+	});
+
+	test("of £0 with a note is refused, as the note would be lost, and nothing of the visit is recorded", async () => {
+		const shop = await testShop();
+		const member = await shop.member({ member_number: 4411 });
+		await shop.balanceEntry(member, -200);
+		await shop.copy({ label: "1234-XA" });
+
+		await expect(
+			shop.call(() =>
+				confirmVisit({
+					data: {
+						memberNumber: 4411,
+						rentals: [
+							{
+								copyLabel: "1234-XA",
+								rentalPricePence: 300,
+								dueDate: "2026-10-22",
+							},
+						],
+						payment: { amountPence: 0, note: "Online top-up. JB" },
+					},
+				}),
+			),
+		).rejects.toThrow("Type the amount paid, or clear the payment's note.");
+		expect(
+			await shop.call(() => memberPage({ data: { memberNumber: 4411 } })),
+		).toMatchObject({ balanceEntries: [{ kind: "opening" }], copiesOut: [] });
 	});
 });
 
@@ -1750,25 +1833,28 @@ describe("an adjustment", () => {
 		});
 	});
 
-	test("of £0 records nothing, and needs no note", async () => {
+	test.each([
+		["no note", ""],
+		["a note", "Goodwill. JB"],
+	])("of £0 with %s is refused, as it changes nothing, and nothing of the visit is recorded", async (_, note) => {
 		const shop = await testShop();
 		const member = await shop.member({ member_number: 4411 });
 		await shop.balanceEntry(member, -100);
 
-		const confirmed = await shop.call(() =>
-			confirmVisit({
-				data: { memberNumber: 4411, adjustment: { amountPence: 0, note: "" } },
-			}),
-		);
-
-		expect(confirmed).toEqual({
-			confirmed: true,
-			balance: { state: "owing", pence: 100 },
-		});
+		await expect(
+			shop.call(() =>
+				confirmVisit({
+					data: {
+						memberNumber: 4411,
+						adjustment: { amountPence: 0, note },
+						memberNote: "Prefers Blu-ray. JB",
+					},
+				}),
+			),
+		).rejects.toThrow("Type the adjustment's amount, or remove it.");
 		expect(
-			(await shop.call(() => memberPage({ data: { memberNumber: 4411 } })))
-				?.balanceEntries,
-		).toMatchObject([{ kind: "opening" }]);
+			await shop.call(() => memberPage({ data: { memberNumber: 4411 } })),
+		).toMatchObject({ balanceEntries: [{ kind: "opening" }], notes: [] });
 	});
 });
 
@@ -2033,7 +2119,39 @@ describe("ending a Rental as Never returned", () => {
 	});
 
 	test.each([
-		["£0", { chargePence: 0, note: "No charge, agreed with Dave. JB" }],
+		["£0", { chargePence: 0 }],
+		["nothing", {}],
+	])("charging %s with a note is refused, as the note would be lost, and records nothing", async (_, charge) => {
+		const shop = await testShop();
+		const member = await shop.member({ member_number: 4411 });
+		await shop.rental(member, await shop.copy({ label: "1234-XA" }));
+
+		await expect(
+			shop.call(() =>
+				confirmVisit({
+					data: {
+						memberNumber: 4411,
+						neverReturned: [
+							{
+								copyLabel: "1234-XA",
+								...charge,
+								note: "No charge, agreed with Dave. JB",
+							},
+						],
+					},
+				}),
+			),
+		).rejects.toThrow("Type the charge, or clear the charge's note.");
+		expect(
+			await shop.call(() => memberPage({ data: { memberNumber: 4411 } })),
+		).toMatchObject({
+			copiesOut: [{ copyLabel: "1234-XA" }],
+			balanceEntries: [],
+		});
+	});
+
+	test.each([
+		["£0", { chargePence: 0, note: " " }],
 		["nothing", {}],
 	])("charging %s writes no Balance entry", async (_, charge) => {
 		const shop = await testShop();

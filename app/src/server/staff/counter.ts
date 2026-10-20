@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { noteHasAmount } from "#/lib/visitRules";
 import * as counter from "./counter.server";
 import { dayInBristol } from "./days";
 import { staffFn } from "./staffFn";
@@ -47,13 +48,18 @@ export const confirmVisit = staffFn({ method: "POST" })
 				.default([]),
 			neverReturned: z
 				.array(
-					z.object({
-						copyLabel: z.string(),
-						// Staff may charge any amount from £0 up, or nothing.
-						chargePence: z.int32().min(0).optional(),
-						note: z.string().optional(),
-						copyState: z.enum(["retired", "missing", "stolen"]).optional(),
-					}),
+					z
+						.object({
+							copyLabel: z.string(),
+							// Staff may charge any amount from £0 up, or nothing.
+							chargePence: z.int32().min(0).optional(),
+							note: z.string().optional(),
+							copyState: z.enum(["retired", "missing", "stolen"]).optional(),
+						})
+						.refine(
+							({ chargePence, note }) => noteHasAmount(chargePence ?? 0, note),
+							{ message: "Type the charge, or clear the charge's note." },
+						),
 				)
 				.default([]),
 			rentals: z
@@ -70,22 +76,24 @@ export const confirmVisit = staffFn({ method: "POST" })
 			payment: z
 				.object({
 					// Any amount, so part payments and paying ahead into credit both work, and a
-					// negative one is a refund.
+					// negative one is a refund. £0 records nothing.
 					amountPence: z.int32(),
 					note: z.string().optional(),
+				})
+				.refine(({ amountPence, note }) => noteHasAmount(amountPence, note), {
+					message: "Type the amount paid, or clear the payment's note.",
 				})
 				.optional(),
 			adjustment: z
 				.object({
-					// Negative for a charge.
-					amountPence: z.int32(),
-					note: z.string(),
+					// Negative for a charge. £0 would change nothing.
+					amountPence: z.int32().refine((pence) => pence !== 0, {
+						message: "Type the adjustment's amount, or remove it.",
+					}),
+					note: z.string().refine((note) => note.trim() !== "", {
+						message: "Say why in the adjustment's note.",
+					}),
 				})
-				// £0 records nothing, so there's nothing to say why about.
-				.refine(
-					({ amountPence, note }) => amountPence === 0 || note.trim() !== "",
-					{ message: "Say why in the adjustment's note." },
-				)
 				.optional(),
 			memberNote: z.string().optional(),
 		}),

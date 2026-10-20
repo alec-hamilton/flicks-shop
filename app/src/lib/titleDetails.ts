@@ -1,8 +1,10 @@
 import { z } from "zod";
 
 /**
- * The checks the Title form makes as Staff type, and the server makes again when it saves, as the
- * catalogue's schema has them. Only a name is needed: the rest can be filled in later.
+ * The checks the Title form makes when Staff save, and the server makes again when it saves. Every
+ * detail but the TMDB match is needed, adding a Title or editing one, so the gaps in imported
+ * Titles close as Staff edit them. The catalogue's schema still allows them, as the legacy data
+ * can't fill them.
  */
 
 /** Why a Title number is refused. */
@@ -22,11 +24,19 @@ export const yearMadeProblem =
 
 /** The year a Title was made. */
 export const yearMade = z
-	.int(yearMadeProblem)
+	.int({
+		error: (issue) =>
+			issue.input === null || issue.input === undefined
+				? "Type the year it was made."
+				: yearMadeProblem,
+	})
 	.min(1880, yearMadeProblem)
 	.max(2100, yearMadeProblem);
 
-/** The year typed for a Title made then, or null if none was, or undefined if it isn't a year. */
+/**
+ * The year typed for a Title made then, or null if none was, or undefined if it isn't a year. A
+ * search on TMDB needs none, but saving a Title does.
+ */
 export function parseYearMade(text: string): number | null | undefined {
 	const digits = text.trim();
 	if (digits === "") {
@@ -37,11 +47,36 @@ export function parseYearMade(text: string): number | null | undefined {
 		: undefined;
 }
 
+/** Why a Certificate is refused. */
+const certificateProblem = "Choose the Title's Certificate.";
+
+/** A Title's Certificate, by code: E for a Title exempt from classification. */
+export const certificationCode = z
+	.string(certificateProblem)
+	.min(1, certificateProblem);
+
 /** The most stars a Title can have. */
 export const mostStars = 5;
 
-/** A Title's star rating. */
-export const starRating = z.int().min(1).max(mostStars);
+/** Why a Star rating is refused. */
+const starRatingProblem = `Choose the Title's Star rating, from 1 to ${mostStars} stars.`;
+
+/** A Title's Star rating. */
+export const starRating = z
+	.int(starRatingProblem)
+	.min(1, starRatingProblem)
+	.max(mostStars, starRatingProblem);
+
+/** A Title's Review: the shop's own words, or TMDB's overview in their place. */
+export const review = z.string().trim().min(1, "Write the Title's Review.");
+
+/** Why a main Language is refused. */
+const mainLanguageProblem = "Choose the Title's main Language.";
+
+/** A Title's main Language, by code: Silent for a Title with no spoken dialogue. */
+export const mainLanguageCode = z
+	.string(mainLanguageProblem)
+	.min(1, mainLanguageProblem);
 
 /** What TMDB calls its films (movie) and TV series (tv), which it numbers apart. */
 export const tmdbMediaTypes = ["movie", "tv"] as const;
@@ -56,9 +91,10 @@ export const tmdbMatch = z.object({
 
 export type TmdbMatch = z.infer<typeof tmdbMatch>;
 
-/** The Categories a Title is in, by number, in order, each once. */
+/** The Categories a Title is in, by number, in order, each once: at least one, the first its main one. */
 export const categoryIds = z
 	.array(z.int32())
+	.min(1, "Choose the Category it's in.")
 	.refine((ids) => new Set(ids).size === ids.length, {
 		message: "A Title is in each Category once.",
 	});
@@ -70,3 +106,20 @@ export const countryCodes = z
 	.refine((codes) => new Set(codes).size === codes.length, {
 		message: "A Title is made in each Country once.",
 	});
+
+/** A Title's details, as the Title form has Staff type them, adding a Title or editing one. */
+export const titleDetails = z.object({
+	name: titleName,
+	yearMade,
+	certificationCode,
+	rating: starRating,
+	review,
+	mainLanguageCode,
+	categoryIds,
+	countryCodes,
+	/** The film or series Staff picked on TMDB as the Title, or null for none. */
+	tmdbMatch: tmdbMatch.nullable(),
+});
+
+/** A Title's details as Staff type them on the Title form. */
+export type TitleDetails = z.infer<typeof titleDetails>;

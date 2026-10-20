@@ -46,18 +46,54 @@ describe("adding a Category", () => {
 	});
 
 	test.each([
-		["a blank name", "   ", "blankName"],
-		["no name", "", "blankName"],
-		["another Category's name", "Film noir", "nameTaken"],
-		["another Category's name in other case", "FILM NOIR", "nameTaken"],
-		["another Category's name spaced differently", " Film   noir", "nameTaken"],
-	] as const)("refuses %s, saying why, and adds nothing", async (_, name, reason) => {
+		["a run of spaces", "Film   noir"],
+		["a tab", "Film\tnoir"],
+		["a non-breaking space", "Film\u00a0noir"],
+		["a run of spaces, tabs and non-breaking spaces", "Film \t\u00a0 noir"],
+	])("lists it with %s in its name as one space", async (_, name) => {
+		const shop = await testShop();
+
+		const added = await shop.call(() => addCategory({ data: { name } }));
+
+		expect(added).toMatchObject({ added: true });
+		expect(await shop.call(() => categories())).toMatchObject([
+			{ name: "Film noir" },
+		]);
+	});
+
+	test.each([
+		["another Category's name", "Film noir"],
+		["another Category's name in other case", "FILM NOIR"],
+		["another Category's name spaced differently", " Film   noir"],
+		["another Category's name spaced with a tab", "Film\tnoir"],
+		[
+			"another Category's name spaced with a non-breaking space",
+			"Film\u00a0noir",
+		],
+	])("refuses %s as taken, and adds nothing", async (_, name) => {
 		const shop = await testShop();
 		const filmNoir = await shop.category("Film noir");
 
 		const added = await shop.call(() => addCategory({ data: { name } }));
 
-		expect(added).toEqual({ added: false, reason });
+		expect(added).toEqual({ added: false, reason: "nameTaken" });
+		expect(await shop.call(() => categories())).toEqual([
+			{ id: filmNoir.id, name: "Film noir", titleCount: 0 },
+		]);
+	});
+
+	test.each([
+		["no name", ""],
+		["a name of spaces", "   "],
+		["a name of tabs and non-breaking spaces", "\t\u00a0"],
+	])("refuses %s, adding nothing", async (_, name) => {
+		const shop = await testShop();
+		const filmNoir = await shop.category("Film noir");
+
+		await expect(
+			shop.call(() => addCategory({ data: { name } })),
+		).rejects.toThrow();
+
 		expect(await shop.call(() => categories())).toEqual([
 			{ id: filmNoir.id, name: "Film noir", titleCount: 0 },
 		]);
@@ -111,27 +147,55 @@ describe("renaming a Category", () => {
 		]);
 	});
 
-	test.each([
-		["a blank name", "  ", "blankName"],
-		["another Category's name", "Thriller", "nameTaken"],
-		[
-			"another Category's name in other case and spacing",
-			"thriller ",
-			"nameTaken",
-		],
-	] as const)("refuses %s, saying why, and changes nothing", async (_, name, reason) => {
+	test("renames it with a run of spaces, tabs or non-breaking spaces in its name as one space", async () => {
 		const shop = await testShop();
 		const filmNoir = await shop.category("Film noir");
+
+		const renamed = await shop.call(() =>
+			renameCategory({ data: { id: filmNoir.id, name: "Neo\t\u00a0 noir" } }),
+		);
+
+		expect(renamed).toEqual({ renamed: true });
+		expect(await shop.call(() => categories())).toEqual([
+			{ id: filmNoir.id, name: "Neo noir", titleCount: 0 },
+		]);
+	});
+
+	test.each([
+		["another Category's name", "Thriller"],
+		["another Category's name in other case and spacing", "thriller "],
+		["another Category's name with a non-breaking space", "Neo\u00a0noir"],
+	])("refuses %s as taken, and changes nothing", async (_, name) => {
+		const shop = await testShop();
+		const filmNoir = await shop.category("Film noir");
+		const neoNoir = await shop.category("Neo noir");
 		const thriller = await shop.category("Thriller");
 
 		const renamed = await shop.call(() =>
 			renameCategory({ data: { id: filmNoir.id, name } }),
 		);
 
-		expect(renamed).toEqual({ renamed: false, reason });
+		expect(renamed).toEqual({ renamed: false, reason: "nameTaken" });
 		expect(await shop.call(() => categories())).toEqual([
 			{ id: filmNoir.id, name: "Film noir", titleCount: 0 },
+			{ id: neoNoir.id, name: "Neo noir", titleCount: 0 },
 			{ id: thriller.id, name: "Thriller", titleCount: 0 },
+		]);
+	});
+
+	test.each([
+		["a name of spaces", "  "],
+		["a name of tabs and non-breaking spaces", "\u00a0\t"],
+	])("refuses %s, changing nothing", async (_, name) => {
+		const shop = await testShop();
+		const filmNoir = await shop.category("Film noir");
+
+		await expect(
+			shop.call(() => renameCategory({ data: { id: filmNoir.id, name } })),
+		).rejects.toThrow();
+
+		expect(await shop.call(() => categories())).toEqual([
+			{ id: filmNoir.id, name: "Film noir", titleCount: 0 },
 		]);
 	});
 

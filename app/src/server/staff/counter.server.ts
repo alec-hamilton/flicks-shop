@@ -2,6 +2,7 @@ import { type InferResult, sql } from "kysely";
 import type { Balance } from "#/lib/balance";
 import type { CopyStateCode } from "#/lib/copyDetails";
 import { copyLabelTyped } from "#/lib/copyLabel";
+import { dueDateRefusal, returnedDateRefusal } from "#/lib/visitRules";
 import type { ShopStaffDatabase } from "./connection.server";
 import {
 	dayInBristol,
@@ -66,6 +67,8 @@ export type Refusal =
 	| { refused: "notInStock"; copyState: string }
 	/** Its Due date is before today: confirming only, as one typed before midnight can be. */
 	| { refused: "dueBeforeToday" }
+	/** Its Due date is more than a year after today: confirming only. */
+	| { refused: "dueOverAYearAhead" }
 	/** No Copy has its label any more: confirming only. */
 	| { refused: "noSuchCopy" };
 
@@ -554,12 +557,12 @@ async function bookIn(
 	if (!rental) {
 		return { refused: "notOut" };
 	}
-	// Days as YYYY-MM-DD are in order as text.
-	if (ret.returnedDate < rental.out_date) {
-		return { refused: "returnBeforeOut" };
-	}
-	if (ret.returnedDate > dayInBristol(now)) {
-		return { refused: "returnAfterToday" };
+	const dateRefusal = returnedDateRefusal(ret.returnedDate, {
+		outDate: rental.out_date,
+		today: dayInBristol(now),
+	});
+	if (dateRefusal) {
+		return { refused: dateRefusal };
 	}
 	await trx
 		.updateTable("shop.rental")
@@ -662,9 +665,9 @@ async function rentOut(
 	if (refusal) {
 		return refusal;
 	}
-	// Days as YYYY-MM-DD are in order as text.
-	if (line.dueDate < dayInBristol(now)) {
-		return { refused: "dueBeforeToday" };
+	const dateRefusal = dueDateRefusal(line.dueDate, dayInBristol(now));
+	if (dateRefusal) {
+		return { refused: dateRefusal };
 	}
 	const rental = await trx
 		.insertInto("shop.rental")

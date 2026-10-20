@@ -13,14 +13,15 @@ import {
 	confirmationOf,
 	copiesListed,
 	draftOf,
+	dueDateProblem,
 	type Line,
 	lineRefusal,
 	type NeverReturnedEnding,
 	neverReturnedDraftOf,
 	neverReturnedFrom,
-	newVisit,
 	type Return,
 	type ReturnChange,
+	returnedDateProblem,
 	returnFee,
 	summaryOf,
 	toSettle,
@@ -28,11 +29,12 @@ import {
 	type VisitEvent,
 	type VisitStatus,
 	visitAfter,
+	visitOn,
 } from "./visit";
 
-/** The visit after each of these happens to a new one, in turn. */
+/** The visit after each of these happens to a new one today, in turn. */
 function visitAfterAll(...events: VisitEvent[]): Visit {
-	return events.reduce(visitAfter, newVisit);
+	return events.reduce(visitAfter, visitOn(today));
 }
 
 /** A Copy as the label box finds it: in stock, £3 and due back on 22 October unless given otherwise. */
@@ -227,10 +229,33 @@ describe("a line", () => {
 		},
 	];
 
+	/** A visit whose line for 1234-XA confirming refused, as due over a year ahead. */
+	const dueOverAYearAhead: VisitEvent[] = [
+		found(copy("1234-XA")),
+		{ type: "confirming" },
+		{
+			type: "refused",
+			sent: { returns: [], neverReturned: [], rentals: ["1234-XA"] },
+			refusals: {
+				returns: [],
+				neverReturned: [],
+				rentals: [
+					{ copyLabel: "1234-XA", refusal: { refused: "dueOverAYearAhead" } },
+				],
+			},
+		},
+	];
+
 	test.each([
 		[
 			"a new Due date clears being due before today",
 			dueBeforeToday,
+			{ dueDate: "2026-10-23" },
+			null,
+		],
+		[
+			"a new Due date clears being due over a year ahead",
+			dueOverAYearAhead,
 			{ dueDate: "2026-10-23" },
 			null,
 		],
@@ -455,6 +480,96 @@ describe("a return's Overdue fee", () => {
 				),
 			),
 		).toEqual({ overdue: null, fee: "0.00", feePence: 0 });
+	});
+});
+
+describe("a return's day", () => {
+	const changed = (returnedDate: string): VisitEvent => ({
+		type: "returnChanged",
+		copyLabel: "1234-XA",
+		change: { returnedDate },
+	});
+
+	/** Each return's problem with its day. */
+	function problemsOf(visit: Visit) {
+		return visit.returns.map((ret) => returnedDateProblem(visit, ret));
+	}
+
+	test.each([
+		["the day its Copy went out", "2026-10-05"],
+		["an earlier day", "2026-10-10"],
+		["today", "2026-10-15"],
+	])("on %s is no problem", (_, returnedDate) => {
+		const visit = visitAfterAll(
+			ticked(copyOut("1234-XA")),
+			changed(returnedDate),
+		);
+
+		expect(problemsOf(visit)).toEqual([null]);
+		expect(summaryOf(visit).ready).toBe(true);
+	});
+
+	test.each([
+		["blank, as when its box is cleared,", "", "noReturnedDate"],
+		["before the day its Copy went out", "2026-10-04", "returnBeforeOut"],
+		["after today", "2026-10-16", "returnAfterToday"],
+	])("%s is a problem, and the visit can't be confirmed until Staff change it", (_, returnedDate, problem) => {
+		const visit = visitAfterAll(
+			ticked(copyOut("1234-XA")),
+			changed(returnedDate),
+		);
+		const fixed = visitAfter(visit, changed(today));
+
+		expect(problemsOf(visit)).toEqual([problem]);
+		expect(summaryOf(visit).ready).toBe(false);
+		expect(confirmationOf(visit)).toBeNull();
+		expect(problemsOf(fixed)).toEqual([null]);
+		expect(summaryOf(fixed).ready).toBe(true);
+	});
+});
+
+describe("a line's Due date", () => {
+	const changed = (dueDate: string): VisitEvent => ({
+		type: "lineChanged",
+		copyLabel: "1234-XA",
+		change: { dueDate },
+	});
+
+	/** Each line's problem with its Due date. */
+	function problemsOf(visit: Visit) {
+		return visit.lines.map((line) => dueDateProblem(visit, line));
+	}
+
+	test.each([
+		["today", "2026-10-15"],
+		["a year from today, as long as the longest loan period", "2027-10-15"],
+	])("on %s is no problem", (_, dueDate) => {
+		const visit = visitAfterAll(found(copy("1234-XA")), changed(dueDate));
+
+		expect(problemsOf(visit)).toEqual([null]);
+		expect(summaryOf(visit).ready).toBe(true);
+	});
+
+	test.each([
+		["blank, as when its box is cleared,", "", "noDueDate"],
+		["before today", "2026-10-14", "dueBeforeToday"],
+		[
+			"more than a year from today, as a typo in its year would be,",
+			"2027-10-16",
+			"dueOverAYearAhead",
+		],
+	])("%s is a problem, and the visit can't be confirmed until Staff change it", (_, dueDate, problem) => {
+		const visit = visitAfterAll(
+			found(copy("1234-XA"), copy("1234-XB")),
+			changed(dueDate),
+		);
+		const fixed = visitAfter(visit, changed("2026-10-22"));
+
+		expect(problemsOf(visit)).toEqual([problem, null]);
+		expect(summaryOf(visit).ready).toBe(false);
+		expect(confirmationOf(visit)).toBeNull();
+		expect(problemsOf(fixed)).toEqual([null, null]);
+		expect(summaryOf(fixed).ready).toBe(true);
 	});
 });
 
@@ -747,7 +862,7 @@ describe("confirming Never returned endings", () => {
 
 describe("the visit's status", () => {
 	test("starts open", () => {
-		expect(newVisit.status).toEqual({ is: "open" });
+		expect(visitOn(today).status).toEqual({ is: "open" });
 	});
 
 	test.each<[string, VisitEvent[], VisitStatus]>([
@@ -764,17 +879,26 @@ describe("the visit's status", () => {
 			{ is: "open" },
 		],
 		[
+			"a confirm that failed for a reason nobody planned for leaves it open to confirm again, as the error toast tells Staff",
+			[
+				found(copy("1234-XA")),
+				{ type: "confirming" },
+				{ type: "confirmFailed" },
+			],
+			{ is: "open" },
+		],
+		[
 			"what failed replaces what was there",
 			[
 				found(copy("1234-XA")),
-				{ type: "failed", problem: "Couldn't look up 1234-XB. Type it again." },
+				{ type: "failed", problem: "No Copy has label 1234-XA any more." },
 			],
-			{ is: "failed", problem: "Couldn't look up 1234-XB. Type it again." },
+			{ is: "failed", problem: "No Copy has label 1234-XA any more." },
 		],
 		[
 			"labels found clear what failed",
 			[
-				{ type: "failed", problem: "Couldn't look up 1234-XA. Type it again." },
+				{ type: "failed", problem: "No Copy has label 1234-XA any more." },
 				found(copy("1234-XA")),
 			],
 			{ is: "open" },
@@ -834,7 +958,7 @@ describe("what a visit comes to", () => {
 		someLines: (Line | undefined)[] = [],
 	): Visit {
 		return {
-			...newVisit,
+			...visitOn(today),
 			returns: someReturns.filter((ret) => ret !== undefined),
 			lines: someLines.filter((line) => line !== undefined),
 		};
@@ -1180,7 +1304,7 @@ describe("what confirming a visit sends", () => {
 
 describe("a payment", () => {
 	test("starts with nothing typed, and is sent in pence with its note, even with nothing rented or returned", () => {
-		expect(newVisit.payment).toMatchObject({ amount: "", note: "" });
+		expect(visitOn(today).payment).toMatchObject({ amount: "", note: "" });
 
 		const visit = visitAfterAll({
 			type: "paymentChanged",
@@ -1347,7 +1471,7 @@ describe("an adjustment added to the visit", () => {
 	const adjustment = { amountPence: -250, note: "Lost case. JB" };
 
 	test("is sent, even with nothing else to confirm, until Staff remove it", () => {
-		expect(newVisit.adjustment).toBeNull();
+		expect(visitOn(today).adjustment).toBeNull();
 
 		const added = visitAfterAll({ type: "adjusted", adjustment });
 		const removed = visitAfter(added, { type: "adjusted", adjustment: null });
@@ -1363,11 +1487,75 @@ describe("an adjustment added to the visit", () => {
 			confirmationOf(visitAfter(removed, found(copy("1234-XA")))),
 		).not.toHaveProperty("adjustment");
 	});
+
+	test.each([
+		["a credit of £400", 40000],
+		["a charge of £90.01", -9001],
+	])("of more than £90, as %s, isn't sent until Staff say it's right, and asks again once its amount changes", (_, amountPence) => {
+		const note = "Agreed with Dave. JB";
+		const added = visitAfterAll({
+			type: "adjusted",
+			adjustment: { amountPence, note },
+		});
+		const checked = visitAfter(added, {
+			type: "adjustmentChecked",
+			checked: true,
+		});
+
+		expect(summaryOf(added)).toMatchObject({
+			largeAdjustment: true,
+			largeAdjustmentChecked: false,
+			ready: false,
+		});
+		expect(confirmationOf(added)).toBeNull();
+		expect(summaryOf(checked)).toMatchObject({
+			largeAdjustment: true,
+			largeAdjustmentChecked: true,
+			ready: true,
+		});
+		expect(confirmationOf(checked)?.adjustment).toEqual({ amountPence, note });
+		expect(
+			confirmationOf(
+				visitAfter(checked, {
+					type: "adjusted",
+					adjustment: { amountPence: 50000, note },
+				}),
+			),
+		).toBeNull();
+		expect(
+			confirmationOf(
+				visitAfter(checked, { type: "adjustmentChecked", checked: false }),
+			),
+		).toBeNull();
+		expect(
+			confirmationOf(
+				visitAfter(checked, {
+					type: "adjusted",
+					adjustment: { amountPence, note: "Agreed with Sam. JB" },
+				}),
+			),
+		).not.toBeNull();
+	});
+
+	test.each([
+		["a credit of £90", 9000],
+		["a charge of £90", -9000],
+	])("of £90 or less, as %s, needs no check", (_, amountPence) => {
+		const visit = visitAfterAll({
+			type: "adjusted",
+			adjustment: { amountPence, note: "Agreed with Dave. JB" },
+		});
+
+		expect(summaryOf(visit)).toMatchObject({
+			largeAdjustment: false,
+			ready: true,
+		});
+	});
 });
 
 describe("a note about the Member", () => {
 	test("starts with nothing typed, and is sent as typed, even with nothing else to confirm", () => {
-		expect(newVisit.memberNote).toBe("");
+		expect(visitOn(today).memberNote).toBe("");
 
 		const visit = visitAfterAll({
 			type: "memberNoteChanged",
@@ -1412,8 +1600,8 @@ describe("confirming money and a note", () => {
 		});
 
 		expect(visit).toMatchObject({
-			payment: newVisit.payment,
-			adjustment: newVisit.adjustment,
+			payment: visitOn(today).payment,
+			adjustment: visitOn(today).adjustment,
 			memberNote: "",
 		});
 	});
@@ -1422,6 +1610,7 @@ describe("confirming money and a note", () => {
 		["payment", { type: "paymentChanged", change: { amount: "50" } }],
 		["payment's check", { type: "paymentChecked", checked: false }],
 		["adjustment", { type: "adjusted", adjustment: null }],
+		["adjustment's check", { type: "adjustmentChecked", checked: true }],
 		["note", { type: "memberNoteChanged", note: "Typed late. JB" }],
 	])("under way, leaves the %s as it was sent, so a confirm recorded clears only what it sent", (_, change) => {
 		expect(visitAfter(typed, change)).toBe(typed);

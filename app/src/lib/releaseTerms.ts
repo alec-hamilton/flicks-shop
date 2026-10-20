@@ -15,7 +15,7 @@ export const rentalPricePence = z
 	.min(1, rentalPriceProblem);
 
 /** The longest loan period: a year, which no Release imported from the old system comes near. */
-const longestLoanPeriodDays = 365;
+export const longestLoanPeriodDays = 365;
 
 /** Why a loan period is refused. */
 const loanPeriodProblem = `A loan period is a whole number of days from 1 to ${longestLoanPeriodDays}.`;

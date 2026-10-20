@@ -125,7 +125,7 @@ function FindMember({
 	onResults: (results: Results | null) => void;
 }) {
 	const navigate = useNavigate();
-	const find = useStaffFn(findMember);
+	const find = useStaffFn(findMember, "Couldn't find the Member");
 	const form = useForm({
 		defaultValues: { query: "" },
 		onSubmit: async ({ value }) => {
@@ -250,7 +250,7 @@ function SearchMessage({ query, search }: Results) {
  */
 function ReturnCopy() {
 	const navigate = useNavigate();
-	const find = useStaffFn(findCopyOut);
+	const find = useStaffFn(findCopyOut, "Couldn't look up the Copy");
 	const [notOut, setNotOut] = useState<Exclude<
 		CopyOutFound,
 		{ found: "out" }
@@ -379,7 +379,10 @@ function BackInStock({
 }: {
 	copy: Extract<CopyOutFound, { found: "missingOrStolen" }>;
 }) {
-	const change = useStaffFn(changeCopyState);
+	const change = useStaffFn(
+		changeCopyState,
+		"Couldn't put the Copy back in stock",
+	);
 	const [outcome, setOutcome] = useState<"inStock" | "noSuchCopy" | null>(null);
 	const [saving, setSaving] = useState(false);
 	const label = <CopyLabel>{copy.copyLabel}</CopyLabel>;

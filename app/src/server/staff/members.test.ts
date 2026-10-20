@@ -967,6 +967,24 @@ describe("adding a Member", () => {
 	});
 
 	test.each([
+		["of 10 digits", "07700 90012"],
+		["of 15 digits", "+44 7700 900123 456"],
+		["starting with a +", "+447700900123"],
+		["spaced however it's typed", " 0 7700 900 123 "],
+	])("takes a mobile %s", async (_, mobilePhone) => {
+		const shop = await testShop();
+
+		const added = await shop.call(() =>
+			addMember({ data: { memberNumber: 64184, ...robin, mobilePhone } }),
+		);
+
+		expect(added).toEqual({ added: true, memberNumber: 64184 });
+		expect(
+			await shop.call(() => memberPage({ data: { memberNumber: 64184 } })),
+		).toMatchObject({ mobilePhone: mobilePhone.trim() });
+	});
+
+	test.each([
 		["with no forenames", { forenames: " " }],
 		["with no surname", { surname: " " }],
 		["with no address", { address: " \n " }],
@@ -974,6 +992,12 @@ describe("adding a Member", () => {
 		["with an email missing its @", { email: "robin.example.com" }],
 		["with an email missing its domain's ending", { email: "robin@example" }],
 		["with two emails", { email: "robin@example.com, alex@example.com" }],
+		["with a mobile of 9 digits", { mobilePhone: "07700 9001" }],
+		["with a mobile of 16 digits", { mobilePhone: "+44 7700 900123 4567" }],
+		["with a mobile with a letter in it", { mobilePhone: "07700 9OO123" }],
+		["with a mobile with a + inside it", { mobilePhone: "07700 +900123" }],
+		["with a mobile in brackets", { mobilePhone: "(07700) 900123" }],
+		["with a mobile in hyphens", { mobilePhone: "07700-900-123" }],
 		["with Member number 0", { memberNumber: 0 }],
 		["with a Member number below 0", { memberNumber: -64184 }],
 	])("refuses a Member %s, saving nothing", async (_, refused) => {
@@ -1216,12 +1240,13 @@ describe("updating a Member", () => {
 		).toMatchObject({ forenames: "Robin", surname: "Testerton" });
 	});
 
-	test("needs no address or email, and takes an email as imported, so every imported Member stays editable", async () => {
+	test("needs no address, email or mobile, so Members with none, or who ask for one to go, stay editable", async () => {
 		const shop = await testShop();
 		await shop.member({
 			member_number: 4411,
 			address: null,
-			email: "robin@example.com, alex@example.com",
+			mobile_phone: "07700 900456",
+			email: "robin@example.com",
 		});
 
 		const updated = await shop.call(() =>
@@ -1231,8 +1256,8 @@ describe("updating a Member", () => {
 					forenames: "Robin",
 					surname: "Testerton",
 					address: "",
-					mobilePhone: "07700 900456",
-					email: "robin@example.com, alex@example.com",
+					mobilePhone: " ",
+					email: "",
 				},
 			}),
 		);
@@ -1243,9 +1268,45 @@ describe("updating a Member", () => {
 		).toMatchObject({
 			forenames: "Robin",
 			address: null,
-			mobilePhone: "07700 900456",
-			email: "robin@example.com, alex@example.com",
+			mobilePhone: null,
+			email: null,
 		});
+	});
+
+	test.each<[string, { email?: string; mobilePhone?: string }]>([
+		["two emails", { email: "robin@example.com, alex@example.com" }],
+		["an email missing its @", { email: "robin.example.com" }],
+		["a mobile with words in it", { mobilePhone: "07700 900456 evenings" }],
+		["a mobile of 9 digits", { mobilePhone: "07700 9004" }],
+	])("refuses %s, as some Members were imported with, changing nothing until it's fixed or cleared", async (_, refused) => {
+		const shop = await testShop();
+		await shop.member({
+			member_number: 4411,
+			forenames: "Robin",
+			surname: "Testerton",
+			mobile_phone: refused.mobilePhone ?? null,
+			email: refused.email ?? null,
+		});
+
+		await expect(
+			shop.call(() =>
+				updateMember({
+					data: {
+						memberNumber: 4411,
+						forenames: "Robin",
+						surname: "Testerton-Jay",
+						address: "",
+						mobilePhone: "",
+						email: "",
+						...refused,
+					},
+				}),
+			),
+		).rejects.toThrow();
+
+		expect(
+			await shop.call(() => memberPage({ data: { memberNumber: 4411 } })),
+		).toMatchObject({ surname: "Testerton" });
 	});
 
 	test("takes forenames without a surname, as some imported Members have", async () => {

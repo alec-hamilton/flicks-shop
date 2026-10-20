@@ -59,11 +59,13 @@ import {
 	type AdjustmentProblem,
 	adjustmentFrom,
 	copiesListed,
+	type DueDateProblem,
 	draftOf,
+	dueDateProblem,
 	type LabelNotFound,
 	type Line,
 	type LineChange,
-	largePaymentPence,
+	largeAmountPence,
 	lineRefusal,
 	type NeverReturned,
 	type NeverReturnedEnding,
@@ -73,6 +75,8 @@ import {
 	type PaymentProblem,
 	type Return,
 	type ReturnChange,
+	type ReturnedDateProblem,
+	returnedDateProblem,
 	returnFee,
 } from "#/lib/visit";
 import type {
@@ -125,8 +129,8 @@ export function Visit({
 	);
 	const listed = copiesListed(copiesOut, visit);
 	const comingBack = visit.returns.length + visit.neverReturned.length;
-	// Which failure Staff are told of where: looking labels up or putting a Copy back in stock, by
-	// the label box, or confirming, by Confirm.
+	// Which refusal Staff are told of where: putting a Copy back in stock, by the label box, or
+	// confirming, by Confirm. The error toast tells them of failures nobody planned for.
 	const [failedAt, setFailedAt] = useState<"lines" | "confirm">("lines");
 	const problem = visit.status.is === "failed" ? visit.status.problem : null;
 
@@ -160,6 +164,7 @@ export function Visit({
 								<ReturnRow
 									key={ret.copy.copyLabel}
 									ret={ret}
+									dateProblem={returnedDateProblem(visit, ret)}
 									today={today}
 									onChange={(change) =>
 										visit.changeReturn(ret.copy.copyLabel, change)
@@ -259,7 +264,7 @@ function RentOut({
 	problem,
 	onAdd,
 }: {
-	/** Why looking labels up or putting a Copy back in stock failed, if it just did. */
+	/** Why putting a Copy back in stock was refused, if it just was. */
 	problem: string | null;
 	onAdd: (labels: string) => void;
 }) {
@@ -453,10 +458,13 @@ function feeRule(overdueRatePence: number): string {
  */
 function ReturnRow({
 	ret,
+	dateProblem,
 	today,
 	onChange,
 }: {
 	ret: Return;
+	/** What's wrong with the day it came back, if anything (`returnedDateProblem`). */
+	dateProblem: ReturnedDateProblem | null;
 	today: string;
 	onChange: (change: ReturnChange) => void;
 }) {
@@ -486,7 +494,7 @@ function ReturnRow({
 						</p>
 					)}
 				</div>
-				<Field className="gap-2">
+				<Field data-invalid={dateProblem !== null} className="gap-2">
 					<FieldLabel htmlFor={`${id}-day`}>Returned on</FieldLabel>
 					<Input
 						id={`${id}-day`}
@@ -495,9 +503,15 @@ function ReturnRow({
 						min={copy.outDate}
 						max={today}
 						value={ret.returnedDate}
-						aria-invalid={ret.returnedDate === ""}
+						aria-invalid={dateProblem !== null}
+						aria-describedby={dateProblem ? `${id}-day-problem` : undefined}
 						onChange={(event) => onChange({ returnedDate: event.target.value })}
 					/>
+					{dateProblem ? (
+						<FieldError id={`${id}-day-problem`}>
+							{returnedDateProblemText(dateProblem, copy)}
+						</FieldError>
+					) : null}
 				</Field>
 				{overdue || ret.fee !== null ? (
 					<Field className="gap-2">
@@ -578,6 +592,20 @@ function returnRefusalText(
 	switch (refusal.refused) {
 		case "notOut":
 			return `Not Out to ${otherMember ? `Member ${otherMember.memberNumber}` : "this Member"} any more: it was booked in or ended since. Untick it.`;
+		case "returnBeforeOut":
+		case "returnAfterToday":
+			return returnedDateProblemText(refusal.refused, copy);
+	}
+}
+
+/** What's wrong with the day a Copy came back, as Staff read it. */
+function returnedDateProblemText(
+	problem: ReturnedDateProblem,
+	copy: CopyOut,
+): string {
+	switch (problem) {
+		case "noReturnedDate":
+			return "Pick the day it came back.";
 		case "returnBeforeOut":
 			return `Before it went out on ${formatShortDay(copy.outDate)}: pick that day or later.`;
 		case "returnAfterToday":
@@ -757,6 +785,7 @@ function GoingOut({
 								key={line.copy.copyLabel}
 								line={line}
 								refusal={lineRefusal(visit, line)}
+								dueProblem={dueDateProblem(visit, line)}
 								memberNumber={memberNumber}
 								onChange={(change) =>
 									visit.changeLine(line.copy.copyLabel, change)
@@ -812,6 +841,7 @@ function RemoveButton({
 function VisitLine({
 	line,
 	refusal,
+	dueProblem,
 	memberNumber,
 	onChange,
 	onRemove,
@@ -821,6 +851,8 @@ function VisitLine({
 	line: Line;
 	/** Why it can't go out, or null if it can (`lineRefusal`). */
 	refusal: Refusal | null;
+	/** What's wrong with its Due date, if anything (`dueDateProblem`). */
+	dueProblem: DueDateProblem | null;
 	/** The Member visiting. */
 	memberNumber: number;
 	onChange: (change: LineChange) => void;
@@ -905,10 +937,19 @@ function VisitLine({
 						type="date"
 						required
 						value={line.dueDate}
-						aria-invalid={line.dueDate === ""}
+						aria-invalid={dueProblem !== null}
+						aria-describedby={dueProblem ? `${id}-due-problem` : undefined}
 						onChange={(event) => onChange({ dueDate: event.target.value })}
 						className="w-40"
 					/>
+					{dueProblem ? (
+						<FieldError
+							id={`${id}-due-problem`}
+							className="mt-1 w-40 whitespace-normal"
+						>
+							{dueDateProblemText(dueProblem)}
+						</FieldError>
+					) : null}
 				</TableCell>
 				<TableCell className="min-w-40">
 					<Label htmlFor={`${id}-note`} className="sr-only">
@@ -1042,13 +1083,29 @@ function NotInStock({
 
 /** Why a line can't go out, as Staff read it, when its boxes are the way to settle it, or none is. */
 function refusalText(
-	refusal: Extract<Refusal, { refused: "dueBeforeToday" | "noSuchCopy" }>,
+	refusal: Extract<
+		Refusal,
+		{ refused: "dueBeforeToday" | "dueOverAYearAhead" | "noSuchCopy" }
+	>,
 ): string {
 	switch (refusal.refused) {
 		case "dueBeforeToday":
-			return "Due before today: pick today or a later day.";
+		case "dueOverAYearAhead":
+			return dueDateProblemText(refusal.refused);
 		case "noSuchCopy":
 			return "No Copy has this label any more.";
+	}
+}
+
+/** What's wrong with a line's Due date, as Staff read it. */
+function dueDateProblemText(problem: DueDateProblem): string {
+	switch (problem) {
+		case "noDueDate":
+			return "Pick the day it's due back.";
+		case "dueBeforeToday":
+			return "Due before today: pick today or a later day.";
+		case "dueOverAYearAhead":
+			return "Due more than a year ahead: pick an earlier day.";
 	}
 }
 
@@ -1162,8 +1219,9 @@ function Money({
 					onChange={visit.changePayment}
 				/>
 				{visit.largePayment && visit.paymentPence !== null ? (
-					<LargePaymentCheck
-						paymentPence={visit.paymentPence}
+					<LargeAmountCheck
+						id="payment-checked"
+						amount={`${visit.paymentPence < 0 ? "a refund of" : "a payment of"} ${formatPence(Math.abs(visit.paymentPence))}`}
 						checked={visit.largePaymentChecked}
 						disabled={confirming}
 						onCheck={visit.checkPayment}
@@ -1177,6 +1235,15 @@ function Money({
 						onAdjust={visit.adjust}
 					/>
 				</div>
+				{visit.largeAdjustment ? (
+					<LargeAmountCheck
+						id="adjustment-checked"
+						amount={`${visit.adjustmentPence < 0 ? "a charge of" : "a credit of"} ${formatPence(Math.abs(visit.adjustmentPence))}`}
+						checked={visit.largeAdjustmentChecked}
+						disabled={confirming}
+						onCheck={visit.checkAdjustment}
+					/>
+				) : null}
 				<Field>
 					<FieldLabel htmlFor="member-note">Note about this Member</FieldLabel>
 					<Textarea
@@ -1250,15 +1317,18 @@ function PaymentFields({
 	);
 }
 
-/** A large payment, which Staff must say is right before it can be sent. */
-function LargePaymentCheck({
-	paymentPence,
+/** A large payment, refund or adjustment, which Staff must say is right before it can be sent. */
+function LargeAmountCheck({
+	id,
+	amount,
 	checked,
 	disabled,
 	onCheck,
 }: {
-	/** Its amount in pence: negative for a refund. */
-	paymentPence: number;
+	/** The tick box's. */
+	id: string;
+	/** What it is, as Staff read it: a payment of £400.00, or a charge of £90.01. */
+	amount: string;
 	/** Whether Staff said it's right. */
 	checked: boolean;
 	disabled: boolean;
@@ -1268,15 +1338,14 @@ function LargePaymentCheck({
 		<Alert variant="destructive" className="border-destructive/50">
 			<AlertDescription className="flex items-center gap-3">
 				<Checkbox
-					id="payment-checked"
+					id={id}
 					checked={checked}
 					disabled={disabled}
 					onCheckedChange={(ticked) => onCheck(ticked === true)}
 				/>
-				<Label htmlFor="payment-checked" className="leading-snug">
-					That's more than {formatPence(largePaymentPence)}. Tick to say{" "}
-					{paymentPence < 0 ? "a refund of" : "a payment of"}{" "}
-					{formatPence(Math.abs(paymentPence))} is right.
+				<Label htmlFor={id} className="leading-snug">
+					That's more than {formatPence(largeAmountPence)}. Tick to say {amount}{" "}
+					is right.
 				</Label>
 			</AlertDescription>
 		</Alert>
@@ -1499,7 +1568,7 @@ function adjustmentProblemText(problem: AdjustmentProblem): string {
 /**
  * What the visit comes to: the Member's Balance before it, what each kind of thing in it adds to
  * what they owe or takes off, and their Balance after it, then Confirm, which opens what to settle
- * with the Member first, with why it can't be confirmed yet or why confirming failed.
+ * with the Member first, with why it can't be confirmed yet or why confirming was refused.
  */
 function ThisVisit({
 	visit,
@@ -1510,7 +1579,7 @@ function ThisVisit({
 	visit: VisitHere;
 	/** The Member's Balance before the visit. */
 	balance: Balance;
-	/** Why confirming failed, if it just did. */
+	/** Why confirming was refused, if it just was. */
 	problem: string | null;
 	onConfirm: () => void;
 }) {

@@ -20,7 +20,7 @@ export const Route = createFileRoute("/admin/_staff/titles/new")({
 function AddTitle() {
 	const { suggested, choices } = Route.useLoaderData();
 	const navigate = useNavigate();
-	const add = useStaffFn(addTitle);
+	const add = useStaffFn(addTitle, "Couldn't add the Title");
 
 	return (
 		<article className="space-y-6">
