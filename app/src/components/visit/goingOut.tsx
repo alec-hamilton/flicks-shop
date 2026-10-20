@@ -30,10 +30,18 @@ import {
 	type Line,
 	type LineChange,
 	lineRefusal,
+	type Visit,
 } from "#/lib/visit";
 import type { Refusal } from "#/server/staff/counter.server";
 import type { VisitHere } from "../useVisit";
 import { Count } from "./count";
+
+/** The visit, and what Going out does to its lines and the labels typed that no Copy has. */
+type GoingOutVisit = Visit &
+	Pick<
+		VisitHere,
+		"changeLine" | "removeLine" | "bookInFromOtherMember" | "dismiss"
+	>;
 
 /**
  * The visit's lines and the labels typed that no Copy has, with how many need sorting: those
@@ -46,7 +54,7 @@ export function GoingOut({
 	onPutInStock,
 	onPick,
 }: {
-	visit: VisitHere;
+	visit: GoingOutVisit;
 	/** The Member visiting. */
 	memberNumber: number;
 	/** Puts a line's Copy back in stock, straight away. */
@@ -75,7 +83,7 @@ export function GoingOut({
 				</CardTitle>
 				{lines === 0 ? (
 					<CardDescription>
-						Nothing yet: type or scan Copy labels under Rent out.
+						Nothing yet: type Copy labels under Rent out.
 					</CardDescription>
 				) : null}
 			</CardHeader>

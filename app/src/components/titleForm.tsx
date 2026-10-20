@@ -2,15 +2,10 @@ import { useForm } from "@tanstack/react-form";
 import { type ReactNode, useState } from "react";
 import { Stars } from "#/components/stars";
 import { problemWith, TextField } from "#/components/textField";
-import {
-	type ShownMatch,
-	TmdbLookup,
-	useTmdbLookup,
-} from "#/components/tmdbLookup";
+import { TmdbLookup, useTmdbLookup } from "#/components/tmdbLookup";
 import { Alert, AlertDescription } from "#/components/ui/alert";
 import { Button } from "#/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "#/components/ui/card";
-import { useStaffFn } from "#/components/useStaffFn";
 import { choiceName, formatStars } from "#/lib/format";
 import {
 	categoryIds,
@@ -29,31 +24,15 @@ import {
 	yearMadeProblem,
 } from "#/lib/titleDetails";
 import { parseTitleNumber } from "#/lib/titleNumber";
-import {
-	type Picked,
-	type PickedFields,
-	pickTmdbCandidate,
-} from "#/lib/tmdbMatch";
 import { cn } from "#/lib/utils";
 import type { TitleFormChoices } from "#/server/staff/catalogue.server";
-import { tmdbPickDetails } from "#/server/staff/titles";
 import {
 	CategoriesField,
 	CountriesField,
 	OneClickField,
 	SelectField,
 } from "./titleForm/fields";
-import { Poster, TmdbOffer } from "./titleForm/tmdb";
-
-/** The fields picking a TMDB candidate fills in. */
-const pickedFields = [
-	"name",
-	"yearMade",
-	"certificationCode",
-	"review",
-	"mainLanguageCode",
-	"countryCodes",
-] as const satisfies (keyof PickedFields)[];
+import { Poster, TmdbOffer, useTmdbMatch } from "./titleForm/tmdb";
 
 /** A Title as the Title form saves it: its Title number and its details. */
 export type TitleFormTitle = TitleDetails & { titleNumber: number };
@@ -109,14 +88,6 @@ export function TitleForm({
 	onSave,
 }: TitleFormProps) {
 	const [refusal, setRefusal] = useState<string | null>(null);
-	const [shownMatch, setShownMatch] = useState<ShownMatch | null>(
-		title.tmdbMatch
-			? { tmdbMatch: title.tmdbMatch, name: null, year: null, posterPath }
-			: null,
-	);
-	const noOffers = { certification: null, review: null, mainLanguage: null };
-	const pickDetails = useStaffFn(tmdbPickDetails);
-	const [offers, setOffers] = useState<Picked["offers"]>(noOffers);
 	const lookup = useTmdbLookup();
 	const form = useForm({
 		defaultValues: {
@@ -147,6 +118,7 @@ export function TitleForm({
 			}
 		},
 	});
+	const match = useTmdbMatch(form, title.tmdbMatch, posterPath);
 
 	return (
 		<form
@@ -198,7 +170,7 @@ export function TitleForm({
 								)}
 							</form.Field>
 						}
-						shown={shownMatch}
+						shown={match.shown}
 						searchFor={() => {
 							const name = form.getFieldValue("name").trim();
 							const yearMade = parseYearMade(form.getFieldValue("yearMade"));
@@ -209,32 +181,8 @@ export function TitleForm({
 								? { why: yearMadeProblem }
 								: { name, yearMade };
 						}}
-						onPick={async (candidate) => {
-							// Picked without them if TMDB doesn't answer: the rest is in hand.
-							const details = await pickDetails({
-								data: { tmdbMatch: candidate.tmdbMatch },
-							}).catch(() => undefined);
-							const picked = pickTmdbCandidate(
-								Object.fromEntries(
-									pickedFields.map((name) => [name, form.getFieldValue(name)]),
-								) as PickedFields,
-								candidate,
-								details?.answered
-									? details
-									: { certification: null, countries: [] },
-							);
-							form.setFieldValue("tmdbMatch", picked.tmdbMatch);
-							for (const name of pickedFields) {
-								form.setFieldValue(name, picked[name]);
-							}
-							setOffers(picked.offers);
-							setShownMatch(candidate);
-						}}
-						onRemove={() => {
-							form.setFieldValue("tmdbMatch", null);
-							setOffers(noOffers);
-							setShownMatch(null);
-						}}
+						onPick={match.pick}
+						onRemove={match.remove}
 					/>
 				</CardContent>
 			</Card>
@@ -298,19 +246,11 @@ export function TitleForm({
 								)}
 							</form.Field>
 						</div>
-						{offers.mainLanguage ? (
+						{match.offers.mainLanguage ? (
 							<TmdbOffer
-								offer={`TMDB's original language is ${choiceName(offers.mainLanguage)}.`}
-								use={`Use ${choiceName(offers.mainLanguage)}`}
-								onUse={() => {
-									if (offers.mainLanguage) {
-										form.setFieldValue(
-											"mainLanguageCode",
-											offers.mainLanguage.code,
-										);
-									}
-									setOffers({ ...offers, mainLanguage: null });
-								}}
+								offer={`TMDB's original language is ${choiceName(match.offers.mainLanguage)}.`}
+								use={`Use ${choiceName(match.offers.mainLanguage)}`}
+								onUse={() => match.take("mainLanguage")}
 							/>
 						) : null}
 						<form.Field
@@ -330,19 +270,11 @@ export function TitleForm({
 								/>
 							)}
 						</form.Field>
-						{offers.certification ? (
+						{match.offers.certification ? (
 							<TmdbOffer
-								offer={`TMDB's UK certificate is ${choiceName(offers.certification)}.`}
-								use={`Use ${choiceName(offers.certification)}`}
-								onUse={() => {
-									if (offers.certification) {
-										form.setFieldValue(
-											"certificationCode",
-											offers.certification.code,
-										);
-									}
-									setOffers({ ...offers, certification: null });
-								}}
+								offer={`TMDB's UK certificate is ${choiceName(match.offers.certification)}.`}
+								use={`Use ${choiceName(match.offers.certification)}`}
+								onUse={() => match.take("certification")}
 							/>
 						) : null}
 						<form.Field
@@ -372,16 +304,11 @@ export function TitleForm({
 						>
 							{(field) => <TextField field={field} label="Review" lines={8} />}
 						</form.Field>
-						{offers.review ? (
+						{match.offers.review ? (
 							<TmdbOffer
-								offer={`TMDB's overview: ${offers.review}`}
+								offer={`TMDB's overview: ${match.offers.review}`}
 								use="Use TMDB's overview"
-								onUse={() => {
-									if (offers.review) {
-										form.setFieldValue("review", offers.review);
-									}
-									setOffers({ ...offers, review: null });
-								}}
+								onUse={() => match.take("review")}
 							/>
 						) : null}
 						<form.Field
@@ -396,7 +323,7 @@ export function TitleForm({
 						</form.Field>
 					</div>
 					<aside className="hidden lg:block">
-						<Poster path={shownMatch?.posterPath ?? null} />
+						<Poster path={match.shown?.posterPath ?? null} />
 					</aside>
 				</CardContent>
 			</Card>

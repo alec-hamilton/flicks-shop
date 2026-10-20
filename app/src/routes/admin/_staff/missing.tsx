@@ -26,13 +26,7 @@ function MissingCopies() {
 
 	return (
 		<div className="space-y-4">
-			<PageHeading
-				aside={
-					copies.length === 0
-						? undefined
-						: "By Title. Found one? Open it and set it in stock."
-				}
-			>
+			<PageHeading>
 				{copies.length === 1
 					? "1 missing Copy"
 					: `${copies.length} missing Copies`}

@@ -67,7 +67,6 @@ export function CategoriesField({
 			noun="Category"
 			picked={field.state.value}
 			choices={choices.map((choice) => ({ key: choice.id, name: choice.name }))}
-			hint="Type a few letters, then click or press Enter to add. Keep typing to add more. The first is the main Category. To change the order, remove it and add it again."
 			errors={field.state.meta.errors}
 			onChange={(ids) => field.handleChange(ids)}
 		/>

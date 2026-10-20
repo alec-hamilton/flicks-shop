@@ -39,6 +39,30 @@ import {
 import type { VisitHere } from "../useVisit";
 
 /**
+ * What the Money box reads of the visit, and what it does to its payment, adjustment and note
+ * about the Member.
+ */
+type MoneyVisit = Pick<
+	VisitHere,
+	| "amountToPayPence"
+	| "payment"
+	| "paymentPence"
+	| "paymentProblem"
+	| "largePayment"
+	| "largePaymentChecked"
+	| "changePayment"
+	| "checkPayment"
+	| "adjustment"
+	| "adjustmentPence"
+	| "largeAdjustment"
+	| "largeAdjustmentChecked"
+	| "adjust"
+	| "checkAdjustment"
+	| "memberNote"
+	| "changeMemberNote"
+>;
+
+/**
  * The money side of the visit, a line each: what the Member has to pay, the payment and its note,
  * an adjustment, and a note about the Member.
  */
@@ -46,7 +70,7 @@ export function Money({
 	visit,
 	confirming,
 }: {
-	visit: VisitHere;
+	visit: MoneyVisit;
 	confirming: boolean;
 }) {
 	return (
