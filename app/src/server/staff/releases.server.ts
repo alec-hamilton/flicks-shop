@@ -209,8 +209,8 @@ export type ReleaseAdded =
 	| { added: false; reason: "noSuchFormat" };
 
 /**
- * Adds a Release of the Title in the Format, on the terms a new one starts on: new-film terms in
- * the new-film run, back-catalogue terms otherwise. Refused if the Title has a Release in the
+ * Adds a Release of the Title in the Format, on the terms a new one starts on: new-Title terms in
+ * the new-Title run, back-catalogue terms otherwise. Refused if the Title has a Release in the
  * Format already, as a Title has at most one per Format.
  */
 export async function addRelease(

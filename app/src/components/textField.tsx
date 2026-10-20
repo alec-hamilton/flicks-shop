@@ -1,4 +1,5 @@
 import type { AnyFieldApi } from "@tanstack/react-form";
+import type { ReactNode } from "react";
 import type { z } from "zod";
 import {
 	Field,
@@ -27,6 +28,7 @@ export function TextField({
 	type = "text",
 	inputMode,
 	className,
+	aside,
 }: {
 	field: AnyFieldApi;
 	label: string;
@@ -38,6 +40,8 @@ export function TextField({
 	type?: "text" | "tel" | "date";
 	inputMode?: "numeric" | "decimal" | "email";
 	className?: string;
+	/** Beside the box, such as buttons that fill it in: give the box a width to leave them room. */
+	aside?: ReactNode;
 }) {
 	const errors: string[] = field.state.meta.errors;
 	const describedBy = [
@@ -62,7 +66,7 @@ export function TextField({
 		<Field data-invalid={errors.length > 0} className="gap-2">
 			<FieldLabel htmlFor={field.name}>{label}</FieldLabel>
 			{/* In a div of its own, so the box keeps any width it's given rather than the field's. */}
-			<div>
+			<div className={aside ? "flex flex-wrap items-center gap-2" : undefined}>
 				{lines ? (
 					<Textarea
 						{...props}
@@ -77,6 +81,7 @@ export function TextField({
 						onChange={(event) => field.handleChange(event.target.value)}
 					/>
 				)}
+				{aside}
 			</div>
 			<FieldError
 				id={`${field.name}-errors`}

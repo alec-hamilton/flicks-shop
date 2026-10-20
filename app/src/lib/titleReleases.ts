@@ -3,18 +3,18 @@
 
 import { type CopyStateCode, parseCopyCount } from "#/lib/copyDetails";
 import type { ReleaseTerms } from "#/lib/releaseTerms";
-import { backCatalogueTerms, newFilmTerms } from "#/server/staff/rentalTerms";
+import { backCatalogueTerms, newTitleTerms } from "#/server/staff/rentalTerms";
 
 /** Which of the shop's usual terms a Release rents on. */
-export type TermsKind = "newFilm" | "backCatalogue";
+export type TermsKind = "newTitle" | "backCatalogue";
 
 /**
- * Which of the shop's usual terms a Release's terms are: new-film terms or back-catalogue terms,
+ * Which of the shop's usual terms a Release's terms are: new-Title terms or back-catalogue terms,
  * or null for terms of its own.
  */
 export function termsKind(terms: ReleaseTerms): TermsKind | null {
-	if (sameTerms(terms, newFilmTerms)) {
-		return "newFilm";
+	if (sameTerms(terms, newTitleTerms)) {
+		return "newTitle";
 	}
 	if (sameTerms(terms, backCatalogueTerms)) {
 		return "backCatalogue";

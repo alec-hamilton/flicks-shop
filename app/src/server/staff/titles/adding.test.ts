@@ -3,107 +3,151 @@ import { testShop } from "#/testing/shop";
 import { choices, titleDetails } from "#/testing/titles";
 import {
 	addTitle,
-	suggestedTitleNumber,
+	suggestedTitleNumbers,
 	titleFormChoices,
 	titlePage,
 } from "../titles";
 
-describe("the suggested Title number", () => {
-	describe("before any Title is added in the admin", () => {
-		test("is one more than the Title in the new-film run whose first Copy was bought most recently", async () => {
-			const shop = await testShop();
-			const recent = await shop.title({ title_number: 21230 });
-			await shop.copy({ title: recent, boughtDate: "2026-09-24" });
-			const restocked = await shop.title({ title_number: 21250 });
-			await shop.copy({ title: restocked, boughtDate: "2026-09-10" });
-			await shop.copy({ title: restocked, boughtDate: "2026-10-10" });
-			const older = await shop.title({ title_number: 21240 });
-			await shop.copy({ title: older, boughtDate: "2026-08-20" });
+describe("the suggested Title numbers", () => {
+	describe("for a new Title", () => {
+		describe("before any Title is added in the admin", () => {
+			test("is one more than the Title in the new-Title run whose first Copy was bought most recently", async () => {
+				const shop = await testShop();
+				const recent = await shop.title({ title_number: 21230 });
+				await shop.copy({ title: recent, boughtDate: "2026-09-24" });
+				const restocked = await shop.title({ title_number: 21250 });
+				await shop.copy({ title: restocked, boughtDate: "2026-09-10" });
+				await shop.copy({ title: restocked, boughtDate: "2026-10-10" });
+				const older = await shop.title({ title_number: 21240 });
+				await shop.copy({ title: older, boughtDate: "2026-08-20" });
 
-			expect(await shop.call(() => suggestedTitleNumber())).toBe(21231);
+				expect(await shop.call(() => suggestedTitleNumbers())).toMatchObject({
+					newTitle: 21231,
+				});
+			});
+
+			test("steps over the old tc records the highest Title number would land on", async () => {
+				const shop = await testShop();
+				const newest = await shop.title({ title_number: 21236 });
+				await shop.copy({ title: newest, boughtDate: "2026-09-26" });
+				for (const titleNumber of [21321, 21548, 25144, 25485]) {
+					await shop.title({ title_number: titleNumber, name: "tc...made-up" });
+				}
+				const tc = await shop.title({
+					title_number: 25600,
+					name: "TC...MADE-UP",
+				});
+				await shop.copy({ title: tc, boughtDate: "2003-08-14" });
+
+				expect(await shop.call(() => suggestedTitleNumbers())).toMatchObject({
+					newTitle: 21237,
+				});
+			});
 		});
 
-		test("steps over the old tc records the highest Title number would land on", async () => {
+		test("skips Title numbers in use", async () => {
 			const shop = await testShop();
 			const newest = await shop.title({ title_number: 21236 });
 			await shop.copy({ title: newest, boughtDate: "2026-09-26" });
-			for (const titleNumber of [21321, 21548, 25144, 25485]) {
-				await shop.title({ title_number: titleNumber, name: "tc...made-up" });
-			}
-			const tc = await shop.title({
-				title_number: 25600,
-				name: "TC...MADE-UP",
+			const imported = await shop.title({ title_number: 21237 });
+			await shop.copy({ title: imported, boughtDate: "2005-03-01" });
+			await shop.title({ title_number: 21238 });
+			await shop.mergedTitle(21239, newest);
+			await shop.title({ title_number: 21241 });
+
+			expect(await shop.call(() => suggestedTitleNumbers())).toMatchObject({
+				newTitle: 21240,
 			});
-			await shop.copy({ title: tc, boughtDate: "2003-08-14" });
-
-			expect(await shop.call(() => suggestedTitleNumber())).toBe(21237);
 		});
-	});
 
-	test("skips Title numbers in use", async () => {
-		const shop = await testShop();
-		const newest = await shop.title({ title_number: 21236 });
-		await shop.copy({ title: newest, boughtDate: "2026-09-26" });
-		const imported = await shop.title({ title_number: 21237 });
-		await shop.copy({ title: imported, boughtDate: "2005-03-01" });
-		await shop.title({ title_number: 21238 });
-		await shop.mergedTitle(21239, newest);
-		await shop.title({ title_number: 21241 });
-
-		expect(await shop.call(() => suggestedTitleNumber())).toBe(21240);
-	});
-
-	test("passes over Titles outside the new-film run, 20000 to 29999", async () => {
-		const shop = await testShop();
-		const newest = await shop.title({ title_number: 21236 });
-		await shop.copy({ title: newest, boughtDate: "2026-09-26" });
-		const backCatalogue = await shop.title({ title_number: 1950 });
-		await shop.copy({ title: backCatalogue, boughtDate: "2026-10-10" });
-		const pastTheRun = await shop.title({ title_number: 30001 });
-		await shop.copy({ title: pastTheRun, boughtDate: "2026-10-12" });
-
-		expect(await shop.call(() => suggestedTitleNumber())).toBe(21237);
-	});
-
-	describe("once Titles are added in the admin", () => {
-		test("follows the Title added most recently, whatever Title number Staff gave it", async () => {
+		test("skips Title numbers the old system used", async () => {
 			const shop = await testShop();
-			await choices(shop);
-			const imported = await shop.title({ title_number: 21236 });
-			await shop.copy({ title: imported, boughtDate: "2026-10-15" });
-			await shop.call(
-				() => addTitle({ data: { ...titleDetails, titleNumber: 21400 } }),
-				{ now: new Date("2026-10-15T10:00:00+01:00") },
-			);
-			await shop.call(
-				() => addTitle({ data: { ...titleDetails, titleNumber: 21300 } }),
-				{ now: new Date("2026-10-15T10:05:00+01:00") },
-			);
+			const newest = await shop.title({ title_number: 21236 });
+			await shop.copy({ title: newest, boughtDate: "2026-09-26" });
+			await shop.usedTitleNumber(21237);
+			await shop.usedTitleNumber(21238);
 
-			expect(await shop.call(() => suggestedTitleNumber())).toBe(21301);
+			expect(await shop.call(() => suggestedTitleNumbers())).toMatchObject({
+				newTitle: 21239,
+			});
 		});
 
-		test("follows the newest in the new-film run, after Staff fill a gap in the back catalogue", async () => {
+		test("passes over Titles outside the new-Title run, 20000 to 29999", async () => {
 			const shop = await testShop();
-			await choices(shop);
-			await shop.call(
-				() => addTitle({ data: { ...titleDetails, titleNumber: 21237 } }),
-				{ now: new Date("2026-10-15T10:00:00+01:00") },
-			);
-			await shop.call(
-				() => addTitle({ data: { ...titleDetails, titleNumber: 1950 } }),
-				{ now: new Date("2026-10-15T10:05:00+01:00") },
-			);
+			const newest = await shop.title({ title_number: 21236 });
+			await shop.copy({ title: newest, boughtDate: "2026-09-26" });
+			const backCatalogue = await shop.title({ title_number: 1950 });
+			await shop.copy({ title: backCatalogue, boughtDate: "2026-10-10" });
+			const pastTheRun = await shop.title({ title_number: 30001 });
+			await shop.copy({ title: pastTheRun, boughtDate: "2026-10-12" });
 
-			expect(await shop.call(() => suggestedTitleNumber())).toBe(21238);
+			expect(await shop.call(() => suggestedTitleNumbers())).toMatchObject({
+				newTitle: 21237,
+			});
+		});
+
+		describe("once Titles are added in the admin", () => {
+			test("follows the Title added most recently, whatever Title number Staff gave it", async () => {
+				const shop = await testShop();
+				await choices(shop);
+				const imported = await shop.title({ title_number: 21236 });
+				await shop.copy({ title: imported, boughtDate: "2026-10-15" });
+				await shop.call(
+					() => addTitle({ data: { ...titleDetails, titleNumber: 21400 } }),
+					{ now: new Date("2026-10-15T10:00:00+01:00") },
+				);
+				await shop.call(
+					() => addTitle({ data: { ...titleDetails, titleNumber: 21300 } }),
+					{ now: new Date("2026-10-15T10:05:00+01:00") },
+				);
+
+				expect(await shop.call(() => suggestedTitleNumbers())).toMatchObject({
+					newTitle: 21301,
+				});
+			});
+
+			test("follows the newest in the new-Title run, after Staff fill a gap in the back catalogue", async () => {
+				const shop = await testShop();
+				await choices(shop);
+				await shop.call(
+					() => addTitle({ data: { ...titleDetails, titleNumber: 21237 } }),
+					{ now: new Date("2026-10-15T10:00:00+01:00") },
+				);
+				await shop.call(
+					() => addTitle({ data: { ...titleDetails, titleNumber: 1950 } }),
+					{ now: new Date("2026-10-15T10:05:00+01:00") },
+				);
+
+				expect(await shop.call(() => suggestedTitleNumbers())).toMatchObject({
+					newTitle: 21238,
+				});
+			});
+		});
+
+		test("is 20000 when no Title is in the new-Title run", async () => {
+			const shop = await testShop();
+			await shop.title({ title_number: 1950 });
+
+			expect(await shop.call(() => suggestedTitleNumbers())).toMatchObject({
+				newTitle: 20000,
+			});
 		});
 	});
 
-	test("is 20000 when no Title is in the new-film run", async () => {
-		const shop = await testShop();
-		await shop.title({ title_number: 1950 });
+	describe("for an older Title", () => {
+		test("is the lowest number below 20000 that no Title, merged Title or used Title number has", async () => {
+			const shop = await testShop();
+			const survivor = await shop.title({ title_number: 1 });
+			await shop.title({ title_number: 2 });
+			await shop.mergedTitle(3, survivor);
+			await shop.usedTitleNumber(4);
+			await shop.usedTitleNumber(5);
+			await shop.title({ title_number: 7 });
 
-		expect(await shop.call(() => suggestedTitleNumber())).toBe(20000);
+			expect(await shop.call(() => suggestedTitleNumbers())).toMatchObject({
+				olderTitle: 6,
+			});
+		});
 	});
 });
 
@@ -244,6 +288,33 @@ describe("adding a Title", () => {
 		expect(
 			await shop.call(() => titlePage({ data: { titleNumber: 21237 } })),
 		).toBeNull();
+	});
+
+	test("refuses a Title number the old system used, which old discs, Rentals and links may still carry", async () => {
+		const shop = await testShop();
+		await choices(shop);
+		await shop.usedTitleNumber(360);
+
+		const added = await shop.call(() =>
+			addTitle({ data: { ...titleDetails, titleNumber: 360 } }),
+		);
+
+		expect(added).toEqual({ added: false, reason: "titleNumberUsedBefore" });
+		expect(
+			await shop.call(() => titlePage({ data: { titleNumber: 360 } })),
+		).toBeNull();
+	});
+
+	test("takes a free Title number below the new-Title run, as an older Title does", async () => {
+		const shop = await testShop();
+		await choices(shop);
+		await shop.usedTitleNumber(360);
+
+		const added = await shop.call(() =>
+			addTitle({ data: { ...titleDetails, titleNumber: 361 } }),
+		);
+
+		expect(added).toEqual({ added: true, titleNumber: 361 });
 	});
 
 	test.each([

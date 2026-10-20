@@ -6,7 +6,8 @@ import { contains, searchWords } from "./search";
 export type { CategoryChoice, Choice } from "./catalogue/choices.server";
 export {
 	addTitle,
-	suggestedTitleNumber,
+	type SuggestedTitleNumbers,
+	suggestedTitleNumbers,
 	type TitleAdded,
 	type TitleFormChoices,
 	type TitleUpdated,

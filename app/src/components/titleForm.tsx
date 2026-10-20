@@ -24,8 +24,10 @@ import {
 	yearMadeProblem,
 } from "#/lib/titleDetails";
 import { parseTitleNumber } from "#/lib/titleNumber";
-import { cn } from "#/lib/utils";
-import type { TitleFormChoices } from "#/server/staff/catalogue.server";
+import type {
+	SuggestedTitleNumbers,
+	TitleFormChoices,
+} from "#/server/staff/catalogue.server";
 import {
 	CategoriesField,
 	CountriesField,
@@ -38,14 +40,19 @@ import { Poster, TmdbOffer, useTmdbMatch } from "./titleForm/tmdb";
 export type TitleFormTitle = TitleDetails & { titleNumber: number };
 
 /**
- * A Title as the Title form starts with it: a new one with no year made, Certificate, Star rating
- * or main Language yet, or an imported one with any of those it was imported without, for Staff
- * to fill in before it saves.
+ * A Title as the Title form starts with it: one being added, with no Title number, year made,
+ * Certificate, Star rating or main Language yet, or an imported one with any of those but its
+ * Title number it was imported without, for Staff to fill in before it saves.
  */
 export type TitleFormStart = Omit<
 	TitleFormTitle,
-	"yearMade" | "certificationCode" | "rating" | "mainLanguageCode"
+	| "titleNumber"
+	| "yearMade"
+	| "certificationCode"
+	| "rating"
+	| "mainLanguageCode"
 > & {
+	titleNumber: number | null;
 	yearMade: number | null;
 	certificationCode: string | null;
 	rating: number | null;
@@ -59,8 +66,11 @@ type TitleFormProps = {
 	posterPath: string | null;
 	/** What Staff pick the Title's Certificate, main Language, Categories and Countries from. */
 	choices: TitleFormChoices;
-	/** Whether the form adds a Title. Only then can Staff change the Title number. */
-	adding: boolean;
+	/**
+	 * When the form adds a Title, the Title numbers it offers, one for a new Title and one for an
+	 * older Title. Null when it changes one: only when adding can Staff change the Title number.
+	 */
+	suggestedTitleNumbers: SuggestedTitleNumbers | null;
 	/** What the button that saves says. */
 	saveLabel: string;
 	/** A way out without saving. */
@@ -72,9 +82,10 @@ type TitleFormProps = {
 /**
  * The Title form, the website admin's, in two steps. First the name and year made, which Staff
  * look up on TMDB to pick the Title's TMDB match. Then the details to check, beside the match's
- * poster: the Title number when adding, main Language and Countries in a row, then Certificate,
- * Star rating, Review and Categories in order. Every detail but the TMDB match is needed
- * (`#/lib/titleDetails`): Save shows what's missing or wrong under each field.
+ * poster: the Title number when adding, which Staff type or take a suggestion for, then main
+ * Language and Countries in a row, then Certificate, Star rating, Review and Categories in order.
+ * Every detail but the TMDB match is needed (`#/lib/titleDetails`): Save shows what's missing or
+ * wrong under each field.
  * Picking a TMDB match puts in TMDB's name and year, fills in what else TMDB has that Staff left
  * blank, and offers the rest, but for Countries Staff have chosen.
  */
@@ -82,7 +93,7 @@ export function TitleForm({
 	title,
 	posterPath,
 	choices,
-	adding,
+	suggestedTitleNumbers,
 	saveLabel,
 	cancel,
 	onSave,
@@ -91,7 +102,7 @@ export function TitleForm({
 	const lookup = useTmdbLookup();
 	const form = useForm({
 		defaultValues: {
-			titleNumber: String(title.titleNumber),
+			titleNumber: title.titleNumber === null ? "" : String(title.titleNumber),
 			name: title.name,
 			yearMade: title.yearMade === null ? "" : String(title.yearMade),
 			certificationCode: title.certificationCode ?? "",
@@ -104,7 +115,7 @@ export function TitleForm({
 		},
 		onSubmit: async ({ value }) => {
 			setRefusal(null);
-			const titleNumber = adding
+			const titleNumber = suggestedTitleNumbers
 				? parseTitleNumber(value.titleNumber)
 				: title.titleNumber;
 			// Each field is checked already, so this only gives the details their types.
@@ -195,32 +206,36 @@ export function TitleForm({
 				</CardHeader>
 				<CardContent className="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_220px]">
 					<div className="flex min-w-0 flex-col gap-5">
-						<div
-							className={cn(
-								"grid items-start gap-4",
-								adding ? "sm:grid-cols-3" : "sm:grid-cols-2",
-							)}
-						>
-							{adding ? (
-								<form.Field
-									name="titleNumber"
-									validators={{
-										onSubmit: ({ value }) =>
-											parseTitleNumber(value) === null
-												? titleNumberProblem
-												: undefined,
-									}}
-								>
-									{(field) => (
-										<TextField
-											field={field}
-											label="Title number"
-											hint="Next in the new-film run. Any unused number works, such as one below 20000 to fill a gap in the back catalogue."
-											inputMode="numeric"
-										/>
-									)}
-								</form.Field>
-							) : null}
+						{suggestedTitleNumbers ? (
+							<form.Field
+								name="titleNumber"
+								validators={{
+									onSubmit: ({ value }) =>
+										parseTitleNumber(value) === null
+											? titleNumberProblem
+											: undefined,
+								}}
+							>
+								{(field) => (
+									<TextField
+										field={field}
+										label="Title number"
+										required
+										inputMode="numeric"
+										className="w-28 tabular-nums"
+										aside={
+											<TitleNumberSuggestions
+												suggested={suggestedTitleNumbers}
+												onTake={(titleNumber) =>
+													field.handleChange(String(titleNumber))
+												}
+											/>
+										}
+									/>
+								)}
+							</form.Field>
+						) : null}
+						<div className="grid items-start gap-4 sm:grid-cols-2">
 							<form.Field
 								name="mainLanguageCode"
 								validators={{
@@ -350,4 +365,36 @@ export function TitleForm({
 /** The Star rating picked on the form, or null if none is. */
 function starsPicked(value: string): number | null {
 	return value === "" ? null : Number(value);
+}
+
+/** Buttons that fill in a Title number suggested for a new Title and for an older Title, if any. */
+function TitleNumberSuggestions({
+	suggested: { newTitle, olderTitle },
+	onTake,
+}: {
+	suggested: SuggestedTitleNumbers;
+	onTake: (titleNumber: number) => void;
+}) {
+	return (
+		<>
+			<Button
+				type="button"
+				variant="outline"
+				size="sm"
+				onClick={() => onTake(newTitle)}
+			>
+				New Title: {newTitle}
+			</Button>
+			{olderTitle === null ? null : (
+				<Button
+					type="button"
+					variant="outline"
+					size="sm"
+					onClick={() => onTake(olderTitle)}
+				>
+					Older Title: {olderTitle}
+				</Button>
+			)}
+		</>
+	);
 }

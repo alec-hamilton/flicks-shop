@@ -7,14 +7,14 @@ import {
 } from "./titleReleases";
 
 describe("which usual terms a Release rents on", () => {
-	test("£4 for 3 days, then £2 a day, are new-film terms", () => {
+	test("£4 for 3 days, then £2 a day, are new-Title terms", () => {
 		expect(
 			termsKind({
 				rentalPricePence: 400,
 				loanPeriodDays: 3,
 				overdueRatePence: 200,
 			}),
-		).toBe("newFilm");
+		).toBe("newTitle");
 	});
 
 	test("£3 for 7 days, then £1 a day, are back-catalogue terms", () => {

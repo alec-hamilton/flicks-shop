@@ -156,7 +156,7 @@ function Terms({ terms }: { terms: ReleaseTerms }) {
 			</span>
 			{kind ? (
 				<Badge variant="secondary">
-					{kind === "newFilm" ? "New-film terms" : "Back-catalogue terms"}
+					{kind === "newTitle" ? "New-Title terms" : "Back-catalogue terms"}
 				</Badge>
 			) : null}
 		</p>

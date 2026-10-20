@@ -13,10 +13,10 @@ import type { TitlePage } from "../catalogue.server";
 import { addTitle, titlePage, updateTitle } from "../titles";
 
 /**
- * A new Title's details as the Title form sends them, with every one it needs filled in: made in
- * 1949, Certificate PG, 3 stars, a Review, English (GB) as its main Language, in the first
- * Category in the test's database, and made in Britain (GB). The test adds what they pick from
- * (`choices`).
+ * The details of a Title being added, as the Title form sends them, with every one it needs
+ * filled in: made in 1949, Certificate PG, 3 stars, a Review, English (GB) as its main Language,
+ * in the first Category in the test's database, and made in Britain (GB). The test adds what they
+ * pick from (`choices`).
  */
 const titleDetails = {
 	name: "Made-Up Film",

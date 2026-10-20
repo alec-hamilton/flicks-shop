@@ -66,6 +66,8 @@ const expectedAccess: Record<string, "read" | "none"> = {
   "public.title_language": "read",
   // Old Title numbers and their survivors, kept for the website's redirects but not public.
   "public.title_merge": "none",
+  // Title numbers the old system used, which only the admin needs.
+  "public.used_title_number": "none",
   // Derived from Copies, which it reads with its owner's rights.
   "public.title_visibility": "read",
   // Member data, in a schema the Data API never serves (ADR-0004).

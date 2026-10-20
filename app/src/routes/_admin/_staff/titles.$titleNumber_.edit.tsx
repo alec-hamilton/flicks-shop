@@ -68,7 +68,7 @@ function EditTitle() {
 				}}
 				posterPath={title.posterPath}
 				choices={choices}
-				adding={false}
+				suggestedTitleNumbers={null}
 				saveLabel="Save Title"
 				cancel={
 					<Button asChild variant="outline">

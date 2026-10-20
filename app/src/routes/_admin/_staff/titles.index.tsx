@@ -15,7 +15,7 @@ import { findTitle } from "#/server/staff/titles";
 /**
  * Finding a Title by Title number or words of its name, to open it. With `?q=<search>`, as the
  * find row opens it, one match opens that Title; several are listed to pick from. Or open a Copy
- * by its Copy label, or add a new Title.
+ * by its Copy label, or add a Title.
  */
 export const Route = createFileRoute("/_admin/_staff/titles/")({
 	validateSearch: z.object({ q: z.string().optional() }),

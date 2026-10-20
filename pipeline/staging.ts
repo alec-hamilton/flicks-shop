@@ -377,7 +377,8 @@ export const legacyTables: StagingTable[] = inSchema("legacy", [
   },
   {
     // The 1997–2001 system's films. A pre-2001 Rental's movie number is only trusted to name its
-    // Title where the film of that number has the Title's name.
+    // Title where the film of that number has the Title's name. Each film's number is a used Title
+    // number, if no Title has it.
     name: "movie",
     source: "dbo.Movie",
     target: null,
@@ -417,7 +418,7 @@ function trimmed(column: string): string {
 export const websiteTables: StagingTable[] = inSchema("website", [
   {
     // A website title carries its TMDB poster path to the Title of the same number, if that is
-    // the same film.
+    // the same film. Its number is a used Title number if no Title has it, as old links carry it.
     name: "titles",
     source: "public.titles",
     target: "public.title",

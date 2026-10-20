@@ -11,8 +11,20 @@ A film, independent of format. The public catalogue lists Titles.
 _Avoid_: Movie, film, game
 
 **Title number**:
-The shop's permanent number for a Title. It is part of every Copy label and of the Title's public web address. The shop never gives a new Title a number that a Title, Copy label or Rental has ever carried, even if the old system has since dropped it.
+The shop's permanent number for a Title. It is part of every Copy label and of the Title's public web address. The shop never gives a Title a number that another Title, a Copy label or a Rental has ever carried, even if the old system has since dropped it.
 _Avoid_: Movie number, Flicks ID, TitleID, Title ID
+
+**New Title**:
+A Title the shop adds as it comes out to rent. Staff decide which Titles are new: being just added doesn't make a Title new. Each takes the next free number in the new-Title run.
+_Avoid_: New release, new film
+
+**Older Title**:
+A Title the shop adds from the back catalogue rather than as it comes out. It fills a free Title number below 20000.
+_Avoid_: Old film, back-catalogue Title
+
+**New-Title run**:
+The Title numbers from 20000 to 29999, which new Titles take one after another.
+_Avoid_: New-film run
 
 **Certificate**:
 The UK age rating a Title carries: U, Uc, PG, 12, 15, 18, or E for a Title exempt from classification. Every Title has one.
@@ -61,6 +73,10 @@ _Avoid_: Late rate, overdue cost
 **Back-catalogue terms**:
 The rental price, loan period and overdue rate most Releases rent on: £3 for 7 days, then £1 a day overdue. A Release that starts on dearer terms moves to them 6 months after the shop's first Copy of it.
 _Avoid_: Price band, catalogue price
+
+**New-Title terms**:
+The rental price, loan period and overdue rate a Release starts on when its Title is in the new-Title run: £4 for 3 days, then £2 a day overdue.
+_Avoid_: New-film terms
 
 **Format**:
 What a Release comes on: DVD, Blu-ray, VHS and so on.
