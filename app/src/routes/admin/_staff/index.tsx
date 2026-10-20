@@ -302,9 +302,7 @@ function ReturnCopy() {
 					>
 						{(field) => (
 							<Field className="gap-2">
-								<FieldLabel htmlFor={field.name}>
-									Copy label, typed or scanned
-								</FieldLabel>
+								<FieldLabel htmlFor={field.name}>Copy label</FieldLabel>
 								<div className="flex gap-2">
 									<Input
 										id={field.name}

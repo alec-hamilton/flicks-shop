@@ -5,7 +5,7 @@ import { Card, CardContent } from "#/components/ui/card";
 import { Field, FieldDescription, FieldLabel } from "#/components/ui/field";
 import { Input } from "#/components/ui/input";
 
-/** The label box: one Copy label or several, typed or scanned, for the visit to look up. */
+/** The label box: one Copy label or several, for the visit to look up. */
 export function RentOut({
 	problem,
 	onAdd,
@@ -19,7 +19,7 @@ export function RentOut({
 		onSubmit: ({ value, formApi }) => {
 			if (value.copyLabels.trim() !== "") {
 				onAdd(value.copyLabels);
-				// Straight away, so the next labels can be typed or scanned while these are looked up.
+				// Straight away, so the next labels can be typed while these are looked up.
 				formApi.reset();
 			}
 		},
@@ -39,7 +39,7 @@ export function RentOut({
 						{(field) => (
 							<Field>
 								<FieldLabel htmlFor={field.name} className="text-base">
-									Rent out: type or scan Copy labels
+									Rent out: type Copy labels
 								</FieldLabel>
 								<div className="flex gap-2">
 									<Input
