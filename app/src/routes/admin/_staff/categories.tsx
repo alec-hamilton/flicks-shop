@@ -2,6 +2,7 @@ import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
 import { PageHeading } from "#/components/pageHeading";
+import { problemWith } from "#/components/textField";
 import { Button } from "#/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "#/components/ui/card";
 import {
@@ -25,6 +26,7 @@ import {
 	TableRow,
 } from "#/components/ui/table";
 import { useStaffFn } from "#/components/useStaffFn";
+import { categoryName } from "#/lib/categoryDetails";
 import { formatTitleCount } from "#/lib/format";
 import {
 	addCategory,
@@ -99,7 +101,6 @@ const categoryRefused: Record<
 	Exclude<CategoryRenamed, { renamed: true }>["reason"],
 	string
 > = {
-	blankName: "Type the Category's name.",
 	nameTaken:
 		"Another Category has that name, or one that differs from it only in case or spacing.",
 	noSuchCategory: "That Category is no longer in the catalogue.",
@@ -108,7 +109,7 @@ const categoryRefused: Record<
 /** Adding a Category by its name, in no Titles. */
 function AddCategory() {
 	const router = useRouter();
-	const add = useStaffFn(addCategory);
+	const add = useStaffFn(addCategory, "Couldn't add the Category");
 	const [name, setName] = useState("");
 	const [refusal, setRefusal] = useState<string | null>(null);
 	const [adding, setAdding] = useState(false);
@@ -124,6 +125,11 @@ function AddCategory() {
 					aria-labelledby="add-category"
 					onSubmit={async (event) => {
 						event.preventDefault();
+						const problem = problemWith(categoryName, name);
+						if (problem) {
+							setRefusal(problem);
+							return;
+						}
 						setAdding(true);
 						try {
 							const outcome = await add({ data: { name } });
@@ -173,7 +179,7 @@ function AddCategory() {
 /** Renaming a Category, in a dialog, on every Title in it. */
 function RenameCategory({ category }: { category: ListedCategory }) {
 	const router = useRouter();
-	const rename = useStaffFn(renameCategory);
+	const rename = useStaffFn(renameCategory, "Couldn't rename the Category");
 	const [open, setOpen] = useState(false);
 	const [name, setName] = useState(category.name);
 	const [refusal, setRefusal] = useState<string | null>(null);
@@ -197,6 +203,11 @@ function RenameCategory({ category }: { category: ListedCategory }) {
 				<form
 					onSubmit={async (event) => {
 						event.preventDefault();
+						const problem = problemWith(categoryName, name);
+						if (problem) {
+							setRefusal(problem);
+							return;
+						}
 						setRenaming(true);
 						try {
 							const outcome = await rename({
@@ -262,7 +273,7 @@ function RenameCategory({ category }: { category: ListedCategory }) {
  */
 function DeleteCategory({ category }: { category: ListedCategory }) {
 	const router = useRouter();
-	const remove = useStaffFn(deleteCategory);
+	const remove = useStaffFn(deleteCategory, "Couldn't delete the Category");
 	const [open, setOpen] = useState(false);
 	const [refusal, setRefusal] = useState<string | null>(null);
 	const [deleting, setDeleting] = useState(false);

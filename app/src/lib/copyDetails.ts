@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 /**
- * The checks the new Copies form makes as Staff type, and the server makes again when it saves,
- * as the catalogue's schema has them.
+ * The checks the new Copies form makes when Staff save, and the server makes again when it saves,
+ * as the catalogue's schema has them, and no Copy bought after today.
  */
 
 /** The most Copies added in one go: a box of discs, well short of the 37 of the Release with the most. */
@@ -29,8 +29,20 @@ export const copyStateCode = z.enum([
 /** A Copy state's code: in_stock, damaged, missing, stolen or retired. */
 export type CopyStateCode = z.infer<typeof copyStateCode>;
 
-/** The day a Copy was bought, as YYYY-MM-DD. */
-export const boughtDate = z.iso.date("Pick the day it was bought.");
+/** A day a Copy could be bought on, as YYYY-MM-DD, whatever day it is. */
+export const boughtDay = z.iso.date("Pick the day it was bought.");
+
+/**
+ * The day a Copy was bought, as YYYY-MM-DD: no later than `today`, the shop's day in Bristol, so a
+ * typo can't make its Title New to rent. There's no earliest.
+ */
+export function boughtDate(today: string) {
+	// Days as YYYY-MM-DD are in order as text.
+	return boughtDay.refine((day) => day <= today, {
+		message:
+			"That's after today. Pick the day it was bought: today or earlier.",
+	});
+}
 
 /** Why a screen ratio is refused. */
 const screenRatioProblem =

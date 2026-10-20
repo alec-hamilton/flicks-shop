@@ -13,6 +13,7 @@ import { Button } from "#/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "#/components/ui/card";
 import {
 	Field,
+	FieldError,
 	FieldLabel,
 	FieldLegend,
 	FieldSet,
@@ -29,11 +30,19 @@ import { ToggleGroup, ToggleGroupItem } from "#/components/ui/toggle-group";
 import { useStaffFn } from "#/components/useStaffFn";
 import { choiceName, formatStars } from "#/lib/format";
 import {
+	categoryIds,
+	certificationCode,
 	countryCodes,
+	mainLanguageCode,
 	mostStars,
 	parseYearMade,
+	review,
+	starRating,
+	type TitleDetails,
+	titleDetails,
 	titleName,
 	titleNumberProblem,
+	yearMade,
 	yearMadeProblem,
 } from "#/lib/titleDetails";
 import { parseTitleNumber } from "#/lib/titleNumber";
@@ -45,8 +54,8 @@ import {
 } from "#/lib/tmdbMatch";
 import { cn } from "#/lib/utils";
 import type {
+	CategoryChoice,
 	Choice,
-	TitleDetails,
 	TitleFormChoices,
 } from "#/server/staff/catalogue.server";
 import { tmdbPickDetails } from "#/server/staff/titles";
@@ -64,12 +73,27 @@ const pickedFields = [
 /** A Title as the Title form saves it: its Title number and its details. */
 export type TitleFormTitle = TitleDetails & { titleNumber: number };
 
+/**
+ * A Title as the Title form starts with it: a new one with no year made, Certificate, Star rating
+ * or main Language yet, or an imported one with any of those it was imported without, for Staff
+ * to fill in before it saves.
+ */
+export type TitleFormStart = Omit<
+	TitleFormTitle,
+	"yearMade" | "certificationCode" | "rating" | "mainLanguageCode"
+> & {
+	yearMade: number | null;
+	certificationCode: string | null;
+	rating: number | null;
+	mainLanguageCode: string | null;
+};
+
 type TitleFormProps = {
 	/** What the form starts with. */
-	title: TitleFormTitle;
+	title: TitleFormStart;
 	/** The Title's poster, shown with its TMDB match. */
 	posterPath: string | null;
-	/** What Staff pick the Title's Certification, main Language, Categories and Countries from. */
+	/** What Staff pick the Title's Certificate, main Language, Categories and Countries from. */
 	choices: TitleFormChoices;
 	/** Whether the form adds a Title. Only then can Staff change the Title number. */
 	adding: boolean;
@@ -84,9 +108,9 @@ type TitleFormProps = {
 /**
  * The Title form, the website admin's, in two steps. First the name and year made, which Staff
  * look up on TMDB to pick the Title's TMDB match. Then the details to check, beside the match's
- * poster: the Title number when adding, main Language and Countries in a row, then certificate, star
- * rating, review and Categories in order. Only a name and a Country are needed. A choice left blank
- * is saved as none.
+ * poster: the Title number when adding, main Language and Countries in a row, then Certificate,
+ * Star rating, Review and Categories in order. Every detail but the TMDB match is needed
+ * (`#/lib/titleDetails`): Save shows what's missing or wrong under each field.
  * Picking a TMDB match puts in TMDB's name and year, fills in what else TMDB has that Staff left
  * blank, and offers the rest, but for Countries Staff have chosen.
  */
@@ -127,22 +151,14 @@ export function TitleForm({
 			const titleNumber = adding
 				? parseTitleNumber(value.titleNumber)
 				: title.titleNumber;
-			const yearMade = parseYearMade(value.yearMade);
-			if (titleNumber !== null && yearMade !== undefined) {
-				setRefusal(
-					(await onSave({
-						titleNumber,
-						name: value.name,
-						yearMade,
-						certificationCode: value.certificationCode || null,
-						rating: value.rating === "" ? null : Number(value.rating),
-						review: value.review,
-						mainLanguageCode: value.mainLanguageCode || null,
-						categoryIds: value.categoryIds,
-						countryCodes: value.countryCodes,
-						tmdbMatch: value.tmdbMatch,
-					})) ?? null,
-				);
+			// Each field is checked already, so this only gives the details their types.
+			const details = titleDetails.safeParse({
+				...value,
+				yearMade: parseYearMade(value.yearMade),
+				rating: starsPicked(value.rating),
+			});
+			if (titleNumber !== null && details.success) {
+				setRefusal((await onSave({ titleNumber, ...details.data })) ?? null);
 			}
 		},
 	});
@@ -179,10 +195,12 @@ export function TitleForm({
 							<form.Field
 								name="yearMade"
 								validators={{
-									onSubmit: ({ value }) =>
-										parseYearMade(value) === undefined
+									onSubmit: ({ value }) => {
+										const year = parseYearMade(value);
+										return year === undefined
 											? yearMadeProblem
-											: undefined,
+											: problemWith(yearMade, year);
+									},
 								}}
 								listeners={{ onChange: lookup.end }}
 							>
@@ -270,12 +288,16 @@ export function TitleForm({
 									)}
 								</form.Field>
 							) : null}
-							<form.Field name="mainLanguageCode">
+							<form.Field
+								name="mainLanguageCode"
+								validators={{
+									onSubmit: ({ value }) => problemWith(mainLanguageCode, value),
+								}}
+							>
 								{(field) => (
 									<SelectField
 										field={field}
 										label="Main Language"
-										none="None"
 										choices={choices.languages}
 									/>
 								)}
@@ -306,12 +328,16 @@ export function TitleForm({
 								}}
 							/>
 						) : null}
-						<form.Field name="certificationCode">
+						<form.Field
+							name="certificationCode"
+							validators={{
+								onSubmit: ({ value }) => problemWith(certificationCode, value),
+							}}
+						>
 							{(field) => (
 								<OneClickField
 									field={field}
 									legend="Certificate"
-									none="None"
 									choices={choices.certifications.map((choice) => ({
 										value: choice.code,
 										label: choiceName(choice),
@@ -334,12 +360,17 @@ export function TitleForm({
 								}}
 							/>
 						) : null}
-						<form.Field name="rating">
+						<form.Field
+							name="rating"
+							validators={{
+								onSubmit: ({ value }) =>
+									problemWith(starRating, starsPicked(value)),
+							}}
+						>
 							{(field) => (
 								<OneClickField
 									field={field}
 									legend="Star rating"
-									none="No rating"
 									choices={Array.from({ length: mostStars }, (_, index) => ({
 										value: String(index + 1),
 										label: <Stars stars={index + 1} />,
@@ -348,7 +379,12 @@ export function TitleForm({
 								/>
 							)}
 						</form.Field>
-						<form.Field name="review">
+						<form.Field
+							name="review"
+							validators={{
+								onSubmit: ({ value }) => problemWith(review, value),
+							}}
+						>
 							{(field) => <TextField field={field} label="Review" lines={8} />}
 						</form.Field>
 						{offers.review ? (
@@ -363,19 +399,14 @@ export function TitleForm({
 								}}
 							/>
 						) : null}
-						<form.Field name="categoryIds">
+						<form.Field
+							name="categoryIds"
+							validators={{
+								onSubmit: ({ value }) => problemWith(categoryIds, value),
+							}}
+						>
 							{(field) => (
-								<MultiSelect
-									label="Categories"
-									noun="Category"
-									picked={field.state.value}
-									choices={choices.categories.map((choice) => ({
-										key: choice.id,
-										name: choice.name,
-									}))}
-									hint="Type a few letters, then click or press Enter to add. Keep typing to add more. The first is the main Category. To change the order, remove it and add it again."
-									onChange={(ids) => field.handleChange(ids)}
-								/>
+								<CategoriesField field={field} choices={choices.categories} />
 							)}
 						</form.Field>
 					</div>
@@ -478,34 +509,64 @@ function CountriesField({
 	);
 }
 
-/** A labelled drop-down for one of the form's fields, with a blank choice for none. */
+/**
+ * The Categories a Title is in, in order, the first its main one, which Staff add to and remove
+ * from. Every Title needs at least one.
+ */
+function CategoriesField({
+	field,
+	choices,
+}: {
+	field: AnyFieldApi;
+	/** By name. */
+	choices: CategoryChoice[];
+}) {
+	return (
+		<MultiSelect
+			label="Categories"
+			noun="Category"
+			picked={field.state.value}
+			choices={choices.map((choice) => ({ key: choice.id, name: choice.name }))}
+			hint="Type a few letters, then click or press Enter to add. Keep typing to add more. The first is the main Category. To change the order, remove it and add it again."
+			errors={field.state.meta.errors}
+			onChange={(ids) => field.handleChange(ids)}
+		/>
+	);
+}
+
+/**
+ * A labelled drop-down for one of the form's fields, with its errors right under it. It holds ""
+ * until Staff choose, and has no choice for none.
+ */
 function SelectField({
 	field,
 	label,
-	none,
 	choices,
 }: {
 	field: AnyFieldApi;
 	label: string;
-	/** What the blank choice says. */
-	none: string;
 	choices: Choice[];
 }) {
+	const errors: string[] = field.state.meta.errors;
 	return (
-		<Field>
+		<Field data-invalid={errors.length > 0}>
 			<FieldLabel htmlFor={field.name}>{label}</FieldLabel>
 			<Select
 				name={field.name}
-				value={field.state.value === "" ? noneChoice : field.state.value}
-				onValueChange={(value) =>
-					field.handleChange(value === noneChoice ? "" : value)
-				}
+				value={field.state.value}
+				onValueChange={(value) => field.handleChange(value)}
 			>
-				<SelectTrigger id={field.name} onBlur={field.handleBlur}>
+				<SelectTrigger
+					id={field.name}
+					aria-invalid={errors.length > 0}
+					aria-describedby={
+						errors.length > 0 ? `${field.name}-errors` : undefined
+					}
+					onBlur={field.handleBlur}
+				>
 					<SelectValue />
 				</SelectTrigger>
 				<SelectContent>
-					<SelectItem value={noneChoice}>{none}</SelectItem>
 					{choices.map((choice) => (
 						<SelectItem key={choice.code} value={choice.code}>
 							{choiceName(choice)}
@@ -513,36 +574,36 @@ function SelectField({
 					))}
 				</SelectContent>
 			</Select>
+			<FieldError
+				id={`${field.name}-errors`}
+				errors={errors.map((message) => ({ message }))}
+			/>
 		</Field>
 	);
 }
 
-/** The choice for none in a drop-down or the one-click choices, as Radix takes "" for nothing picked. */
-const noneChoice = "none";
-
 /**
- * A short choice for one of the form's fields, such as a certificate, picked with one click, with
- * a choice for none first: the field holds "" for none. Clicking the picked one again keeps it
- * picked, so only the choice for none clears it.
+ * A short choice for one of the form's fields, such as a Certificate, picked with one click, with
+ * its errors right under it. It holds "" until Staff pick one, and has no choice for none, so
+ * clicking the picked one again keeps it picked.
  */
 function OneClickField({
 	field,
 	legend,
-	none,
 	choices,
 }: {
 	field: AnyFieldApi;
 	legend: string;
-	/** What the choice for none says. */
-	none: string;
 	/** Each with its name for screen readers where its label doesn't say it, as stars don't. */
 	choices: { value: string; label: ReactNode; name?: string }[];
 }) {
 	const legendId = `${field.name}-legend`;
+	const errorsId = `${field.name}-errors`;
 	const value: string = field.state.value;
+	const errors: string[] = field.state.meta.errors;
 	return (
-		<FieldSet>
-			<FieldLegend id={legendId} variant="label">
+		<FieldSet data-invalid={errors.length > 0} className="gap-2">
+			<FieldLegend id={legendId} variant="label" className="mb-1">
 				{legend}
 			</FieldLegend>
 			<ToggleGroup
@@ -551,14 +612,14 @@ function OneClickField({
 				spacing={1.5}
 				className="flex-wrap"
 				aria-labelledby={legendId}
-				value={value === "" ? noneChoice : value}
+				aria-describedby={errors.length > 0 ? errorsId : undefined}
+				value={value}
 				onValueChange={(next) => {
 					if (next) {
-						field.handleChange(next === noneChoice ? "" : next);
+						field.handleChange(next);
 					}
 				}}
 			>
-				<ToggleGroupItem value={noneChoice}>{none}</ToggleGroupItem>
 				{choices.map((choice) => (
 					<ToggleGroupItem
 						key={choice.value}
@@ -569,6 +630,15 @@ function OneClickField({
 					</ToggleGroupItem>
 				))}
 			</ToggleGroup>
+			<FieldError
+				id={errorsId}
+				errors={errors.map((message) => ({ message }))}
+			/>
 		</FieldSet>
 	);
+}
+
+/** The Star rating picked on the form, or null if none is. */
+function starsPicked(value: string): number | null {
+	return value === "" ? null : Number(value);
 }

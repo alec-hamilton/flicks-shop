@@ -1,10 +1,13 @@
 import { z } from "zod";
 import {
+	memberEmail,
+	mobilePhone,
 	named,
 	needsName,
 	newMemberAddress,
 	newMemberEmail,
 	newMemberForenames,
+	newMemberNumber,
 	newMemberSurname,
 } from "#/lib/memberDetails";
 import * as memberDirectory from "./memberDirectory.server";
@@ -32,13 +35,16 @@ export const suggestedMemberNumber = staffFn({ method: "GET" }).handler(
 	({ context }) => memberDirectory.suggestedMemberNumber(context.db),
 );
 
-/** A Member's details, as the Member form has Staff type them. */
+/**
+ * A Member's details, as the Member form has Staff type them: blank for none, but an email or a
+ * mobile must look like one (`#/lib/memberDetails`).
+ */
 const memberDetails = {
 	forenames: z.string(),
 	surname: z.string(),
 	address: z.string(),
-	mobilePhone: z.string(),
-	email: z.string(),
+	mobilePhone,
+	email: memberEmail,
 };
 
 /**
@@ -49,7 +55,7 @@ const memberDetails = {
 export const addMember = staffFn({ method: "POST" })
 	.validator(
 		z.object({
-			memberNumber: z.int32().min(1),
+			memberNumber: newMemberNumber,
 			...memberDetails,
 			forenames: newMemberForenames,
 			surname: newMemberSurname,

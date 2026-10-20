@@ -22,7 +22,7 @@ export const Route = createFileRoute("/admin/_staff/members/new")({
 function AddMember() {
 	const { suggested, joinDate } = Route.useLoaderData();
 	const navigate = useNavigate();
-	const add = useStaffFn(addMember);
+	const add = useStaffFn(addMember, "Couldn't add the Member");
 
 	return (
 		<article className="space-y-6">

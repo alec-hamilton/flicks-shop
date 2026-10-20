@@ -1,5 +1,4 @@
 import { type ComponentProps, type ReactNode, useState } from "react";
-import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { useStaffFn } from "#/components/useStaffFn";
 import { catalogueSpreadsheet } from "#/server/staff/lists";
@@ -21,7 +20,10 @@ export function DownloadCatalogueSpreadsheet({
 	variant?: ComponentProps<typeof Button>["variant"];
 	size?: ComponentProps<typeof Button>["size"];
 }) {
-	const make = useStaffFn(catalogueSpreadsheet);
+	const make = useStaffFn(
+		catalogueSpreadsheet,
+		"Couldn't make the catalogue spreadsheet",
+	);
 	const [making, setMaking] = useState(false);
 
 	async function download() {
@@ -40,9 +42,6 @@ export function DownloadCatalogueSpreadsheet({
 			link.click();
 			// Later, as some browsers drop a download whose address is let go as soon as it starts.
 			setTimeout(() => URL.revokeObjectURL(url), 60_000);
-		} catch (error) {
-			console.error(error);
-			toast.error("Couldn't make the catalogue spreadsheet. Try again.");
 		} finally {
 			setMaking(false);
 		}

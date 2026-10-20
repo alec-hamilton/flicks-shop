@@ -107,7 +107,7 @@ function NewCopiesForm({
 	onAdded: (copyLabels: string[]) => void;
 }) {
 	const router = useRouter();
-	const add = useStaffFn(addCopies);
+	const add = useStaffFn(addCopies, "Couldn't add the Copies");
 	const [refusal, setRefusal] = useState<string | null>(null);
 	const form = useForm({
 		defaultValues: {
@@ -177,7 +177,9 @@ function NewCopiesForm({
 				<form.Field
 					name="boughtDate"
 					validators={{
-						onSubmit: ({ value }) => problemWith(boughtDate, value),
+						// New Copies start bought today.
+						onSubmit: ({ value }) =>
+							problemWith(boughtDate(release.newCopies.boughtDate), value),
 					}}
 				>
 					{(field) => (

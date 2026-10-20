@@ -3,11 +3,15 @@ import { type ReactNode, useState } from "react";
 import { problemWith, TextField } from "#/components/textField";
 import { Button } from "#/components/ui/button";
 import {
+	memberEmail,
+	memberNumberProblem,
+	mobilePhone,
 	named,
 	needsName,
 	newMemberAddress,
 	newMemberEmail,
 	newMemberForenames,
+	newMemberNumber,
 	newMemberSurname,
 } from "#/lib/memberDetails";
 import { parseMemberNumber } from "#/lib/memberNumber";
@@ -21,7 +25,8 @@ type MemberFormProps = {
 	member: MemberFormMember;
 	/**
 	 * Whether the form adds a Member. Then Staff can change the Member number, which never changes
-	 * after, and the Member needs forenames, a surname, an address and an email
+	 * after, and the Member needs forenames, a surname, an address and an email. Editing, they need
+	 * only forenames or a surname. Either way an email or mobile typed must look like one
 	 * (`#/lib/memberDetails`).
 	 */
 	adding: boolean;
@@ -103,9 +108,9 @@ export function MemberForm({
 					validators={{
 						onSubmit: ({ value }) => {
 							const memberNumber = parseMemberNumber(value);
-							return memberNumber === null || memberNumber < 1
-								? "A Member number is a whole number from 1 up."
-								: undefined;
+							return memberNumber === null
+								? memberNumberProblem
+								: problemWith(newMemberNumber, memberNumber);
 						},
 					}}
 				>
@@ -188,7 +193,14 @@ export function MemberForm({
 				)}
 			</form.Field>
 			<div className={sideBySide}>
-				<form.Field name="mobilePhone">
+				<form.Field
+					name="mobilePhone"
+					validators={{
+						// Once typed, so a slip shows before Staff move on.
+						onBlur: ({ value }) => problemWith(mobilePhone, value),
+						onSubmit: ({ value }) => problemWith(mobilePhone, value),
+					}}
+				>
 					{(field) => (
 						<TextField
 							field={field}
@@ -199,22 +211,15 @@ export function MemberForm({
 				</form.Field>
 				<form.Field
 					name="email"
-					validators={
-						adding
-							? {
-									// Once typed, so a slip shows before Staff move on.
-									onBlur: ({ value }) =>
-										value.trim() === ""
-											? undefined
-											: problemWith(newMemberEmail, value),
-									onSubmit: ({ value }) => problemWith(newMemberEmail, value),
-								}
-							: undefined
-					}
+					validators={{
+						// Once typed, so a slip shows before Staff move on.
+						onBlur: ({ value }) => problemWith(memberEmail, value),
+						onSubmit: ({ value }) =>
+							problemWith(adding ? newMemberEmail : memberEmail, value),
+					}}
 				>
 					{(field) => (
-						// Not type="email", whose own check would refuse some imported emails when
-						// editing. Adding checks the email itself.
+						// Not type="email", whose own check would speak before the form's.
 						<TextField
 							field={field}
 							label="Email"

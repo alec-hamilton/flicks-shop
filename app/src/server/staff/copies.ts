@@ -1,11 +1,13 @@
 import { z } from "zod";
 import {
 	boughtDate,
+	boughtDay,
 	copyCount,
 	copyStateCode,
 	screenRatio,
 } from "#/lib/copyDetails";
 import * as copies from "./copies.server";
+import { dayInBristol } from "./days";
 import { staffFn } from "./staffFn";
 
 /**
@@ -36,7 +38,8 @@ export const removeCopy = staffFn({ method: "POST" })
 
 /**
  * Adds Copies to the Title's Release in the Format, all or none, in stock and not Hidden, each with
- * the next Copy label in its Format's sequence. Refused if the sequence hasn't enough left.
+ * the next Copy label in its Format's sequence. Refused if the sequence hasn't enough left, and
+ * refused as the validator refuses if they were bought after today, by the shop's clock.
  */
 export const addCopies = staffFn({ method: "POST" })
 	.validator(
@@ -44,8 +47,17 @@ export const addCopies = staffFn({ method: "POST" })
 			titleNumber: z.int32(),
 			formatCode: z.string(),
 			count: copyCount,
-			boughtDate,
+			boughtDate: boughtDay,
 			screenRatio: screenRatio.nullable(),
 		}),
 	)
-	.handler(({ data, context }) => copies.addCopies(context.db, data));
+	.handler(({ data, context }) =>
+		copies.addCopies(context.db, {
+			...data,
+			// Here, as only the request has today: a ZodError's message is its issues, as the
+			// validator's refusal is.
+			boughtDate: boughtDate(dayInBristol(context.now())).parse(
+				data.boughtDate,
+			),
+		}),
+	);

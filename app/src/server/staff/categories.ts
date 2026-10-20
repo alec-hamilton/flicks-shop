@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { categoryName } from "#/lib/categoryDetails";
 import * as categoriesServer from "./categories.server";
 import { staffFn } from "./staffFn";
 
@@ -7,19 +8,20 @@ export const categories = staffFn({ method: "GET" }).handler(({ context }) =>
 	categoriesServer.categories(context.db),
 );
 
-/** Adds a Category with the name Staff typed, in no Titles. */
+/** Adds a Category with the name Staff typed, cleaned up (`categoryName`), in no Titles. */
 export const addCategory = staffFn({ method: "POST" })
-	.validator(z.object({ name: z.string() }))
+	.validator(z.object({ name: categoryName }))
 	.handler(({ data, context }) =>
 		categoriesServer.addCategory(context.db, data.name),
 	);
 
 /**
- * Renames the Category with this number, on every Title in it, to the name Staff typed. A Category
- * is identified by its number, so renaming it changes no Title's links.
+ * Renames the Category with this number, on every Title in it, to the name Staff typed, cleaned up
+ * (`categoryName`). A Category is identified by its number, so renaming it changes no Title's
+ * links.
  */
 export const renameCategory = staffFn({ method: "POST" })
-	.validator(z.object({ id: z.int32(), name: z.string() }))
+	.validator(z.object({ id: z.int32(), name: categoryName }))
 	.handler(({ data, context }) =>
 		categoriesServer.renameCategory(context.db, data),
 	);

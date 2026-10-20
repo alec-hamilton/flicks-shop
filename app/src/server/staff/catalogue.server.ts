@@ -1,6 +1,10 @@
 import { sql, type Transaction } from "kysely";
 import { sortTitle } from "#/lib/sortTitle";
-import type { TmdbMatch, TmdbMediaType } from "#/lib/titleDetails";
+import type {
+	TitleDetails,
+	TmdbMatch,
+	TmdbMediaType,
+} from "#/lib/titleDetails";
 import { newFilmRun, parseTitleNumber } from "#/lib/titleNumber";
 import type { DB } from "../database.gen";
 import type { TmdbClient } from "../tmdb";
@@ -406,23 +410,6 @@ export async function titleFormChoices(
 	};
 }
 
-/** A Title's details as Staff type them on the Title form. */
-export type TitleDetails = {
-	name: string;
-	yearMade: number | null;
-	certificationCode: string | null;
-	/** Its star rating, 1 to 5, or null for none. */
-	rating: number | null;
-	review: string;
-	mainLanguageCode: string | null;
-	/** The Categories it's in, by number, in order. */
-	categoryIds: number[];
-	/** The Countries it was made in, by ISO code: at least one. */
-	countryCodes: string[];
-	/** The film or series Staff picked on TMDB as the Title, or null for none. */
-	tmdbMatch: TmdbMatch | null;
-};
-
 /** What adding a Title did. */
 export type TitleAdded =
 	| { added: true; titleNumber: number }
@@ -505,7 +492,7 @@ function detailColumns(details: Omit<TitleDetails, "tmdbMatch">) {
 		year_made: details.yearMade,
 		certification_code: details.certificationCode,
 		rating: details.rating,
-		description: typed(details.review),
+		description: details.review.trim(),
 	};
 }
 
@@ -514,16 +501,13 @@ export type TitleUpdated =
 	| { updated: true }
 	/** No Title has the Title number. */
 	| { updated: false; reason: "noSuchTitle" }
-	/** It's spoken in other Languages, so needs a main one: nothing was saved. */
-	| { updated: false; reason: "needsMainLanguage" }
 	/** TMDB didn't answer for the Title's new TMDB match, so nothing was saved. */
 	| { updated: false; reason: "tmdbDidNotAnswer" };
 
 /**
  * Changes the Title with this Title number as the Title form has it: everything but its Title
  * number, which never changes. Its sort title follows its name. Its second title, keywords and
- * other Languages, which aren't on the form, stay as they were. Refused, changing nothing, if it
- * would leave a Title spoken in other Languages without a main one.
+ * other Languages, which aren't on the form, stay as they were.
  *
  * A new TMDB match gives it TMDB's poster, and TMDB's credits in place of the old match's, so
  * nothing changes if TMDB doesn't answer. With no match it has neither. A match that doesn't
@@ -556,17 +540,6 @@ export async function updateTitle(
 		return { updated: false, reason: "tmdbDidNotAnswer" };
 	}
 	return await db.transaction().execute(async (trx) => {
-		if (details.mainLanguageCode === null) {
-			const otherLanguage = await trx
-				.selectFrom("title_language")
-				.select("language_code")
-				.where("title_number", "=", titleNumber)
-				.where("is_main", "=", false)
-				.executeTakeFirst();
-			if (otherLanguage) {
-				return { updated: false, reason: "needsMainLanguage" };
-			}
-		}
 		await trx
 			.updateTable("title")
 			.set({
@@ -586,14 +559,14 @@ export async function updateTitle(
 }
 
 /**
- * Makes a Language a Title's main Language in place of the one it had, or leaves it with none,
- * keeping its other Languages. One of those made its main Language is no longer one of them. A
- * main Language that doesn't change is left as it is, so one TMDB gave still says so.
+ * Makes a Language a Title's main Language in place of the one it had, if any, keeping its other
+ * Languages. One of those made its main Language is no longer one of them. A main Language that
+ * doesn't change is left as it is, so one TMDB gave still says so.
  */
 async function setMainLanguage(
 	trx: Transaction<DB>,
 	titleNumber: number,
-	languageCode: string | null,
+	languageCode: string,
 ): Promise<void> {
 	const main = await trx
 		.selectFrom("title_language")
@@ -601,7 +574,7 @@ async function setMainLanguage(
 		.where("title_number", "=", titleNumber)
 		.where("is_main", "=", true)
 		.executeTakeFirst();
-	if ((main?.language_code ?? null) === languageCode) {
+	if (main?.language_code === languageCode) {
 		return;
 	}
 	await trx
@@ -609,24 +582,22 @@ async function setMainLanguage(
 		.where("title_number", "=", titleNumber)
 		.where("is_main", "=", true)
 		.execute();
-	if (languageCode !== null) {
-		await trx
-			.insertInto("title_language")
-			.values({
-				title_number: titleNumber,
-				language_code: languageCode,
-				is_main: true,
-			})
-			.onConflict((conflict) =>
-				conflict
-					.columns(["title_number", "language_code"])
-					.doUpdateSet({ is_main: true }),
-			)
-			.execute();
-	}
+	await trx
+		.insertInto("title_language")
+		.values({
+			title_number: titleNumber,
+			language_code: languageCode,
+			is_main: true,
+		})
+		.onConflict((conflict) =>
+			conflict
+				.columns(["title_number", "language_code"])
+				.doUpdateSet({ is_main: true }),
+		)
+		.execute();
 }
 
-/** Puts a Title in these Categories, by number, in this order, and no others. */
+/** Puts a Title in these Categories, by number, in this order, and no others: at least one. */
 async function setCategories(
 	trx: Transaction<DB>,
 	titleNumber: number,
@@ -636,18 +607,16 @@ async function setCategories(
 		.deleteFrom("title_category")
 		.where("title_number", "=", titleNumber)
 		.execute();
-	if (categoryIds.length > 0) {
-		await trx
-			.insertInto("title_category")
-			.values(
-				categoryIds.map((id, index) => ({
-					title_number: titleNumber,
-					category_id: id,
-					position: index + 1,
-				})),
-			)
-			.execute();
-	}
+	await trx
+		.insertInto("title_category")
+		.values(
+			categoryIds.map((id, index) => ({
+				title_number: titleNumber,
+				category_id: id,
+				position: index + 1,
+			})),
+		)
+		.execute();
 }
 
 /**
@@ -672,10 +641,4 @@ async function setCountries(
 			})),
 		)
 		.execute();
-}
-
-/** Text as typed, without spaces at either end, or null if nothing was. */
-function typed(text: string): string | null {
-	const trimmed = text.trim();
-	return trimmed === "" ? null : trimmed;
 }

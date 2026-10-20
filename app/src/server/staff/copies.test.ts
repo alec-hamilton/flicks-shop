@@ -755,6 +755,27 @@ describe("adding Copies", () => {
 		]);
 	});
 
+	test("takes Copies bought today in Bristol, by the shop's clock, though it's yesterday by UTC", async () => {
+		const shop = await testShop();
+		await shop.release(await shop.title({ title_number: 1866 }), "DVD");
+
+		const added = await shop.call(
+			() =>
+				addCopies({
+					data: {
+						titleNumber: 1866,
+						formatCode: "DVD",
+						count: 1,
+						boughtDate: "2026-10-16",
+						screenRatio: null,
+					},
+				}),
+			{ now: new Date("2026-10-15T23:30:00Z") },
+		);
+
+		expect(added).toEqual({ added: true, copyLabels: ["1866-XA"] });
+	});
+
 	test("gives Copies added at the same time to one Title labels of their own", async () => {
 		const shop = await testShop();
 		const title = await shop.title({ title_number: 1866 });
@@ -802,6 +823,7 @@ describe("adding Copies", () => {
 		["more than 20 Copies at once", { count: 21 }],
 		["part of a Copy", { count: 1.5 }],
 		["a bought date that isn't a day", { boughtDate: "2026-02-30" }],
+		["a bought date after today", { boughtDate: "2026-10-16" }],
 		["a screen ratio of 0", { screenRatio: "0" }],
 		["a screen ratio that isn't a number", { screenRatio: "wide" }],
 		["a screen ratio to 3 decimal places", { screenRatio: "1.855" }],

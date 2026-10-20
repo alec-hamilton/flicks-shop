@@ -10,13 +10,13 @@ import {
 	confirmationOf,
 	type LineChange,
 	type NeverReturnedEnding,
-	newVisit,
 	type PaymentChange,
 	type ReturnChange,
 	type Sent,
 	summaryOf,
 	toSettle,
 	visitAfter,
+	visitOn,
 } from "#/lib/visit";
 import { changeCopyState } from "#/server/staff/copies";
 import { confirmVisit, findCopies } from "#/server/staff/counter";
@@ -29,8 +29,9 @@ import { useStaffFn } from "./useStaffFn";
  * ticked back in or whose Rentals are ended as Never returned, its lines, the labels typed that no
  * Copy has, its payment, adjustment and note about the Member, where it stands, what it comes to,
  * the amount for a Member with `balance` to pay, and what Staff can do to it. Confirming records
- * all of it or, if anything is refused, none of it. Returns are on `today` unless Staff set an
- * earlier day, and it starts with `returning` ticked back in, if given.
+ * all of it or, if anything is refused, none of it. The visit is on `today`: returns are on it
+ * unless Staff set an earlier day, and it starts with `returning` ticked back in, if given. Any
+ * call that fails for a reason nobody planned for shows the error toast.
  */
 export function useVisit(
 	memberNumber: number,
@@ -39,35 +40,21 @@ export function useVisit(
 	balance: Balance,
 ) {
 	const router = useRouter();
-	const find = useStaffFn(findCopies);
-	const record = useStaffFn(confirmVisit);
-	const changeState = useStaffFn(changeCopyState);
+	const find = useStaffFn(findCopies, "Couldn't look up the Copy labels");
+	const record = useStaffFn(confirmVisit, "Couldn't confirm the visit");
+	const changeState = useStaffFn(
+		changeCopyState,
+		"Couldn't put the Copy back in stock",
+	);
 	const [visit, dispatch] = useReducer(visitAfter, returning, (copy) =>
 		copy
-			? visitAfter(newVisit, {
+			? visitAfter(visitOn(today), {
 					type: "returnTicked",
 					copy,
 					returnedDate: today,
 				})
-			: newVisit,
+			: visitOn(today),
 	);
-
-	/**
-	 * What a Staff function call gives, or undefined if it failed, when Staff are told what
-	 * failed, or if it sent them to sign in again.
-	 */
-	async function telling<T>(
-		failed: string,
-		call: () => Promise<T | undefined>,
-	): Promise<T | undefined> {
-		try {
-			return await call();
-		} catch (error) {
-			console.error(error);
-			dispatch({ type: "failed", problem: failed });
-			return undefined;
-		}
-	}
 
 	return {
 		...visit,
@@ -109,10 +96,9 @@ export function useVisit(
 		 * can go out: straight away, apart from the visit, as the disc is in Staff's hand.
 		 */
 		async putInStock(copyLabel: string) {
-			const changed = await telling(
-				`Couldn't put ${copyLabel} back in stock. Try again.`,
-				() => changeState({ data: { copyLabel, copyState: "in_stock" } }),
-			);
+			const changed = await changeState({
+				data: { copyLabel, copyState: "in_stock" },
+			});
 			if (changed?.changed) {
 				dispatch({ type: "putInStock", copyLabel });
 			} else if (changed) {
@@ -137,10 +123,7 @@ export function useVisit(
 
 		/** Adds the Copies with the labels typed as lines, each once, and lists the labels no Copy has. */
 		async addCopies(labels: string) {
-			const found = await telling(
-				`Couldn't look up ${labels.trim()}. Type it again.`,
-				() => find({ data: { labels } }),
-			);
+			const found = await find({ data: { labels } });
 			if (found) {
 				dispatch({ type: "found", labels: found });
 			}
@@ -165,6 +148,11 @@ export function useVisit(
 		/** Says a large payment is right, so it can be sent, or takes that back. */
 		checkPayment(checked: boolean) {
 			dispatch({ type: "paymentChecked", checked });
+		},
+
+		/** Says a large adjustment is right, so it can be sent, or takes that back. */
+		checkAdjustment(checked: boolean) {
+			dispatch({ type: "adjustmentChecked", checked });
 		},
 
 		/** Adds the adjustment, or puts it in place of the one added, or removes it, as null. */
@@ -194,11 +182,13 @@ export function useVisit(
 				rentals: confirmation.rentals.map((rental) => rental.copyLabel),
 			};
 			dispatch({ type: "confirming" });
-			const recorded = await telling(
-				"Couldn't confirm the visit, so nothing was recorded. Try again.",
-				() => record({ data: { memberNumber, ...confirmation } }),
-			);
+			const recorded = await record({
+				data: { memberNumber, ...confirmation },
+			});
 			if (recorded === undefined) {
+				// It failed, as the error toast says, or Staff are signing in again: nothing was
+				// recorded, so it can be confirmed again.
+				dispatch({ type: "confirmFailed" });
 				return;
 			}
 			if (recorded === null) {

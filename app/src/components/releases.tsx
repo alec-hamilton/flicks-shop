@@ -282,7 +282,7 @@ function AddRelease({
 }) {
 	const { titleNumber } = title;
 	const router = useRouter();
-	const add = useStaffFn(addRelease);
+	const add = useStaffFn(addRelease, "Couldn't add the Release");
 	const [open, setOpen] = useState(false);
 	const [formatCode, setFormatCode] = useState("");
 	const [refusal, setRefusal] = useState<string | null>(null);
@@ -427,7 +427,7 @@ function RemoveRelease({
 	release: TitleRelease;
 }) {
 	const router = useRouter();
-	const remove = useStaffFn(removeRelease);
+	const remove = useStaffFn(removeRelease, "Couldn't remove the Release");
 	const [open, setOpen] = useState(false);
 	const [refusal, setRefusal] = useState<string | null>(null);
 	const [removing, setRemoving] = useState(false);
@@ -537,7 +537,7 @@ function TermsForm({
 }) {
 	const { titleNumber } = title;
 	const router = useRouter();
-	const update = useStaffFn(updateReleaseTerms);
+	const update = useStaffFn(updateReleaseTerms, "Couldn't save the terms");
 	const [refusal, setRefusal] = useState<string | null>(null);
 	const form = useForm({
 		defaultValues: {

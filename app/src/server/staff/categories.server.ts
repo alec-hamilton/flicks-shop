@@ -28,12 +28,8 @@ export async function categories(
 	}));
 }
 
-/** Why a Category's name was refused. */
-export type NameRefusal =
-	/** It was blank. */
-	| "blankName"
-	/** Another Category has it, ignoring case and spacing. */
-	| "nameTaken";
+/** Why a Category's name was refused: another Category has it, ignoring case and spacing. */
+export type NameRefusal = "nameTaken";
 
 /** What adding a Category did. */
 export type CategoryAdded =
@@ -41,9 +37,9 @@ export type CategoryAdded =
 	| { added: false; reason: NameRefusal };
 
 /**
- * Adds a Category with this name, as typed without spaces at either end, in no Titles, and with
- * none of the flags the old system's Categories carry. Refused, adding nothing, if the name is
- * blank or another Category has it, ignoring case and spacing, as the database compares them.
+ * Adds a Category with this name, cleaned up and not blank (`#/lib/categoryDetails`), in no
+ * Titles, and with none of the flags the old system's Categories carry. Refused, adding nothing,
+ * if another Category has the name, ignoring case and spacing, as the database compares them.
  */
 export async function addCategory(
 	db: ShopStaffDatabase,
@@ -53,7 +49,7 @@ export async function addCategory(
 		const category = await db
 			.insertInto("category")
 			.values({
-				description: name.trim(),
+				description: name,
 				shown_in_browse: false,
 				staff_favourite: false,
 				adult: false,
@@ -78,9 +74,9 @@ export type CategoryRenamed =
 	| { renamed: false; reason: "noSuchCategory" };
 
 /**
- * Renames the Category with this number, as typed without spaces at either end, on every Title
- * in it. Refused, changing nothing, on the same terms as adding one, but a change of case to its
- * own name is allowed.
+ * Renames the Category with this number, on every Title in it, to this name, cleaned up and not
+ * blank (`#/lib/categoryDetails`). Refused, changing nothing, on the same terms as adding one,
+ * but a change of case to its own name is allowed.
  */
 export async function renameCategory(
 	db: ShopStaffDatabase,
@@ -89,7 +85,7 @@ export async function renameCategory(
 	try {
 		const category = await db
 			.updateTable("category")
-			.set({ description: name.trim() })
+			.set({ description: name })
 			.where("id", "=", id)
 			.returning("id")
 			.executeTakeFirst();
@@ -154,12 +150,5 @@ function nameRefusal(error: unknown): NameRefusal | null {
 	if (!(error instanceof pg.DatabaseError)) {
 		return null;
 	}
-	switch (error.constraint) {
-		case "category_name_is_not_blank":
-			return "blankName";
-		case "category_name_is_unique":
-			return "nameTaken";
-		default:
-			return null;
-	}
+	return error.constraint === "category_name_is_unique" ? "nameTaken" : null;
 }

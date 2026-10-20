@@ -240,7 +240,7 @@ const copyStateNotChanged: Record<
  */
 function CopyState({ copy }: { copy: CopyPageData }) {
 	const router = useRouter();
-	const change = useStaffFn(changeCopyState);
+	const change = useStaffFn(changeCopyState, "Couldn't save the Copy state");
 	const [copyState, setCopyState] = useState(copy.copyState.code);
 	const [refusal, setRefusal] = useState<string | null>(null);
 	const [saving, setSaving] = useState(false);
@@ -352,7 +352,7 @@ const copyNotRemoved: Record<
 /** Removing a Copy added by mistake, after Staff confirm it in a dialog, then going to its Title. */
 function RemoveCopy({ copy }: { copy: CopyPageData }) {
 	const navigate = useNavigate();
-	const remove = useStaffFn(removeCopy);
+	const remove = useStaffFn(removeCopy, "Couldn't remove the Copy");
 	const [open, setOpen] = useState(false);
 	const [refusal, setRefusal] = useState<string | null>(null);
 	const [removing, setRemoving] = useState(false);

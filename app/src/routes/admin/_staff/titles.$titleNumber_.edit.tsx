@@ -41,7 +41,7 @@ function NoSuchTitle() {
 function EditTitle() {
 	const { title, choices } = Route.useLoaderData();
 	const navigate = useNavigate();
-	const update = useStaffFn(updateTitle);
+	const update = useStaffFn(updateTitle, "Couldn't save the Title");
 	const titlePageLink = {
 		to: "/admin/titles/$titleNumber",
 		params: { titleNumber: String(title.titleNumber) },
@@ -84,8 +84,6 @@ function EditTitle() {
 						switch (outcome.reason) {
 							case "noSuchTitle":
 								return `No Title has number ${title.titleNumber}.`;
-							case "needsMainLanguage":
-								return "It's spoken in other Languages too, so it needs a main Language.";
 							case "tmdbDidNotAnswer":
 								return "TMDB didn't answer, so nothing was saved. Try again in a moment.";
 						}
