@@ -1,7 +1,8 @@
-import { Key } from "@react95/icons/Key";
 import { createFileRoute } from "@tanstack/react-router";
 import { Button } from "#/components/ui/button";
+import { Icon } from "#/components/ui/icon";
 import { TitleBar, TitleBarText, Window } from "#/components/ui/window";
+import keyPadlockIcon from "#/icons/key_padlock.png";
 
 /** Where the admin sends anyone it won't serve: a message box in the middle of the desktop. */
 export const Route = createFileRoute("/admin/signed-out")({
@@ -16,13 +17,7 @@ function SignedOut() {
 					<TitleBarText>20th Century Flicks</TitleBarText>
 				</TitleBar>
 				<main className="flex gap-4 px-3 pt-4 pb-3">
-					<Key
-						variant="32x32_4"
-						width={48}
-						height={48}
-						aria-hidden="true"
-						className="shrink-0"
-					/>
+					<Icon src={keyPadlockIcon} large />
 					<div className="min-w-0 flex-1 space-y-3">
 						<h1 className="font-bold">Not signed in as Staff</h1>
 						<p>

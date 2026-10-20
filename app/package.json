@@ -20,7 +20,6 @@
     "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {
-    "@react95/icons": "2.6.0",
     "@tailwindcss/vite": "^4.1.18",
     "@tanstack/react-devtools": "0.10.13",
     "@tanstack/react-form": "1.33.5",

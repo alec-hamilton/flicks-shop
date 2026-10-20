@@ -1,10 +1,10 @@
-import { Forbidden } from "@react95/icons/Forbidden";
-import { InfoBubble } from "@react95/icons/InfoBubble";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import type * as React from "react";
 import { Icon } from "#/components/ui/icon";
-import warningIcon from "#/icons/warning.png";
+import errorIcon from "#/icons/msg_error.png";
+import informationIcon from "#/icons/msg_information.png";
+import smallWarningIcon from "#/icons/msg_warning_small.png";
 
 /**
  * Something Staff should read, as a Windows 95 message box says it: black text beside the box's
@@ -33,25 +33,9 @@ const alertVariants = cva(
  * Windows 98's small warning.
  */
 const alertIcons = {
-	default: (
-		<InfoBubble
-			variant="32x32_4"
-			width={48}
-			height={48}
-			aria-hidden="true"
-			className="row-span-2"
-		/>
-	),
-	destructive: (
-		<Forbidden
-			variant="32x32_4"
-			width={48}
-			height={48}
-			aria-hidden="true"
-			className="row-span-2"
-		/>
-	),
-	overdue: <Icon src={warningIcon} className="self-center" />,
+	default: <Icon src={informationIcon} large className="row-span-2" />,
+	destructive: <Icon src={errorIcon} large className="row-span-2" />,
+	overdue: <Icon src={smallWarningIcon} className="self-center" />,
 };
 
 function Alert({

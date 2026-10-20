@@ -1,8 +1,9 @@
-import { Forbidden } from "@react95/icons/Forbidden";
-import { InfoBubble } from "@react95/icons/InfoBubble";
-import { Warning } from "@react95/icons/Warning";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 import { CloseGlyph } from "#/components/ui/glyphs";
+import { Icon } from "#/components/ui/icon";
+import errorIcon from "#/icons/msg_error.png";
+import informationIcon from "#/icons/msg_information.png";
+import warningIcon from "#/icons/msg_warning.png";
 
 /**
  * Toasts as small Windows 95 windows in the corner: a title bar with a close button, and the
@@ -14,10 +15,10 @@ const Toaster = ({ ...props }: ToasterProps) => {
 			theme="light"
 			className="toaster group"
 			icons={{
-				success: <MessageIcon icon={InfoBubble} />,
-				info: <MessageIcon icon={InfoBubble} />,
-				warning: <MessageIcon icon={Warning} />,
-				error: <MessageIcon icon={Forbidden} />,
+				success: <Icon src={informationIcon} large />,
+				info: <Icon src={informationIcon} large />,
+				warning: <Icon src={warningIcon} large />,
+				error: <Icon src={errorIcon} large />,
 				close: <CloseGlyph />,
 			}}
 			toastOptions={{
@@ -35,13 +36,5 @@ const Toaster = ({ ...props }: ToasterProps) => {
 		/>
 	);
 };
-
-function MessageIcon({
-	icon: Icon,
-}: {
-	icon: typeof InfoBubble | typeof Warning | typeof Forbidden;
-}) {
-	return <Icon variant="32x32_4" width={32} height={32} aria-hidden="true" />;
-}
 
 export { Toaster };

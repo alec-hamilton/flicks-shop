@@ -1,4 +1,3 @@
-import { Mplayer10 } from "@react95/icons/Mplayer10";
 import {
 	createFileRoute,
 	Link,
@@ -20,6 +19,7 @@ import {
 	Window,
 	WindowControls,
 } from "#/components/ui/window";
+import filmIcon from "#/icons/active_movie.png";
 import calendarIcon from "#/icons/calendar.png";
 import folderIcon from "#/icons/directory_closed.png";
 import homeIcon from "#/icons/home.png";
@@ -69,13 +69,7 @@ function StaffLayout() {
 		<>
 			<Window className="h-dvh w-full max-w-[1232px]">
 				<TitleBar>
-					<Mplayer10
-						variant="16x16_4"
-						width={24}
-						height={24}
-						aria-hidden="true"
-						className="shrink-0"
-					/>
+					<Icon src={filmIcon} />
 					<TitleBarText>20th Century Flicks</TitleBarText>
 					<WindowControls />
 				</TitleBar>

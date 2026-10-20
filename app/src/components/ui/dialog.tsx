@@ -1,11 +1,12 @@
-import { Warning } from "@react95/icons/Warning";
 import { cn } from "cn";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import type * as React from "react";
 
 import { Button } from "#/components/ui/button";
 import { CloseGlyph } from "#/components/ui/glyphs";
+import { Icon } from "#/components/ui/icon";
 import { TitleBarButton } from "#/components/ui/window";
+import warningIcon from "#/icons/msg_warning.png";
 
 function Dialog({
 	...props
@@ -108,13 +109,7 @@ function DialogHeader({
 			{...props}
 		>
 			{destructive ? (
-				<Warning
-					variant="32x32_4"
-					width={48}
-					height={48}
-					aria-hidden="true"
-					className="row-span-2"
-				/>
+				<Icon src={warningIcon} large className="row-span-2" />
 			) : null}
 			{children}
 		</div>

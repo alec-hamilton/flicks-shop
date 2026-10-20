@@ -1,18 +1,32 @@
 import { cn } from "cn";
 
 /**
- * A 16-pixel Windows 98 icon from `#/icons`, saved from https://win98icons.alexmeub.com, at one
- * and a half times its size as the text is, its pixels kept square. Beside a label, so it says
- * nothing to screen readers.
+ * A Windows 98 icon from `#/icons`, saved from https://win98icons.alexmeub.com, at one and a half
+ * times its size as the text is, its pixels kept square: a 16-pixel one, or, `large`, a message
+ * box's 32-pixel one. Beside what it's for, so it says nothing to screen readers.
  */
-function Icon({ src, className }: { src: string; className?: string }) {
+function Icon({
+	src,
+	large = false,
+	className,
+}: {
+	src: string;
+	large?: boolean;
+	className?: string;
+}) {
+	const size = large ? 48 : 24;
 	return (
 		<img
 			src={src}
 			alt=""
-			width={24}
-			height={24}
-			className={cn("shrink-0 [image-rendering:pixelated]", className)}
+			width={size}
+			height={size}
+			// Sized in CSS too, as the reset's height: auto would let a flex row stretch it.
+			className={cn(
+				"shrink-0 [image-rendering:pixelated]",
+				large ? "size-12" : "size-6",
+				className,
+			)}
 		/>
 	);
 }
