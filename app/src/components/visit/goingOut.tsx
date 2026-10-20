@@ -337,7 +337,7 @@ function AlreadyOut({
 	const name = memberName(member);
 	const link = (
 		<Link
-			to="/admin/members/$memberNumber"
+			to="/members/$memberNumber"
 			params={{ memberNumber: String(member.memberNumber) }}
 			// In a tab of its own, so the visit in progress here isn't lost.
 			target="_blank"

@@ -5,7 +5,7 @@ import { TitleBar, TitleBarText, Window } from "#/components/ui/window";
 import keyPadlockIcon from "#/icons/key_padlock.png";
 
 /** Where the admin sends anyone it won't serve: a message box in the middle of the desktop. */
-export const Route = createFileRoute("/admin/signed-out")({
+export const Route = createFileRoute("/_admin/signed-out")({
 	component: SignedOut,
 });
 

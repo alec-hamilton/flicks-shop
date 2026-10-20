@@ -9,7 +9,7 @@ import {
 } from "#/server/staff/titles";
 
 /** Adding a Title, with the next Title number suggested, so a new film is in the day it arrives. */
-export const Route = createFileRoute("/admin/_staff/titles/new")({
+export const Route = createFileRoute("/_admin/_staff/titles/new")({
 	loader: async () => ({
 		suggested: await suggestedTitleNumber(),
 		choices: await titleFormChoices(),
@@ -44,7 +44,7 @@ function AddTitle() {
 				saveLabel="Add Title"
 				cancel={
 					<Button asChild variant="outline">
-						<Link to="/admin/titles">Cancel</Link>
+						<Link to="/titles">Cancel</Link>
 					</Button>
 				}
 				onSave={async (title) => {
@@ -61,7 +61,7 @@ function AddTitle() {
 						}
 					}
 					await navigate({
-						to: "/admin/titles/$titleNumber",
+						to: "/titles/$titleNumber",
 						params: { titleNumber: String(outcome.titleNumber) },
 					});
 				}}

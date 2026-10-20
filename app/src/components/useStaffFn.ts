@@ -25,7 +25,7 @@ export function useStaffFn<Args extends unknown[], Result>(
 			return await call(...args);
 		} catch (error) {
 			if (isStaffRefusal(error)) {
-				await navigate({ to: "/admin/signed-out" });
+				await navigate({ to: "/signed-out" });
 				return undefined;
 			}
 			if (failed === undefined) {

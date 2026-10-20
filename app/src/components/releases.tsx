@@ -175,7 +175,7 @@ function CopyRow({ copy }: { copy: ReleaseCopy }) {
 		<TableRow className={cn(copyState === "retired" && "text-bevel-dark")}>
 			<TableCell>
 				<Link
-					to="/admin/copies/$copyLabel"
+					to="/copies/$copyLabel"
 					params={{ copyLabel: copy.copyLabel }}
 					className="underline underline-offset-4"
 				>
@@ -194,7 +194,7 @@ function CopyRow({ copy }: { copy: ReleaseCopy }) {
 				{out ? (
 					<>
 						<Link
-							to="/admin/members/$memberNumber"
+							to="/members/$memberNumber"
 							params={{ memberNumber: String(out.member.memberNumber) }}
 							className="underline underline-offset-4"
 						>

@@ -38,7 +38,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 	// page is open, so the dialogs and drop-downs Radix puts straight in <body> have it too.
 	const admin = useRouterState({
 		select: (state) =>
-			state.matches.some((match) => match.routeId.startsWith("/admin")),
+			state.matches.some((match) => match.routeId.startsWith("/_admin")),
 	});
 	return (
 		<html lang="en-GB" className={admin ? "win95" : undefined}>

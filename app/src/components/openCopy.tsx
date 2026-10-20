@@ -16,7 +16,7 @@ export function OpenCopy({ autoFocus = false }: { autoFocus?: boolean }) {
 		defaultValues: { label: "" },
 		onSubmit: async ({ value }) => {
 			await navigate({
-				to: "/admin/copies/$copyLabel",
+				to: "/copies/$copyLabel",
 				params: { copyLabel: copyLabelTyped(value.label) },
 			});
 		},

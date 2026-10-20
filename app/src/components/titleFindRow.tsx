@@ -26,7 +26,7 @@ export function TitleFindRow({
 			<FindTitle query={query} autoFocus={autoFocus === "title"} />
 			<OpenCopy autoFocus={autoFocus === "copy"} />
 			<Button asChild>
-				<Link to="/admin/titles/new">
+				<Link to="/titles/new">
 					<Icon src={cameraIcon} />
 					Add a Title
 				</Link>
@@ -48,7 +48,7 @@ function FindTitle({
 		defaultValues: { query },
 		onSubmit: async ({ value }) => {
 			await navigate({
-				to: "/admin/titles",
+				to: "/titles",
 				search: { q: value.query.trim() },
 			});
 		},

@@ -22,7 +22,7 @@ import { titlePage } from "#/server/staff/titles";
  * Releases and their Copies, then the rest of its details, those imported with it, and who's
  * credited on it.
  */
-export const Route = createFileRoute("/admin/_staff/titles/$titleNumber")({
+export const Route = createFileRoute("/_admin/_staff/titles/$titleNumber")({
 	loader: async ({ params }) => {
 		const titleNumber = parseTitleNumber(params.titleNumber);
 		if (titleNumber === null) {
@@ -79,7 +79,7 @@ function TitlePage() {
 						</h1>
 						<Button asChild variant="outline">
 							<Link
-								to="/admin/titles/$titleNumber/edit"
+								to="/titles/$titleNumber/edit"
 								params={{ titleNumber: String(title.titleNumber) }}
 							>
 								Edit Title

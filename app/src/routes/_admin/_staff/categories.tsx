@@ -43,7 +43,7 @@ import type {
  * Every Category, by name, with how many Titles are in it, for Staff to add, rename and delete.
  * Titles are put in Categories on the Title form.
  */
-export const Route = createFileRoute("/admin/_staff/categories")({
+export const Route = createFileRoute("/_admin/_staff/categories")({
 	loader: () => categories(),
 	component: Categories,
 });

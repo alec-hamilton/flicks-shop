@@ -17,7 +17,7 @@ import { findTitle } from "#/server/staff/titles";
  * find row opens it, one match opens that Title; several are listed to pick from. Or open a Copy
  * by its Copy label, or add a new Title.
  */
-export const Route = createFileRoute("/admin/_staff/titles/")({
+export const Route = createFileRoute("/_admin/_staff/titles/")({
 	validateSearch: z.object({ q: z.string().optional() }),
 	loaderDeps: ({ search }) => ({ q: search.q }),
 	loader: async ({ deps }) => {
@@ -28,7 +28,7 @@ export const Route = createFileRoute("/admin/_staff/titles/")({
 		const search = await findTitle({ data: { query } });
 		if (search.found === "one") {
 			throw redirect({
-				to: "/admin/titles/$titleNumber",
+				to: "/titles/$titleNumber",
 				params: { titleNumber: String(search.titleNumber) },
 			});
 		}
@@ -94,7 +94,7 @@ function Matches({ query, titles }: { query: string; titles: TitleMatch[] }) {
 						<TableRow key={title.titleNumber}>
 							<TableCell className="tabular-nums">
 								<Link
-									to="/admin/titles/$titleNumber"
+									to="/titles/$titleNumber"
 									params={{ titleNumber: String(title.titleNumber) }}
 									className="font-medium underline underline-offset-4"
 								>

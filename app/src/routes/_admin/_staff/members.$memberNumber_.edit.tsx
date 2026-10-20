@@ -14,7 +14,7 @@ import { memberPage, updateMember } from "#/server/staff/members";
 
 /** Changing a Member's name, address, mobile and email. Their Member number never changes. */
 export const Route = createFileRoute(
-	"/admin/_staff/members/$memberNumber_/edit",
+	"/_admin/_staff/members/$memberNumber_/edit",
 )({
 	loader: async ({ params }) => {
 		const memberNumber = parseMemberNumber(params.memberNumber);
@@ -41,7 +41,7 @@ function EditMember() {
 	const navigate = useNavigate();
 	const update = useStaffFn(updateMember, "Couldn't save the Member");
 	const memberPageLink = {
-		to: "/admin/members/$memberNumber",
+		to: "/members/$memberNumber",
 		params: { memberNumber: String(member.memberNumber) },
 	} as const;
 

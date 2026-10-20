@@ -9,31 +9,24 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
-import { Route as AdminRouteRouteImport } from './routes/admin/route'
-import { Route as AdminStaffRouteImport } from './routes/admin/_staff'
-import { Route as AdminSignedOutRouteImport } from './routes/admin/signed-out'
-import { Route as AdminStaffIndexRouteImport } from './routes/admin/_staff/index'
-import { Route as AdminStaffCategoriesRouteImport } from './routes/admin/_staff/categories'
-import { Route as AdminStaffMissingRouteImport } from './routes/admin/_staff/missing'
-import { Route as AdminStaffOverdueRouteImport } from './routes/admin/_staff/overdue'
-import { Route as AdminStaffCopiesCopyLabelRouteImport } from './routes/admin/_staff/copies.$copyLabel'
-import { Route as AdminStaffMembersMemberNumberRouteImport } from './routes/admin/_staff/members.$memberNumber'
-import { Route as AdminStaffMembersNewRouteImport } from './routes/admin/_staff/members.new'
-import { Route as AdminStaffTitlesIndexRouteImport } from './routes/admin/_staff/titles.index'
-import { Route as AdminStaffTitlesTitleNumberRouteImport } from './routes/admin/_staff/titles.$titleNumber'
-import { Route as AdminStaffTitlesNewRouteImport } from './routes/admin/_staff/titles.new'
-import { Route as AdminStaffMembersMemberNumberEditRouteImport } from './routes/admin/_staff/members.$memberNumber_.edit'
-import { Route as AdminStaffTitlesTitleNumberEditRouteImport } from './routes/admin/_staff/titles.$titleNumber_.edit'
+import { Route as AdminRouteRouteImport } from './routes/_admin/route'
+import { Route as AdminStaffRouteImport } from './routes/_admin/_staff'
+import { Route as AdminSignedOutRouteImport } from './routes/_admin/signed-out'
+import { Route as AdminStaffIndexRouteImport } from './routes/_admin/_staff/index'
+import { Route as AdminStaffCategoriesRouteImport } from './routes/_admin/_staff/categories'
+import { Route as AdminStaffMissingRouteImport } from './routes/_admin/_staff/missing'
+import { Route as AdminStaffOverdueRouteImport } from './routes/_admin/_staff/overdue'
+import { Route as AdminStaffCopiesCopyLabelRouteImport } from './routes/_admin/_staff/copies.$copyLabel'
+import { Route as AdminStaffMembersMemberNumberRouteImport } from './routes/_admin/_staff/members.$memberNumber'
+import { Route as AdminStaffMembersNewRouteImport } from './routes/_admin/_staff/members.new'
+import { Route as AdminStaffTitlesIndexRouteImport } from './routes/_admin/_staff/titles.index'
+import { Route as AdminStaffTitlesTitleNumberRouteImport } from './routes/_admin/_staff/titles.$titleNumber'
+import { Route as AdminStaffTitlesNewRouteImport } from './routes/_admin/_staff/titles.new'
+import { Route as AdminStaffMembersMemberNumberEditRouteImport } from './routes/_admin/_staff/members.$memberNumber_.edit'
+import { Route as AdminStaffTitlesTitleNumberEditRouteImport } from './routes/_admin/_staff/titles.$titleNumber_.edit'
 
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const AdminRouteRoute = AdminRouteRouteImport.update({
-  id: '/admin',
-  path: '/admin',
+  id: '/_admin',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminStaffRoute = AdminStaffRouteImport.update({
@@ -112,227 +105,211 @@ const AdminStaffTitlesTitleNumberEditRoute =
   } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
-  '/admin': typeof AdminRouteRouteWithChildren
-  '/admin/signed-out': typeof AdminSignedOutRoute
-  '/admin/categories': typeof AdminStaffCategoriesRoute
-  '/admin/missing': typeof AdminStaffMissingRoute
-  '/admin/overdue': typeof AdminStaffOverdueRoute
-  '/admin/': typeof AdminStaffIndexRoute
-  '/admin/copies/$copyLabel': typeof AdminStaffCopiesCopyLabelRoute
-  '/admin/members/$memberNumber': typeof AdminStaffMembersMemberNumberRoute
-  '/admin/members/new': typeof AdminStaffMembersNewRoute
-  '/admin/titles/$titleNumber': typeof AdminStaffTitlesTitleNumberRoute
-  '/admin/titles/new': typeof AdminStaffTitlesNewRoute
-  '/admin/titles/': typeof AdminStaffTitlesIndexRoute
-  '/admin/members/$memberNumber/edit': typeof AdminStaffMembersMemberNumberEditRoute
-  '/admin/titles/$titleNumber/edit': typeof AdminStaffTitlesTitleNumberEditRoute
+  '/': typeof AdminStaffIndexRoute
+  '/signed-out': typeof AdminSignedOutRoute
+  '/categories': typeof AdminStaffCategoriesRoute
+  '/missing': typeof AdminStaffMissingRoute
+  '/overdue': typeof AdminStaffOverdueRoute
+  '/copies/$copyLabel': typeof AdminStaffCopiesCopyLabelRoute
+  '/members/$memberNumber': typeof AdminStaffMembersMemberNumberRoute
+  '/members/new': typeof AdminStaffMembersNewRoute
+  '/titles/$titleNumber': typeof AdminStaffTitlesTitleNumberRoute
+  '/titles/new': typeof AdminStaffTitlesNewRoute
+  '/titles/': typeof AdminStaffTitlesIndexRoute
+  '/members/$memberNumber/edit': typeof AdminStaffMembersMemberNumberEditRoute
+  '/titles/$titleNumber/edit': typeof AdminStaffTitlesTitleNumberEditRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
-  '/admin': typeof AdminStaffIndexRoute
-  '/admin/signed-out': typeof AdminSignedOutRoute
-  '/admin/categories': typeof AdminStaffCategoriesRoute
-  '/admin/missing': typeof AdminStaffMissingRoute
-  '/admin/overdue': typeof AdminStaffOverdueRoute
-  '/admin/copies/$copyLabel': typeof AdminStaffCopiesCopyLabelRoute
-  '/admin/members/$memberNumber': typeof AdminStaffMembersMemberNumberRoute
-  '/admin/members/new': typeof AdminStaffMembersNewRoute
-  '/admin/titles/$titleNumber': typeof AdminStaffTitlesTitleNumberRoute
-  '/admin/titles/new': typeof AdminStaffTitlesNewRoute
-  '/admin/titles': typeof AdminStaffTitlesIndexRoute
-  '/admin/members/$memberNumber/edit': typeof AdminStaffMembersMemberNumberEditRoute
-  '/admin/titles/$titleNumber/edit': typeof AdminStaffTitlesTitleNumberEditRoute
+  '/': typeof AdminStaffIndexRoute
+  '/signed-out': typeof AdminSignedOutRoute
+  '/categories': typeof AdminStaffCategoriesRoute
+  '/missing': typeof AdminStaffMissingRoute
+  '/overdue': typeof AdminStaffOverdueRoute
+  '/copies/$copyLabel': typeof AdminStaffCopiesCopyLabelRoute
+  '/members/$memberNumber': typeof AdminStaffMembersMemberNumberRoute
+  '/members/new': typeof AdminStaffMembersNewRoute
+  '/titles/$titleNumber': typeof AdminStaffTitlesTitleNumberRoute
+  '/titles/new': typeof AdminStaffTitlesNewRoute
+  '/titles': typeof AdminStaffTitlesIndexRoute
+  '/members/$memberNumber/edit': typeof AdminStaffMembersMemberNumberEditRoute
+  '/titles/$titleNumber/edit': typeof AdminStaffTitlesTitleNumberEditRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
-  '/admin': typeof AdminRouteRouteWithChildren
-  '/admin/_staff': typeof AdminStaffRouteWithChildren
-  '/admin/signed-out': typeof AdminSignedOutRoute
-  '/admin/_staff/categories': typeof AdminStaffCategoriesRoute
-  '/admin/_staff/missing': typeof AdminStaffMissingRoute
-  '/admin/_staff/overdue': typeof AdminStaffOverdueRoute
-  '/admin/_staff/': typeof AdminStaffIndexRoute
-  '/admin/_staff/copies/$copyLabel': typeof AdminStaffCopiesCopyLabelRoute
-  '/admin/_staff/members/$memberNumber': typeof AdminStaffMembersMemberNumberRoute
-  '/admin/_staff/members/new': typeof AdminStaffMembersNewRoute
-  '/admin/_staff/titles/$titleNumber': typeof AdminStaffTitlesTitleNumberRoute
-  '/admin/_staff/titles/new': typeof AdminStaffTitlesNewRoute
-  '/admin/_staff/titles/': typeof AdminStaffTitlesIndexRoute
-  '/admin/_staff/members/$memberNumber_/edit': typeof AdminStaffMembersMemberNumberEditRoute
-  '/admin/_staff/titles/$titleNumber_/edit': typeof AdminStaffTitlesTitleNumberEditRoute
+  '/_admin': typeof AdminRouteRouteWithChildren
+  '/_admin/_staff': typeof AdminStaffRouteWithChildren
+  '/_admin/signed-out': typeof AdminSignedOutRoute
+  '/_admin/_staff/categories': typeof AdminStaffCategoriesRoute
+  '/_admin/_staff/missing': typeof AdminStaffMissingRoute
+  '/_admin/_staff/overdue': typeof AdminStaffOverdueRoute
+  '/_admin/_staff/': typeof AdminStaffIndexRoute
+  '/_admin/_staff/copies/$copyLabel': typeof AdminStaffCopiesCopyLabelRoute
+  '/_admin/_staff/members/$memberNumber': typeof AdminStaffMembersMemberNumberRoute
+  '/_admin/_staff/members/new': typeof AdminStaffMembersNewRoute
+  '/_admin/_staff/titles/$titleNumber': typeof AdminStaffTitlesTitleNumberRoute
+  '/_admin/_staff/titles/new': typeof AdminStaffTitlesNewRoute
+  '/_admin/_staff/titles/': typeof AdminStaffTitlesIndexRoute
+  '/_admin/_staff/members/$memberNumber_/edit': typeof AdminStaffMembersMemberNumberEditRoute
+  '/_admin/_staff/titles/$titleNumber_/edit': typeof AdminStaffTitlesTitleNumberEditRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/admin'
-    | '/admin/signed-out'
-    | '/admin/categories'
-    | '/admin/missing'
-    | '/admin/overdue'
-    | '/admin/'
-    | '/admin/copies/$copyLabel'
-    | '/admin/members/$memberNumber'
-    | '/admin/members/new'
-    | '/admin/titles/$titleNumber'
-    | '/admin/titles/new'
-    | '/admin/titles/'
-    | '/admin/members/$memberNumber/edit'
-    | '/admin/titles/$titleNumber/edit'
+    | '/signed-out'
+    | '/categories'
+    | '/missing'
+    | '/overdue'
+    | '/copies/$copyLabel'
+    | '/members/$memberNumber'
+    | '/members/new'
+    | '/titles/$titleNumber'
+    | '/titles/new'
+    | '/titles/'
+    | '/members/$memberNumber/edit'
+    | '/titles/$titleNumber/edit'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/admin'
-    | '/admin/signed-out'
-    | '/admin/categories'
-    | '/admin/missing'
-    | '/admin/overdue'
-    | '/admin/copies/$copyLabel'
-    | '/admin/members/$memberNumber'
-    | '/admin/members/new'
-    | '/admin/titles/$titleNumber'
-    | '/admin/titles/new'
-    | '/admin/titles'
-    | '/admin/members/$memberNumber/edit'
-    | '/admin/titles/$titleNumber/edit'
+    | '/signed-out'
+    | '/categories'
+    | '/missing'
+    | '/overdue'
+    | '/copies/$copyLabel'
+    | '/members/$memberNumber'
+    | '/members/new'
+    | '/titles/$titleNumber'
+    | '/titles/new'
+    | '/titles'
+    | '/members/$memberNumber/edit'
+    | '/titles/$titleNumber/edit'
   id:
     | '__root__'
-    | '/'
-    | '/admin'
-    | '/admin/_staff'
-    | '/admin/signed-out'
-    | '/admin/_staff/categories'
-    | '/admin/_staff/missing'
-    | '/admin/_staff/overdue'
-    | '/admin/_staff/'
-    | '/admin/_staff/copies/$copyLabel'
-    | '/admin/_staff/members/$memberNumber'
-    | '/admin/_staff/members/new'
-    | '/admin/_staff/titles/$titleNumber'
-    | '/admin/_staff/titles/new'
-    | '/admin/_staff/titles/'
-    | '/admin/_staff/members/$memberNumber_/edit'
-    | '/admin/_staff/titles/$titleNumber_/edit'
+    | '/_admin'
+    | '/_admin/_staff'
+    | '/_admin/signed-out'
+    | '/_admin/_staff/categories'
+    | '/_admin/_staff/missing'
+    | '/_admin/_staff/overdue'
+    | '/_admin/_staff/'
+    | '/_admin/_staff/copies/$copyLabel'
+    | '/_admin/_staff/members/$memberNumber'
+    | '/_admin/_staff/members/new'
+    | '/_admin/_staff/titles/$titleNumber'
+    | '/_admin/_staff/titles/new'
+    | '/_admin/_staff/titles/'
+    | '/_admin/_staff/members/$memberNumber_/edit'
+    | '/_admin/_staff/titles/$titleNumber_/edit'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
   AdminRouteRoute: typeof AdminRouteRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
-      path: '/'
+    '/_admin': {
+      id: '/_admin'
+      path: ''
       fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/admin': {
-      id: '/admin'
-      path: '/admin'
-      fullPath: '/admin'
       preLoaderRoute: typeof AdminRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/admin/_staff': {
-      id: '/admin/_staff'
+    '/_admin/_staff': {
+      id: '/_admin/_staff'
       path: ''
-      fullPath: '/admin'
+      fullPath: '/'
       preLoaderRoute: typeof AdminStaffRouteImport
       parentRoute: typeof AdminRouteRoute
     }
-    '/admin/signed-out': {
-      id: '/admin/signed-out'
+    '/_admin/signed-out': {
+      id: '/_admin/signed-out'
       path: '/signed-out'
-      fullPath: '/admin/signed-out'
+      fullPath: '/signed-out'
       preLoaderRoute: typeof AdminSignedOutRouteImport
       parentRoute: typeof AdminRouteRoute
     }
-    '/admin/_staff/': {
-      id: '/admin/_staff/'
+    '/_admin/_staff/': {
+      id: '/_admin/_staff/'
       path: '/'
-      fullPath: '/admin/'
+      fullPath: '/'
       preLoaderRoute: typeof AdminStaffIndexRouteImport
       parentRoute: typeof AdminStaffRoute
     }
-    '/admin/_staff/categories': {
-      id: '/admin/_staff/categories'
+    '/_admin/_staff/categories': {
+      id: '/_admin/_staff/categories'
       path: '/categories'
-      fullPath: '/admin/categories'
+      fullPath: '/categories'
       preLoaderRoute: typeof AdminStaffCategoriesRouteImport
       parentRoute: typeof AdminStaffRoute
     }
-    '/admin/_staff/missing': {
-      id: '/admin/_staff/missing'
+    '/_admin/_staff/missing': {
+      id: '/_admin/_staff/missing'
       path: '/missing'
-      fullPath: '/admin/missing'
+      fullPath: '/missing'
       preLoaderRoute: typeof AdminStaffMissingRouteImport
       parentRoute: typeof AdminStaffRoute
     }
-    '/admin/_staff/overdue': {
-      id: '/admin/_staff/overdue'
+    '/_admin/_staff/overdue': {
+      id: '/_admin/_staff/overdue'
       path: '/overdue'
-      fullPath: '/admin/overdue'
+      fullPath: '/overdue'
       preLoaderRoute: typeof AdminStaffOverdueRouteImport
       parentRoute: typeof AdminStaffRoute
     }
-    '/admin/_staff/copies/$copyLabel': {
-      id: '/admin/_staff/copies/$copyLabel'
+    '/_admin/_staff/copies/$copyLabel': {
+      id: '/_admin/_staff/copies/$copyLabel'
       path: '/copies/$copyLabel'
-      fullPath: '/admin/copies/$copyLabel'
+      fullPath: '/copies/$copyLabel'
       preLoaderRoute: typeof AdminStaffCopiesCopyLabelRouteImport
       parentRoute: typeof AdminStaffRoute
     }
-    '/admin/_staff/members/$memberNumber': {
-      id: '/admin/_staff/members/$memberNumber'
+    '/_admin/_staff/members/$memberNumber': {
+      id: '/_admin/_staff/members/$memberNumber'
       path: '/members/$memberNumber'
-      fullPath: '/admin/members/$memberNumber'
+      fullPath: '/members/$memberNumber'
       preLoaderRoute: typeof AdminStaffMembersMemberNumberRouteImport
       parentRoute: typeof AdminStaffRoute
     }
-    '/admin/_staff/members/new': {
-      id: '/admin/_staff/members/new'
+    '/_admin/_staff/members/new': {
+      id: '/_admin/_staff/members/new'
       path: '/members/new'
-      fullPath: '/admin/members/new'
+      fullPath: '/members/new'
       preLoaderRoute: typeof AdminStaffMembersNewRouteImport
       parentRoute: typeof AdminStaffRoute
     }
-    '/admin/_staff/titles/': {
-      id: '/admin/_staff/titles/'
+    '/_admin/_staff/titles/': {
+      id: '/_admin/_staff/titles/'
       path: '/titles'
-      fullPath: '/admin/titles/'
+      fullPath: '/titles/'
       preLoaderRoute: typeof AdminStaffTitlesIndexRouteImport
       parentRoute: typeof AdminStaffRoute
     }
-    '/admin/_staff/titles/$titleNumber': {
-      id: '/admin/_staff/titles/$titleNumber'
+    '/_admin/_staff/titles/$titleNumber': {
+      id: '/_admin/_staff/titles/$titleNumber'
       path: '/titles/$titleNumber'
-      fullPath: '/admin/titles/$titleNumber'
+      fullPath: '/titles/$titleNumber'
       preLoaderRoute: typeof AdminStaffTitlesTitleNumberRouteImport
       parentRoute: typeof AdminStaffRoute
     }
-    '/admin/_staff/titles/new': {
-      id: '/admin/_staff/titles/new'
+    '/_admin/_staff/titles/new': {
+      id: '/_admin/_staff/titles/new'
       path: '/titles/new'
-      fullPath: '/admin/titles/new'
+      fullPath: '/titles/new'
       preLoaderRoute: typeof AdminStaffTitlesNewRouteImport
       parentRoute: typeof AdminStaffRoute
     }
-    '/admin/_staff/members/$memberNumber_/edit': {
-      id: '/admin/_staff/members/$memberNumber_/edit'
+    '/_admin/_staff/members/$memberNumber_/edit': {
+      id: '/_admin/_staff/members/$memberNumber_/edit'
       path: '/members/$memberNumber/edit'
-      fullPath: '/admin/members/$memberNumber/edit'
+      fullPath: '/members/$memberNumber/edit'
       preLoaderRoute: typeof AdminStaffMembersMemberNumberEditRouteImport
       parentRoute: typeof AdminStaffRoute
     }
-    '/admin/_staff/titles/$titleNumber_/edit': {
-      id: '/admin/_staff/titles/$titleNumber_/edit'
+    '/_admin/_staff/titles/$titleNumber_/edit': {
+      id: '/_admin/_staff/titles/$titleNumber_/edit'
       path: '/titles/$titleNumber/edit'
-      fullPath: '/admin/titles/$titleNumber/edit'
+      fullPath: '/titles/$titleNumber/edit'
       preLoaderRoute: typeof AdminStaffTitlesTitleNumberEditRouteImport
       parentRoute: typeof AdminStaffRoute
     }
@@ -389,7 +366,6 @@ const AdminRouteRouteWithChildren = AdminRouteRoute._addFileChildren(
 )
 
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
   AdminRouteRoute: AdminRouteRouteWithChildren,
 }
 export const routeTree = rootRouteImport
