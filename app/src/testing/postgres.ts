@@ -14,7 +14,10 @@ const supabaseCli = path.join(appRoot, "node_modules", ".bin", "supabase");
 /** The schema's only definition, which the app shares with the pipeline (ADR-0007). */
 const migrations = path.resolve(appRoot, "..", "supabase", "migrations");
 
-/** The image `supabase db start` runs for Postgres 17 with the pinned CLI, as the pipeline's tests use. */
+/**
+ * The image `supabase db start` runs for Postgres 17 with the pinned CLI, as the pipeline's tests
+ * use. CI pulls its own copy of it instead, so a new image needs copying: see `.github/workflows/app.yml`.
+ */
 const postgresImage = "public.ecr.aws/supabase/postgres:17.6.1.106";
 
 /**
