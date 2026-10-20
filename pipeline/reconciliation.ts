@@ -73,7 +73,7 @@ export interface Popularity {
   unattributable: number;
 }
 
-/** The Categories, and how the codes of the Title–Category links matched them. */
+/** How the codes of the Title–Category links matched the Categories. */
 export interface Categories {
   /**
    * Every legacy Title–Category link, written or not, by how its code matched a legacy Category's
@@ -81,8 +81,6 @@ export interface Categories {
    * deleted Category's code, whose link is dropped (ADR-0010), or no code: blank, 0 or -1.
    */
   linksMatched: Record<string, number>;
-  /** The names of the adult Categories. */
-  adult: string[];
 }
 
 /** The credits and Roles. */
@@ -684,15 +682,7 @@ async function categories(client: ClientBase): Promise<Categories> {
       order by rank`,
     [deletedCategoryRule]
   );
-  const { rows } = await client.query(
-    `select coalesce(array_agg(description order by description collate "C")
-                       filter (where adult), '{}') as adult
-       from public.category`
-  );
-  return {
-    linksMatched: Object.fromEntries(matched.map((r) => [r.matched, r.n])),
-    adult: rows[0].adult,
-  };
+  return { linksMatched: Object.fromEntries(matched.map((r) => [r.matched, r.n])) };
 }
 
 async function credits(client: ClientBase): Promise<Credits> {

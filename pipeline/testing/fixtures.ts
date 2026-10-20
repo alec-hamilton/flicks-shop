@@ -125,22 +125,21 @@ export function legacySpoken(
   return { id, releaseid, languageid, isprimary };
 }
 
-/** A legacy Category, shown in browse and not a staff favourite unless the row says otherwise. */
+/** A legacy Category. */
 export function legacyCategory(
   categoryid: string,
-  description: string | null = categoryid.trim(),
-  row: StagingRow = {}
+  description: string | null = categoryid.trim()
 ): StagingRow {
-  return { categoryid, description, display: 1, stafffave: false, ...row };
+  return { categoryid, description };
 }
 
-/** Categories under their legacy codes, with the adult one the old system hides from browse. */
+/** Categories under their legacy codes. */
 export const legacyCategories: StagingRow[] = [
   legacyCategory("AA ", "Action/Adventure"),
-  legacyCategory("AH ", "Art House", { stafffave: null }),
+  legacyCategory("AH ", "Art House"),
   legacyCategory("DR", "Drama"),
   legacyCategory("WA", "War"),
-  legacyCategory("SC ", "Soft Core", { display: 0 }),
+  legacyCategory("SC ", "Soft Core"),
 ];
 
 /** A legacy Title–Category link (`TitleCategory`), at its place in the Title's order. */
@@ -151,11 +150,6 @@ export function legacyTitleCategory(
   categoryrank: number | null = null
 ): StagingRow {
   return { id, titleid, categoryid, categoryrank };
-}
-
-/** The legacy Setting listing the adult category codes, comma-separated. */
-export function legacyAdultCategoryList(value: string): StagingRow {
-  return { id: "PornCategoryList", value };
 }
 
 export function legacyCountry(

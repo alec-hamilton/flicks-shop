@@ -374,12 +374,7 @@ export async function testShop(): Promise<TestShop> {
 			}
 			return await db
 				.insertInto("category")
-				.values({
-					description: name,
-					shown_in_browse: true,
-					staff_favourite: false,
-					adult: false,
-				})
+				.values({ description: name })
 				.returning("id")
 				.executeTakeFirstOrThrow();
 		},

@@ -1,20 +1,4 @@
--- Category: legacy.category -> public.category, with the adult flags from legacy.setting. Then
--- the Categories of each Title.
-
--- legacy.setting holds only the Setting listing the adult category codes, comma-separated
--- (SC and TC in the October 2026 backup). Codes are normalised as Category codes are. A deleted
--- Category's code, such as TC, sets nothing.
-create temp table adult_category_code on commit drop as
-select distinct pg_temp.clean_code(code) as code
-  from legacy.setting s
- cross join unnest(string_to_array(s.value, ',')) code
- where pg_temp.clean_code(code) is not null;
-
-insert into pipeline.dropped_row (source_table, source_key, rule, source_row)
-select 'legacy.setting', s.id, 'The adult category list sets Categories'' adult flags',
-       to_jsonb(s)
-  from legacy.setting s
- order by s.id collate "C";
+-- Category: legacy.category -> public.category. Then the Categories of each Title.
 
 -- Codes are trimmed and uppercased. Legacy codes that only differed by case or trailing spaces
 -- (one row in SQL Server's eyes) collapse into one Category. The row whose code was already
@@ -31,10 +15,6 @@ with cleaned as (
     pg_temp.clean_code(s.categoryid) as code,
     pg_temp.clean_text(s.description) as description,
     lower(regexp_replace(pg_temp.clean_text(s.description), ' +', ' ', 'g')) as name_key,
-    -- The old site's browse list shows the Categories with Display 1.
-    coalesce(s.display = 1, false) as shown_in_browse,
-    -- The old system only counts a flag that is set.
-    coalesce(s.stafffave, false) as staff_favourite,
     row_number() over (
       partition by pg_temp.clean_code(s.categoryid)
       order by s.categoryid = pg_temp.clean_code(s.categoryid) desc,
@@ -82,12 +62,10 @@ select row_number() over (order by code collate "C")::integer as id, c.*
   from category_candidate c
  where code is not null and rank = 1 and name_problem is null;
 
-insert into public.category (id, description, shown_in_browse, staff_favourite, adult)
-select
-  id, description, shown_in_browse, staff_favourite,
-  code in (select code from adult_category_code)
-from category_written
-order by id;
+insert into public.category (id, description)
+select id, description
+  from category_written
+ order by id;
 
 insert into pipeline.category_old_code (category_id, old_code)
 select id, code

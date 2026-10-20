@@ -38,8 +38,8 @@ export type CategoryAdded =
 
 /**
  * Adds a Category with this name, cleaned up and not blank (`#/lib/categoryDetails`), in no
- * Titles, and with none of the flags the old system's Categories carry. Refused, adding nothing,
- * if another Category has the name, ignoring case and spacing, as the database compares them.
+ * Titles. Refused, adding nothing, if another Category has the name, ignoring case and spacing,
+ * as the database compares them.
  */
 export async function addCategory(
 	db: ShopStaffDatabase,
@@ -48,12 +48,7 @@ export async function addCategory(
 	try {
 		const category = await db
 			.insertInto("category")
-			.values({
-				description: name,
-				shown_in_browse: false,
-				staff_favourite: false,
-				adult: false,
-			})
+			.values({ description: name })
 			.returning("id")
 			.executeTakeFirstOrThrow();
 		return { added: true, id: category.id };

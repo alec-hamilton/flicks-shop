@@ -29,7 +29,6 @@ const expectedAccess: Record<string, "read" | "none"> = {
   "legacy.rent": "none",
   "legacy.rental": "none",
   "legacy.role": "none",
-  "legacy.setting": "none",
   "legacy.spoken": "none",
   "legacy.status": "none",
   "legacy.title": "none",

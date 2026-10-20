@@ -102,14 +102,12 @@ function formatPopularity(popularity: Popularity): string[] {
   ];
 }
 
-function formatCategories(categories: Categories): string[] {
-  const { linksMatched, adult } = categories;
+function formatCategories({ linksMatched }: Categories): string[] {
   return [
     "  Title–Category links by how their code matched a Category",
     ...Object.entries(linksMatched).map(
       ([matched, n]) => `    ${formatCount(n)}: ${matched}`
     ),
-    `  Adult Categories: ${adult.length > 0 ? adult.join(", ") : "none"}`,
   ];
 }
 
