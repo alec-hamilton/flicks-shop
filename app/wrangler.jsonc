@@ -7,20 +7,25 @@
 	// Only the admin's own hostname, which Cloudflare Access protects whole (ADR-0005).
 	"workers_dev": false,
 	"preview_urls": false,
+	"routes": [{ "pattern": "admin.20thcenturyflicks.co.uk", "custom_domain": true }],
 	"hyperdrive": [
 		{
-			// The shop_staff connection. Its config has caching off, so Staff never see stale
-			// Rentals: create it once the London project exists (ADR-0006) with
-			//   npx wrangler hyperdrive create flicks-shop-staff --caching-disabled \
-			//     --connection-string="postgresql://shop_staff:<password>@<London pooler>/postgres"
-			// and put its id here. In development, CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_SHOP_STAFF_DB
-			// in app/.env connects straight to the dev target instead.
+			// The shop_staff connection to the London project, flicks-shop-staff, with caching off
+			// so Staff never see stale Rentals. In development,
+			// CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_SHOP_STAFF_DB in app/.env connects
+			// straight to the dev target instead.
 			"binding": "SHOP_STAFF_DB",
-			"id": "00000000000000000000000000000000"
+			"id": "871734800fa74b22ae98dcae0a687642"
 		}
-	]
-	// Set at the first deploy, from the admin's Access application:
-	// "vars": { "CF_ACCESS_TEAM_DOMAIN": "https://<team>.cloudflareaccess.com", "CF_ACCESS_AUD": "<AUD tag>" }
-	// and TMDB's API Read Access Token, which the Title form's TMDB lookup searches with, as a secret:
+		// catalogue_reader's config, flicks-shop-catalogue (4647f50d11214bbd8e78ce52e0b5f63d), also
+		// with caching off, is bound when the public website moves in.
+	],
+	// The admin's Access application, whose tokens the staffFn middleware checks. app/.dev.vars
+	// blanks both, so the dev server, with no Access in front, signs in locally.
+	"vars": {
+		"CF_ACCESS_TEAM_DOMAIN": "https://20thcenturyflicks.cloudflareaccess.com",
+		"CF_ACCESS_AUD": "ffcb5d6a78b6b1d1eb2f3f8d236c1b78dc2894715b06132ce5bbd3fa5c2ccf28"
+	}
+	// TMDB's API Read Access Token, which the Title form's TMDB lookup searches with, is a secret:
 	//   npx wrangler secret put TMDB_READ_ACCESS_TOKEN
 }

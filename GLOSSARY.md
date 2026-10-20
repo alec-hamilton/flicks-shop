@@ -11,8 +11,8 @@ A film, independent of format. The public catalogue lists Titles.
 _Avoid_: Movie, film, game
 
 **Title number**:
-The shop's permanent number for a Title. It is part of every Copy label and of the Title's public web address.
-_Avoid_: Movie number, Flicks ID, TitleID
+The shop's permanent number for a Title. It is part of every Copy label and of the Title's public web address. The shop never gives a new Title a number that a Title, Copy label or Rental has ever carried, even if the old system has since dropped it.
+_Avoid_: Movie number, Flicks ID, TitleID, Title ID
 
 **Certificate**:
 The UK age rating a Title carries: U, Uc, PG, 12, 15, 18, or E for a Title exempt from classification. Every Title has one.
