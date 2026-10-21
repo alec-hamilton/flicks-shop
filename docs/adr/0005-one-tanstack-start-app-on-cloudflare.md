@@ -17,12 +17,10 @@ After the migration, the shop needs an admin to replace the ColdFusion system: S
   - `catalogue_reader` is granted `anon`, so it sees exactly what the Data API shows anonymous users.
   - `shop_staff` can reach the Member schema and write to the catalogue.
   - A migration defines both roles and their passwords stay out of git. The access test covers both.
-  - Each role has its own Hyperdrive config. Caching is off for `shop_staff`, so Staff never see stale Rental state.
-- **Public pages are rendered on request and cached at Cloudflare's edge** (ADR-0011).
-  - Workers Cache keeps each page. Browsers never cache pages, because a purge couldn't reach them.
-  - A Staff change purges the public Worker's cache once its transaction commits.
-  - Hyperdrive caching stays off on both roles, so the edge is the only cache to purge.
-  - Every visitor gets the same cached HTML, so anything personal is filled in by the browser. Whether a Copy is Out is the same for everyone, so it is part of the page.
+  - Each role has its own Hyperdrive config. Caching is off for `shop_staff`, so Staff never see stale Rental state. It is on for `catalogue_reader`, whose results last up to a minute (ADR-0011).
+- **Public pages are rendered on every request,** on a Worker of their own (ADR-0011).
+  - Hyperdrive's query cache, on for `catalogue_reader` only, shields Postgres from repeated reads. A Staff change shows within a minute, with nothing to purge.
+  - Every visitor gets the same page, so anything personal is filled in by the browser. Whether a Copy is Out is the same for everyone, so it is part of the page.
 - **Every Staff server function is built from one `staffFn` factory.** Its middleware:
   - verifies the Cloudflare Access token's signature and audience
   - refuses the request unless the email belongs to an active Staff member.
