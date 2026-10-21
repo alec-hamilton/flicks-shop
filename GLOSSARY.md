@@ -103,11 +103,11 @@ A Copy kept off the public catalogue, though the shop still has it.
 _Avoid_: Timecode
 
 **Publicly visible**:
-A Title is publicly visible when it has at least one in-stock Copy that isn't hidden: the shop can rent it to anyone.
+A Title is publicly visible when it has at least one in-stock Copy that isn't hidden, whether that Copy is On the shelf or Out: the shop can rent it to anyone.
 _Avoid_: Available, active
 
 **New to rent**:
-A publicly visible Title the shop recently bought a Copy of, counting only the Copies that make it visible. How recently is the website's choice.
+One of the 15 publicly visible Titles the shop most recently bought a Copy of, counting only the Copies that make a Title visible.
 _Avoid_: New release, is new
 
 **All-time rental count**:
@@ -115,12 +115,16 @@ How many Rentals a Title has had, on any of its Copies, across the shop's whole 
 _Avoid_: Rental counter, hire count
 
 **News item**:
-A piece of the shop's news the website shows, optionally with a button linking elsewhere.
+A piece of the shop's news, optionally with a button linking elsewhere. The website shows the newest, so Staff change the news by adding a News item, never by editing or deleting one.
 _Avoid_: Post, announcement
 
 **Featured item**:
-A text blurb the website features, such as the line above its featured films. It is text only, not a link to a Title.
+A text blurb the website shows above its Featured Titles. It is text only. Like News items, the newest is shown, and Staff change it by adding a new one.
 _Avoid_: Featured movie, strapline
+
+**Featured Title**:
+A Title Staff pick for the website's home page, in the order they set. It is shown only while it is publicly visible.
+_Avoid_: Featured film, fave, staff pick
 
 ### Shop
 
@@ -159,6 +163,10 @@ _Avoid_: Lost, written off
 **Out**:
 A Copy is Out when it has a Rental that hasn't ended: not yet returned, and not Never returned.
 _Avoid_: On hire
+
+**On the shelf**:
+A Copy is On the shelf when it is in stock and not Out, so the shop could hand it over now.
+_Avoid_: Available, in, on hand
 
 **Due date**:
 The day a Rental's Copy should be back. It starts as the day the Copy went out plus the Release's loan period, and Staff can move it.
