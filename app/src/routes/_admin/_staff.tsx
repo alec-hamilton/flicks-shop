@@ -99,6 +99,13 @@ function StaffLayout() {
 						Categories
 					</NavItem>
 					<NavItem
+						to="/takings/{-$year}/{-$month}/{-$day}"
+						icon={calculatorIcon}
+						current={under("/takings")}
+					>
+						Takings
+					</NavItem>
+					<NavItem
 						to="/overdue"
 						icon={calendarIcon}
 						current={under("/overdue")}
@@ -114,13 +121,6 @@ function StaffLayout() {
 						count={counts?.missing}
 					>
 						Missing
-					</NavItem>
-					<NavItem
-						to="/takings/{-$year}/{-$month}/{-$day}"
-						icon={calculatorIcon}
-						current={under("/takings")}
-					>
-						Takings
 					</NavItem>
 					<div className="ml-auto">
 						<OptionsMenu />
