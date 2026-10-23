@@ -20,6 +20,7 @@ import {
 	WindowControls,
 } from "#/components/ui/window";
 import filmIcon from "#/icons/active_movie.png";
+import calculatorIcon from "#/icons/calculator.png";
 import calendarIcon from "#/icons/calendar.png";
 import folderIcon from "#/icons/directory_closed.png";
 import homeIcon from "#/icons/home.png";
@@ -114,6 +115,13 @@ function StaffLayout() {
 					>
 						Missing
 					</NavItem>
+					<NavItem
+						to="/takings/{-$year}/{-$month}/{-$day}"
+						icon={calculatorIcon}
+						current={under("/takings")}
+					>
+						Takings
+					</NavItem>
 					<div className="ml-auto">
 						<OptionsMenu />
 					</div>
@@ -148,7 +156,13 @@ function NavItem({
 	countClassName,
 	children,
 }: {
-	to: "/" | "/titles" | "/categories" | "/overdue" | "/missing";
+	to:
+		| "/"
+		| "/titles"
+		| "/categories"
+		| "/overdue"
+		| "/missing"
+		| "/takings/{-$year}/{-$month}/{-$day}";
 	/** The page's icon, a 16-pixel image. */
 	icon: string;
 	current: boolean;
