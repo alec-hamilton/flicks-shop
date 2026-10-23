@@ -38,6 +38,8 @@ type GlyphProps = Omit<React.ComponentProps<typeof Glyph>, "rows">;
 
 const ARROW_DOWN = ["#######", ".#####.", "..###..", "...#..."];
 const ARROW_UP = [...ARROW_DOWN].reverse();
+const ARROW_LEFT = ["...#", "..##", ".###", "####", ".###", "..##", "...#"];
+const ARROW_RIGHT = ARROW_LEFT.map((row) => [...row].reverse().join(""));
 const CHECK = [
 	"......#",
 	".....##",
@@ -95,6 +97,16 @@ function ArrowDownGlyph(props: GlyphProps) {
 
 function ArrowUpGlyph(props: GlyphProps) {
 	return <Glyph rows={ARROW_UP} {...props} />;
+}
+
+/** A Previous button's arrow, as a scroll bar's left button has it. */
+function ArrowLeftGlyph(props: GlyphProps) {
+	return <Glyph rows={ARROW_LEFT} {...props} />;
+}
+
+/** A Next button's arrow, as a scroll bar's right button has it. */
+function ArrowRightGlyph(props: GlyphProps) {
+	return <Glyph rows={ARROW_RIGHT} {...props} />;
 }
 
 /** A ticked checkbox's tick, and the one beside a picked item in a list. */
@@ -228,6 +240,8 @@ function RadioGlyph(props: React.ComponentProps<"svg">) {
 
 export {
 	ArrowDownGlyph,
+	ArrowLeftGlyph,
+	ArrowRightGlyph,
 	ArrowUpGlyph,
 	CheckGlyph,
 	CloseGlyph,

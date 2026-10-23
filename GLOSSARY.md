@@ -144,6 +144,14 @@ _Avoid_: Account, credit
 One charge, payment or adjustment on a Member's Balance, or the opening entry that carried their Balance over from the old system.
 _Avoid_: Transaction, till line
 
+**Payment**:
+Money a Member pays the shop, at the counter or by topping up online, which raises their Balance. A refund is a payment given back, which lowers it.
+_Avoid_: Transaction, till payment
+
+**Takings**:
+What Members paid the shop over a period: the sum of their Payments, less refunds. Charges and adjustments aren't Takings, since no money changes hands.
+_Avoid_: Income, revenue, sales
+
 **Special terms**:
 A Member's own rental price, which replaces the Release's price whenever they rent.
 _Avoid_: SpecTerms, discount

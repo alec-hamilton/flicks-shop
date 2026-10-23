@@ -1,4 +1,5 @@
 import type { Balance } from "#/lib/balance";
+import { kindOf, type Period } from "#/lib/period";
 import type { ReleaseTerms } from "#/lib/releaseTerms";
 
 const pounds = new Intl.NumberFormat("en-GB", {
@@ -52,6 +53,24 @@ const day = new Intl.DateTimeFormat("en-GB", {
 /** A day given as YYYY-MM-DD, as Staff read it: Sat, 17 Oct 2026, whatever the browser's time zone. */
 export function formatDay(isoDay: string): string {
 	return day.format(new Date(`${isoDay}T00:00:00Z`));
+}
+
+const monthOfYear = new Intl.DateTimeFormat("en-GB", {
+	month: "long",
+	year: "numeric",
+	timeZone: "UTC",
+});
+
+/** A year, a month or a day, as Staff read it: 2026, October 2026, or Fri, 23 Oct 2026. */
+export function formatPeriod(period: Period): string {
+	switch (kindOf(period)) {
+		case "year":
+			return period;
+		case "month":
+			return monthOfYear.format(new Date(`${period}-01T00:00:00Z`));
+		case "day":
+			return formatDay(period);
+	}
 }
 
 const shortDay = new Intl.DateTimeFormat("en-GB", {

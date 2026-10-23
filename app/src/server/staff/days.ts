@@ -27,6 +27,11 @@ export function dayInBristolOf(column: string): RawBuilder<string | null> {
 	>`(${sql.ref(column)} at time zone 'Europe/London')::date`;
 }
 
+/** The time of day a column's moment falls at in Bristol, as HH:MM on the 24-hour clock. */
+export function timeInBristolOf(column: string): RawBuilder<string> {
+	return sql<string>`to_char(${sql.ref(column)} at time zone 'Europe/London', 'HH24:MI')`;
+}
+
 /** The day some days after a day, both as YYYY-MM-DD. */
 export function daysAfter(day: string, days: number): string {
 	// Days as YYYY-MM-DD parse as midnight UTC, which has no summer time to skip a day over.
