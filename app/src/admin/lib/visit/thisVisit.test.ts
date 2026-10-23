@@ -112,6 +112,7 @@ describe("what a visit comes to", () => {
 				returns: [{ copyLabel: "1234-XH", refusal: { refused: "notOut" } }],
 				neverReturned: [],
 				rentals: [],
+				noteChanges: [],
 			},
 		},
 	).returns;
@@ -150,6 +151,7 @@ describe("what a visit comes to", () => {
 						{ copyLabel: "1234-XB", refusal: { refused: "notOut" } },
 					],
 					rentals: [],
+					noteChanges: [],
 				},
 			},
 			// £4.00 by the rule, and £3.00.
@@ -251,6 +253,7 @@ describe("what confirming a visit sends", () => {
 					note: "Case cracked. JB",
 				},
 			],
+			noteChanges: [],
 		});
 	});
 

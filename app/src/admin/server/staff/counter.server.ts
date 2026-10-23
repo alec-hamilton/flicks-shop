@@ -94,6 +94,15 @@ export type Visit = {
 		| undefined;
 	/** What Staff wrote about the Member, with their initials, if anything. */
 	memberNote?: string | undefined;
+	/** The changes Staff made to the Member's own notes, at most one to each. */
+	noteChanges: {
+		/** The note's identity, as the Member's page has it. */
+		noteId: number;
+		/** Its text as Staff saw it. */
+		seenText: string;
+		/** The text Staff typed in its place, or null to delete it. */
+		newText: string | null;
+	}[];
 };
 
 /** The Copy states Staff can give the Copy of a Rental they end as Never returned. */
@@ -107,16 +116,17 @@ export type VisitConfirmed =
 			balance: Balance;
 	  }
 	/**
-	 * Nothing of it was recorded, since these of its Rentals, returns and Never returned endings
-	 * were refused.
+	 * Nothing of it was recorded, since these of its Rentals, returns, Never returned endings and
+	 * note changes were refused.
 	 */
 	| { confirmed: false; refusals: VisitRefusals };
 
-/** The Rentals, returns and Never returned endings of a visit that were refused. */
+/** The Rentals, returns, Never returned endings and note changes of a visit that were refused. */
 export type VisitRefusals = {
 	rentals: LineRefused[];
 	returns: ReturnRefused[];
 	neverReturned: NeverReturnedRefused[];
+	noteChanges: NoteChangeRefused[];
 };
 
 /** A line of a visit that was refused, by its Copy label, and why. */
@@ -152,6 +162,22 @@ export type NeverReturnedRefusal =
 	 */
 	{ refused: "notOut" };
 
+/** A change to one of the Member's notes that was refused, by the note's identity, and why. */
+export type NoteChangeRefused = {
+	noteId: number;
+	refusal: NoteChangeRefusal;
+};
+
+/** Why a change to a note can't be recorded. */
+export type NoteChangeRefusal =
+	/**
+	 * It isn't one of the Member's notes: it was deleted since, or it's another Member's, or a
+	 * Rental's or a Copy's.
+	 */
+	| { refused: "gone" }
+	/** Its text isn't what Staff saw: it was edited since. */
+	| { refused: "changed" };
+
 /** Rolls a visit back, since some of it was refused. */
 class VisitRefused extends Error {
 	constructor(readonly refusals: VisitRefusals) {
@@ -163,9 +189,9 @@ class VisitRefused extends Error {
  * Records a visit, at `now`, all of it or none of it: each return, with its Overdue fee; each
  * Never returned ending, with its charge; each Rental Out from now, with the price and Due date
  * Staff agreed and its Release's overdue rate as it is now, and its price charged to the Member's
- * Balance; then the adjustment, the payment and the note about the Member. If any return, ending
- * or line is refused, nothing is recorded, and each refused one says why. Null, recording nothing,
- * if no Member has the Member number.
+ * Balance; each change to the Member's notes; then the adjustment, the payment and the note about
+ * the Member. If any return, ending, line or note change is refused, nothing is recorded, and each
+ * refused one says why. Null, recording nothing, if no Member has the Member number.
  */
 export async function confirmVisit(
 	db: ShopStaffDatabase,
@@ -182,6 +208,7 @@ export async function confirmVisit(
 				rentals: [],
 				returns: [],
 				neverReturned: [],
+				noteChanges: [],
 			};
 			// Returns first, so a Copy brought back can go out again in the same visit.
 			for (const ret of visit.returns) {
@@ -202,10 +229,17 @@ export async function confirmVisit(
 					refusals.rentals.push({ copyLabel: line.copyLabel, refusal });
 				}
 			}
+			for (const change of visit.noteChanges) {
+				const refusal = await changeNote(trx, memberId, change, now);
+				if (refusal) {
+					refusals.noteChanges.push({ noteId: change.noteId, refusal });
+				}
+			}
 			if (
 				refusals.rentals.length > 0 ||
 				refusals.returns.length > 0 ||
-				refusals.neverReturned.length > 0
+				refusals.neverReturned.length > 0 ||
+				refusals.noteChanges.length > 0
 			) {
 				throw new VisitRefused(refusals);
 			}
@@ -425,6 +459,43 @@ async function lockCopy(trx: ShopStaffDatabase, label: string): Promise<void> {
 		.where("label", "=", label)
 		.forUpdate()
 		.execute();
+}
+
+/**
+ * Gives one of the Member's notes the text Staff typed in its place, trimmed, as edited at `now`,
+ * or deletes it, leaving nothing of it (ADR-0012), unless it's refused. It locks the note first,
+ * so what's read includes whatever another visit recorded while waiting for it. In a transaction,
+ * which a refusal rolls back.
+ */
+async function changeNote(
+	trx: ShopStaffDatabase,
+	memberId: number,
+	change: Visit["noteChanges"][number],
+	now: Date,
+): Promise<NoteChangeRefusal | null> {
+	const note = await trx
+		.selectFrom("shop.note")
+		.select("text")
+		.where("id", "=", change.noteId)
+		.where("member_id", "=", memberId)
+		.forUpdate()
+		.executeTakeFirst();
+	if (!note) {
+		return { refused: "gone" };
+	}
+	if (note.text !== change.seenText) {
+		return { refused: "changed" };
+	}
+	if (change.newText === null) {
+		await trx.deleteFrom("shop.note").where("id", "=", change.noteId).execute();
+	} else {
+		await trx
+			.updateTable("shop.note")
+			.set({ text: change.newText.trim(), edited_at: now })
+			.where("id", "=", change.noteId)
+			.execute();
+	}
+	return null;
 }
 
 /**

@@ -24,6 +24,7 @@ import {
 	formatDay,
 	formatPence,
 	formatPenceChange,
+	formatShortDay,
 } from "#/admin/lib/format";
 import {
 	lineRefusal,
@@ -35,8 +36,9 @@ import type { VisitHere } from "../useVisit";
 
 /**
  * What the visit comes to: the Member's Balance before it, what each kind of thing in it adds to
- * what they owe or takes off, and their Balance after it, then Confirm, which opens what to settle
- * with the Member first, with why it can't be confirmed yet or why confirming was refused.
+ * what they owe or takes off, and their Balance after it, then the changes it makes to the
+ * Member's notes, then Confirm, which opens what to settle with the Member first, with why it can't
+ * be confirmed yet or why confirming was refused.
  */
 export function ThisVisit({
 	visit,
@@ -46,7 +48,7 @@ export function ThisVisit({
 }: {
 	visit: VisitTotalled &
 		VisitToSettle &
-		Pick<VisitHere, "anyRefused" | "ready">;
+		Pick<VisitHere, "anyRefused" | "ready" | "notesToChange">;
 	/** The Member's Balance before the visit. */
 	balance: Balance;
 	/** Why confirming was refused, if it just was. */
@@ -62,7 +64,8 @@ export function ThisVisit({
 		visit.lines.length === 0 &&
 		visit.paymentPence === 0 &&
 		visit.adjustment === null &&
-		visit.memberNote.trim() === "";
+		visit.memberNote.trim() === "" &&
+		visit.notesToChange.length === 0;
 
 	return (
 		<Card>
@@ -95,6 +98,13 @@ export function ThisVisit({
 						</div>
 					</dl>
 				</div>
+				{visit.notesToChange.length > 0 ? (
+					<ul className="space-y-1 text-sm">
+						{visit.notesToChange.map((change) => (
+							<li key={change.noteId}>{noteChangeText(change)}</li>
+						))}
+					</ul>
+				) : null}
 				{otherMembers ? (
 					<p className="text-sm text-muted-foreground">{otherMembers}</p>
 				) : null}
@@ -359,4 +369,15 @@ function whatTheVisitComesTo(visit: VisitTotalled): {
 				? `Also ${count(othersFees, "Overdue fee", "Overdue fees")} of ${formatPence(visit.otherMembersFeesPence)} on ${othersFees === 1 ? "another Member's Balance" : "other Members' Balances"}.`
 				: null,
 	};
+}
+
+/**
+ * A change to one of the Member's notes, as This visit lists it: by the day the note was written,
+ * not its text, which is beside it. "Delete the note of 12 Mar 2025".
+ */
+function noteChangeText({
+	deleting,
+	writtenDate,
+}: VisitHere["notesToChange"][number]): string {
+	return `${deleting ? "Delete" : "Change"} ${writtenDate ? `the note of ${formatShortDay(writtenDate)}` : "a note of unknown date"}`;
 }

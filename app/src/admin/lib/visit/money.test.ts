@@ -30,6 +30,7 @@ describe("a payment", () => {
 			neverReturned: [],
 			rentals: [],
 			payment: { amountPence: 500, note: "Online top-up, 14 Oct. JB" },
+			noteChanges: [],
 		});
 	});
 
@@ -195,6 +196,7 @@ describe("an adjustment added to the visit", () => {
 			neverReturned: [],
 			rentals: [],
 			adjustment,
+			noteChanges: [],
 		});
 		expect(summaryOf(removed).ready).toBe(false);
 		expect(
@@ -281,6 +283,7 @@ describe("a note about the Member", () => {
 			neverReturned: [],
 			rentals: [],
 			memberNote: "Moving house in November: check the address. JB",
+			noteChanges: [],
 		});
 	});
 
@@ -338,6 +341,7 @@ describe("confirming money and a note", () => {
 				returns: [],
 				neverReturned: [],
 				rentals: [{ copyLabel: "1234-XA", refusal: damaged }],
+				noteChanges: [],
 			},
 		});
 

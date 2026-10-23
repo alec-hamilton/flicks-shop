@@ -413,22 +413,26 @@ describe("the Member page", () => {
 		});
 	});
 
-	test("lists the notes about the Member, newest first, then those whose date isn't known", async () => {
+	test("lists the notes about the Member, newest first, then those whose date isn't known, each with its identity and the day it was last edited, if ever", async () => {
 		const shop = await testShop();
 		const member = await shop.member({ member_number: 4411 });
 		const someoneElse = await shop.member({ member_number: 4412 });
-		await shop.note(
+		const bluRay = await shop.note(
 			{ member },
 			{
 				text: "Prefers Blu-ray. JT",
 				created_at: new Date("2019-05-04T12:00:00Z"),
 			},
 		);
-		await shop.note(
+		const cardLost = await shop.note(
 			{ member },
-			{ text: "Card lost, new one given.", created_at: null },
+			{
+				text: "Card lost, new one given. Edit: found it. JT",
+				created_at: null,
+				edited_at: new Date("2026-10-14T23:30:00Z"),
+			},
 		);
-		await shop.note(
+		const movedHouse = await shop.note(
 			{ member },
 			{
 				text: "Moved house, address changed. AB",
@@ -447,9 +451,24 @@ describe("the Member page", () => {
 		);
 
 		expect(page?.notes).toEqual([
-			{ text: "Moved house, address changed. AB", writtenDate: "2026-10-15" },
-			{ text: "Prefers Blu-ray. JT", writtenDate: "2019-05-04" },
-			{ text: "Card lost, new one given.", writtenDate: null },
+			{
+				id: movedHouse.id,
+				text: "Moved house, address changed. AB",
+				writtenDate: "2026-10-15",
+				editedDate: null,
+			},
+			{
+				id: bluRay.id,
+				text: "Prefers Blu-ray. JT",
+				writtenDate: "2019-05-04",
+				editedDate: null,
+			},
+			{
+				id: cardLost.id,
+				text: "Card lost, new one given. Edit: found it. JT",
+				writtenDate: null,
+				editedDate: "2026-10-15",
+			},
 		]);
 	});
 
@@ -533,7 +552,7 @@ describe("the Member page", () => {
 			memberPage({ data: { memberNumber: 4411 } }),
 		);
 
-		expect(page?.notes).toEqual([
+		expect(page?.notes).toMatchObject([
 			{ text: "Owes for a lost case.", writtenDate: "2004-01-10" },
 		]);
 	});

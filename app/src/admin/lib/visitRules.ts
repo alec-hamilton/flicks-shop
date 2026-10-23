@@ -61,3 +61,11 @@ export function noteHasAmount(
 ): boolean {
 	return amountPence !== 0 || (note ?? "").trim() === "";
 }
+
+/**
+ * Whether a note's text has more than spaces: one edited to nothing is deleted instead, so Staff
+ * see it listed as a deletion.
+ */
+export function noteHasText(text: string): boolean {
+	return text.trim() !== "";
+}

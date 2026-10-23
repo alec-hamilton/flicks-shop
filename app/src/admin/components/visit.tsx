@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import {
 	Card,
 	CardDescription,
@@ -13,11 +13,13 @@ import {
 	returnedDateProblem,
 } from "#/admin/lib/visit";
 import type { CopyOut } from "#/admin/server/staff/memberDirectory.server";
+import type { MemberNote } from "#/admin/server/staff/notes.server";
 import { useVisit } from "./useVisit";
 import { NeverReturnedRow, OutNowRow, ReturnRow } from "./visit/comingBack";
 import { Count } from "./visit/count";
 import { GoingOut } from "./visit/goingOut";
 import { Money } from "./visit/money";
+import { Notes } from "./visit/notes";
 import { RentOut } from "./visit/rentOut";
 import { ThisVisit } from "./visit/thisVisit";
 
@@ -25,9 +27,9 @@ import { ThisVisit } from "./visit/thisVisit";
  * A Member's visit to the counter: Staff type the labels of the Copies they're renting, tick the
  * Copies Out they brought back, end the Rentals of any the shop has stopped expecting back as
  * Never returned, check each return's day and Overdue fee and each line's price and Due date with
- * them, take a payment, add an adjustment or a note about the Member, and confirm once
- * (`useVisit`). In two columns from wide screens up: what the visit does on the left, and on the
- * right the Copies Out to tick, the Member's notes and what the visit comes to.
+ * them, take a payment, add an adjustment or a note about the Member, edit or delete their notes,
+ * and confirm once (`useVisit`). In two columns from wide screens up: what the visit does on the
+ * left, and on the right the Copies Out to tick, the Member's notes and what the visit comes to.
  */
 export function Visit({
 	memberNumber,
@@ -46,8 +48,8 @@ export function Visit({
 	returning: CopyOut | undefined;
 	/** The Member's Balance, as their page has it. */
 	balance: Balance;
-	/** The Member's notes, as a Card, shown between the Copies Out and what the visit comes to. */
-	notes: ReactNode;
+	/** The Member's notes, as their page has them. */
+	notes: MemberNote[];
 }) {
 	const visit = useVisit(memberNumber, today, returning, balance);
 	// A confirm under way sends these as they are, so they hold still until it's done.
@@ -166,7 +168,7 @@ export function Visit({
 					) : null}
 				</Card>
 
-				{notes}
+				<Notes notes={notes} visit={visit} confirming={confirming} />
 
 				<ThisVisit
 					visit={visit}

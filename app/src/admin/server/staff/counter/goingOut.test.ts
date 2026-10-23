@@ -246,6 +246,7 @@ describe("a visit nothing can be recorded for", () => {
 				rentals: [{ copyLabel: "1234-XQ", refusal: { refused: "noSuchCopy" } }],
 				returns: [],
 				neverReturned: [],
+				noteChanges: [],
 			},
 		});
 	});
@@ -377,6 +378,7 @@ describe("a line's Due date", () => {
 				],
 				returns: [],
 				neverReturned: [],
+				noteChanges: [],
 			},
 		});
 	});
@@ -432,6 +434,7 @@ describe("a line's Due date", () => {
 				],
 				returns: [],
 				neverReturned: [],
+				noteChanges: [],
 			},
 		});
 		expect(
@@ -581,6 +584,7 @@ describe("a visit with a line refused", () => {
 				rentals: [{ copyLabel: "1234-XB", refusal }],
 				returns: [],
 				neverReturned: [],
+				noteChanges: [],
 			},
 		});
 		expect(

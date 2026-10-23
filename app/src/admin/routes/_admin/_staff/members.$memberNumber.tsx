@@ -1,7 +1,6 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
-import { writtenOn } from "#/admin/components/notes";
 import { Alert, AlertDescription } from "#/admin/components/ui/alert";
 import { Badge } from "#/admin/components/ui/badge";
 import { Button } from "#/admin/components/ui/button";
@@ -49,7 +48,6 @@ import type {
 } from "#/admin/server/staff/memberDirectory.server";
 import { memberPage } from "#/admin/server/staff/members";
 import type { BalanceEntry } from "#/admin/server/staff/money.server";
-import type { Note } from "#/admin/server/staff/notes.server";
 
 /**
  * A Member's page: who they are and their Balance, then tabs for their visit to the counter, with
@@ -133,7 +131,7 @@ function MemberPage() {
 							(copy) => copy.copyLabel === returning,
 						)}
 						balance={member.balance}
-						notes={<MemberNotes notes={member.notes} />}
+						notes={member.notes}
 					/>
 				</TabsContent>
 
@@ -245,34 +243,6 @@ function OverdueBanner({ copy }: { copy: CopyOut }) {
 				</span>
 			</AlertDescription>
 		</Alert>
-	);
-}
-
-/** Every note about the Member, newest first, beside the visit. */
-function MemberNotes({ notes }: { notes: Note[] }) {
-	return (
-		<Card>
-			<CardHeader className="border-b">
-				<CardTitle className="text-lg">
-					<h2>Notes ({notes.length})</h2>
-				</CardTitle>
-			</CardHeader>
-			{/* Scrolling within, so a Member with years of notes doesn't push This visit off screen. */}
-			<CardContent className="max-h-96 space-y-3 overflow-y-auto text-sm">
-				{notes.length === 0 ? (
-					<p className="text-muted-foreground">No notes.</p>
-				) : (
-					notes.map((note, index) => (
-						// The notes never change order on the page, so their places are their keys.
-						// biome-ignore lint/suspicious/noArrayIndexKey: see above
-						<div key={index}>
-							<p className="whitespace-pre-line">{note.text}</p>
-							<p className="text-muted-foreground">{writtenOn(note)}</p>
-						</div>
-					))
-				)}
-			</CardContent>
-		</Card>
 	);
 }
 

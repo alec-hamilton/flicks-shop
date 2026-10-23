@@ -153,6 +153,7 @@ describe("a line", () => {
 				rentals: [
 					{ copyLabel: "1234-XA", refusal: { refused: "dueBeforeToday" } },
 				],
+				noteChanges: [],
 			},
 		},
 	];
@@ -170,6 +171,7 @@ describe("a line", () => {
 				rentals: [
 					{ copyLabel: "1234-XA", refusal: { refused: "dueOverAYearAhead" } },
 				],
+				noteChanges: [],
 			},
 		},
 	];
@@ -309,6 +311,7 @@ describe("confirming", () => {
 					returns: [],
 					neverReturned: [],
 					rentals: [{ copyLabel: "1234-XB", refusal: outToSomeoneElse }],
+					noteChanges: [],
 				},
 			},
 		);
@@ -483,6 +486,7 @@ describe("a line for a Copy Out to another Member", () => {
 					note: "",
 				},
 			],
+			noteChanges: [],
 		});
 	});
 

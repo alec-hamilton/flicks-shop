@@ -190,6 +190,7 @@ describe("confirming returns", () => {
 					returns: [{ copyLabel: "1234-XA", refusal: { refused: "notOut" } }],
 					neverReturned: [],
 					rentals: [],
+					noteChanges: [],
 				},
 			},
 			{
@@ -213,6 +214,7 @@ describe("confirming returns", () => {
 					],
 					neverReturned: [],
 					rentals: [],
+					noteChanges: [],
 				},
 			},
 		);
@@ -285,6 +287,7 @@ describe("confirming returns", () => {
 					returns: [{ copyLabel: "1234-XA", refusal }],
 					neverReturned: [],
 					rentals: [],
+					noteChanges: [],
 				},
 			},
 			{ type: "returnChanged", copyLabel: "1234-XA", change },

@@ -26,16 +26,18 @@ import { changeCopyState } from "#/admin/server/staff/copies";
 import { confirmVisit, findCopies } from "#/admin/server/staff/counter";
 import type { Visit as VisitToConfirm } from "#/admin/server/staff/counter.server";
 import type { CopyOut } from "#/admin/server/staff/memberDirectory.server";
+import type { MemberNote } from "#/admin/server/staff/notes.server";
 import { useStaffFn } from "./useStaffFn";
 
 /**
  * A Member's visit to the counter, held in the browser until Staff confirm it: the Copies Out
  * ticked back in or whose Rentals are ended as Never returned, its lines, the labels typed that no
- * Copy has, its payment, adjustment and note about the Member, where it stands, what it comes to,
- * the amount for a Member with `balance` to pay, and what Staff can do to it. Confirming records
- * all of it or, if anything is refused, none of it. The visit is on `today`: returns are on it
- * unless Staff set an earlier day, and it starts with `returning` ticked back in, if given. Any
- * call that fails for a reason nobody planned for shows the error toast.
+ * Copy has, its payment, adjustment, note about the Member and changes to their notes, where it
+ * stands, what it comes to, the amount for a Member with `balance` to pay, and what Staff can do
+ * to it. Confirming records all of it or, if anything is refused, none of it. The visit is on
+ * `today`: returns are on it unless Staff set an earlier day, and it starts with `returning`
+ * ticked back in, if given. Any call that fails for a reason nobody planned for shows the error
+ * toast.
  */
 export function useVisit(
 	memberNumber: number,
@@ -168,10 +170,25 @@ export function useVisit(
 			dispatch({ type: "memberNoteChanged", note });
 		},
 
+		/** Gives one of the Member's notes, as their page has it, the text typed in its place. */
+		editNote(note: MemberNote, text: string) {
+			dispatch({ type: "noteEdited", note, text });
+		},
+
+		/** Marks one of the Member's notes, as their page has it, to be deleted, in place of any edit. */
+		deleteNote(note: MemberNote) {
+			dispatch({ type: "noteDeleted", note });
+		},
+
+		undoNoteChange(noteId: number) {
+			dispatch({ type: "noteChangeUndone", noteId });
+		},
+
 		/**
 		 * Records the visit, then tells Staff what it recorded and the Member's Balance after it, and
-		 * has the page show their Copies Out and Balance as they are. Nothing, if it can't be
-		 * confirmed yet.
+		 * has the page show their Copies Out, Balance and notes as they are. If a change to a note is
+		 * refused, has the page show their notes as they now are. Nothing, if it can't be confirmed
+		 * yet.
 		 */
 		async confirm() {
 			const confirmation = confirmationOf(visit);
@@ -202,6 +219,9 @@ export function useVisit(
 				});
 			} else if (!recorded.confirmed) {
 				dispatch({ type: "refused", sent, refusals: recorded.refusals });
+				if (recorded.refusals.noteChanges.length > 0) {
+					await router.invalidate();
+				}
 			} else {
 				dispatch({ type: "confirmed", sent });
 				toast.success("Visit recorded", {
@@ -218,7 +238,7 @@ export type VisitHere = ReturnType<typeof useVisit>;
 
 /**
  * What a confirm recorded, as Staff read it: 1 return, 1 ended as Never returned, 2 Rentals, a
- * payment of £5.00, an adjustment of +£1.00 and a note.
+ * payment of £5.00, an adjustment of +£1.00, a note, 1 note changed and 2 notes deleted.
  */
 function whatWasRecorded({
 	returns,
@@ -227,7 +247,12 @@ function whatWasRecorded({
 	payment,
 	adjustment,
 	memberNote,
+	noteChanges,
 }: Omit<VisitToConfirm, "memberNumber">): string {
+	const deleted = noteChanges.filter(
+		(change) => change.newText === null,
+	).length;
+	const changed = noteChanges.length - deleted;
 	const parts = [
 		returns.length > 0
 			? `${returns.length} ${returns.length === 1 ? "return" : "returns"}`
@@ -245,6 +270,12 @@ function whatWasRecorded({
 			? `an adjustment of ${formatPenceChange(adjustment.amountPence)}`
 			: null,
 		memberNote ? "a note" : null,
+		changed > 0
+			? `${changed} ${changed === 1 ? "note" : "notes"} changed`
+			: null,
+		deleted > 0
+			? `${deleted} ${deleted === 1 ? "note" : "notes"} deleted`
+			: null,
 	].filter((part) => part !== null);
 	const last = parts.pop();
 	const sentence =

@@ -248,6 +248,10 @@ export interface ShopNote {
    */
   created_at: Timestamp | null;
   /**
+   * When Staff last edited it, if ever. No earlier wording is kept.
+   */
+  edited_at: Timestamp | null;
+  /**
    * When it stops applying, if ever.
    */
   expires_at: Timestamp | null;
@@ -264,7 +268,7 @@ export interface ShopNote {
    */
   rental_id: number | null;
   /**
-   * As staff wrote it. An imported note's is exactly as legacy stored it.
+   * As Staff wrote it, or last edited it. An imported note's is exactly as legacy stored it until Staff edit it.
    */
   text: string;
 }

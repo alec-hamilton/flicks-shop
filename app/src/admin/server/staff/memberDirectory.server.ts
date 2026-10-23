@@ -8,7 +8,12 @@ import {
 	balanceEntries,
 	memberBalance,
 } from "./money.server";
-import { type Note, noteFrom, notesAbout } from "./notes.server";
+import {
+	type MemberNote,
+	memberNotes,
+	type Note,
+	noteFrom,
+} from "./notes.server";
 import { type Overdue, overdueOn } from "./rentalTerms";
 import { contains, searchWords } from "./search";
 
@@ -35,10 +40,10 @@ export type MemberPage = {
 	/** Every Rental they've had, newest first. */
 	rentalHistory: Rental[];
 	/**
-	 * What Staff wrote about them, newest first, then imported notes whose date isn't known. Every
-	 * note, whatever expiry date it was imported with.
+	 * What Staff wrote about them, newest written first, then imported notes whose date isn't known.
+	 * Every note, whatever expiry date it was imported with.
 	 */
-	notes: Note[];
+	notes: MemberNote[];
 };
 
 /** A Copy a Member has Out. */
@@ -317,7 +322,7 @@ export async function memberPage(
 		balanceEntries: await balanceEntries(db, member.id),
 		copiesOut: await copiesOut(db, member.id, today),
 		rentalHistory: await rentalHistory(db, member.id),
-		notes: await notesAbout(db, { member_id: member.id }),
+		notes: await memberNotes(db, member.id),
 	};
 }
 
