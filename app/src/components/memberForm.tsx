@@ -15,10 +15,13 @@ import {
 	newMemberSurname,
 } from "#/lib/memberDetails";
 import { parseMemberNumber } from "#/lib/memberNumber";
-import type { MemberDetails } from "#/server/staff/memberDirectory.server";
+import type { EditedMemberDetails } from "#/server/staff/memberDirectory.server";
 
-/** A Member as the Member form saves them: their Member number and their details. */
-export type MemberFormMember = MemberDetails & { memberNumber: number };
+/**
+ * A Member as the Member form saves them: their Member number and their details, home and work
+ * phones included, which are blank when adding.
+ */
+export type MemberFormMember = EditedMemberDetails & { memberNumber: number };
 
 type MemberFormProps = {
 	/** What the form starts with: when adding, the suggested Member number. */
@@ -49,9 +52,9 @@ const sideBySide =
 	"grid grid-cols-[repeat(auto-fit,minmax(min(220px,100%),1fr))] gap-4";
 
 /**
- * The Member form: the Member number, then forenames and surname, address, and mobile and email.
- * When adding, Staff give the Member number, suggested; when editing, it's shown, as it never
- * changes.
+ * The Member form: the Member number, then forenames and surname, address, mobile and email, and
+ * any home and work phones the Member has. When adding, Staff give the Member number, suggested;
+ * when editing, it's shown, as it never changes.
  */
 export function MemberForm({
 	member,
@@ -228,6 +231,23 @@ export function MemberForm({
 						/>
 					)}
 				</form.Field>
+				{/* Only those the Member had when the form opened, so a box stays while Staff clear
+				    it. Staff correct or clear these but never add one, as nobody gives one any
+				    more. */}
+				{member.homePhone ? (
+					<form.Field name="homePhone">
+						{(field) => (
+							<TextField field={field} label="Home phone" type="tel" />
+						)}
+					</form.Field>
+				) : null}
+				{member.workPhone ? (
+					<form.Field name="workPhone">
+						{(field) => (
+							<TextField field={field} label="Work phone" type="tel" />
+						)}
+					</form.Field>
+				) : null}
 			</div>
 			<div className="space-y-4">
 				<div className="text-sm text-muted-foreground">{footnote}</div>

@@ -33,6 +33,8 @@ function AddMember() {
 					forenames: "",
 					surname: "",
 					address: "",
+					homePhone: "",
+					workPhone: "",
 					mobilePhone: "",
 					email: "",
 				}}

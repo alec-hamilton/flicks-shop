@@ -6,7 +6,9 @@ import { z } from "zod";
  * mistake is caught while they're at the counter; their mobile is optional, but one typed must
  * look like a phone number. Editing a Member needs only forenames or a surname, since some
  * imported Members have only one, and thousands no address or email, but an email or mobile left
- * filled in must look like one, so imported ones these checks refuse are fixed or cleared.
+ * filled in must look like one, so imported ones these checks refuse are fixed or cleared. Home
+ * and work phones, which only editing shows, aren't checked at all: most imported ones are local
+ * numbers without their area code, and Staff only correct or clear them.
  */
 
 /** Why a new Member's Member number is refused. */

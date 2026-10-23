@@ -403,7 +403,7 @@ export async function suggestedMemberNumber(
 	return (endOfRun?.member_number ?? 0) + 1;
 }
 
-/** A Member's details as Staff type them on the Member form. */
+/** A Member's details as Staff type them on the Member form, adding or editing them. */
 export type MemberDetails = {
 	forenames: string;
 	surname: string;
@@ -444,20 +444,38 @@ export async function addMember(
 		: { added: false };
 }
 
+/**
+ * A Member's details as Staff edit them: those, and the home and work phones some were imported
+ * with, for Staff to correct or clear.
+ */
+export type EditedMemberDetails = MemberDetails & {
+	homePhone: string;
+	workPhone: string;
+};
+
 /** What updating a Member did: nothing, if nobody has the Member number. */
 export type MemberUpdated = { updated: boolean };
 
 /**
- * Changes the name, address, mobile and email of the Member with this Member number. Nothing
+ * Changes the name, address, phones and email of the Member with this Member number. Nothing
  * else about them changes, their Member number included.
  */
 export async function updateMember(
 	db: ShopStaffDatabase,
-	{ memberNumber, ...details }: MemberDetails & { memberNumber: number },
+	{
+		memberNumber,
+		homePhone,
+		workPhone,
+		...details
+	}: EditedMemberDetails & { memberNumber: number },
 ): Promise<MemberUpdated> {
 	const { numUpdatedRows } = await db
 		.updateTable("shop.member")
-		.set(detailColumns(details))
+		.set({
+			...detailColumns(details),
+			home_phone: typed(homePhone),
+			work_phone: typed(workPhone),
+		})
 		.where("member_number", "=", memberNumber)
 		.executeTakeFirst();
 	return { updated: numUpdatedRows > 0n };

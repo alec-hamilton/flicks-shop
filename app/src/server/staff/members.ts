@@ -68,13 +68,19 @@ export const addMember = staffFn({ method: "POST" })
 	);
 
 /**
- * Changes the details of the Member with this Member number. Their Member number itself never
- * changes, so the number on their card always finds them.
+ * Changes the details of the Member with this Member number, home and work phones included. Their
+ * Member number itself never changes, so the number on their card always finds them.
  */
 export const updateMember = staffFn({ method: "POST" })
 	.validator(
 		z
-			.object({ memberNumber: z.int32(), ...memberDetails })
+			.object({
+				memberNumber: z.int32(),
+				...memberDetails,
+				// Unchecked: `#/lib/memberDetails` says why.
+				homePhone: z.string(),
+				workPhone: z.string(),
+			})
 			.refine(named, { message: needsName }),
 	)
 	.handler(({ data, context }) =>
