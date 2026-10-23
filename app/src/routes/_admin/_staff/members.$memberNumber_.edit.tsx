@@ -12,7 +12,7 @@ import { memberNameOrNumber } from "#/lib/format";
 import { parseMemberNumber } from "#/lib/memberNumber";
 import { memberPage, updateMember } from "#/server/staff/members";
 
-/** Changing a Member's name, address, mobile and email. Their Member number never changes. */
+/** Changing a Member's name, address, phones and email. Their Member number never changes. */
 export const Route = createFileRoute(
 	"/_admin/_staff/members/$memberNumber_/edit",
 )({
@@ -54,12 +54,13 @@ function EditMember() {
 					forenames: member.forenames ?? "",
 					surname: member.surname ?? "",
 					address: member.address ?? "",
+					homePhone: member.homePhone ?? "",
+					workPhone: member.workPhone ?? "",
 					mobilePhone: member.mobilePhone ?? "",
 					email: member.email ?? "",
 				}}
 				adding={false}
 				saveLabel="Save"
-				footnote="No delete: Members are kept for good."
 				cancel={
 					<Button asChild variant="outline">
 						<Link {...memberPageLink}>Cancel</Link>

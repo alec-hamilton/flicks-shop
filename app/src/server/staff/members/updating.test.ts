@@ -3,7 +3,7 @@ import { testShop } from "#/testing/shop";
 import { memberPage, updateMember } from "../members";
 
 describe("updating a Member", () => {
-	test("changes their name, address, mobile and email, and nothing else", async () => {
+	test("changes their name, address, phones and email, and nothing else", async () => {
 		const shop = await testShop();
 		const member = await shop.member({
 			member_number: 4411,
@@ -25,6 +25,8 @@ describe("updating a Member", () => {
 					forenames: "Robin Jay",
 					surname: "Madeupson",
 					address: "9 Imaginary Lane\nBristol\nBS6 5XX",
+					homePhone: "0117 496 0123",
+					workPhone: "",
 					mobilePhone: "07700 900456",
 					email: "rjm@example.org",
 				},
@@ -39,8 +41,8 @@ describe("updating a Member", () => {
 			forenames: "Robin Jay",
 			surname: "Madeupson",
 			address: "9 Imaginary Lane\nBristol\nBS6 5XX",
-			homePhone: "0117 496 0000",
-			workPhone: "0117 496 0999",
+			homePhone: "0117 496 0123",
+			workPhone: null,
 			mobilePhone: "07700 900456",
 			email: "rjm@example.org",
 			joinDate: "1998-03-14",
@@ -64,7 +66,7 @@ describe("updating a Member", () => {
 
 	test("saves details left blank as none, and trims what's typed", async () => {
 		const shop = await testShop();
-		await shop.member({ member_number: 4411 });
+		await shop.member({ member_number: 4411, home_phone: "0117 496 0000" });
 
 		await shop.call(() =>
 			updateMember({
@@ -73,6 +75,8 @@ describe("updating a Member", () => {
 					forenames: "",
 					surname: " Testerton ",
 					address: " ",
+					homePhone: " ",
+					workPhone: " 0117 496 0999 ",
 					mobilePhone: "07700 900456\n",
 					email: "",
 				},
@@ -85,8 +89,45 @@ describe("updating a Member", () => {
 			forenames: null,
 			surname: "Testerton",
 			address: null,
+			homePhone: null,
+			workPhone: "0117 496 0999",
 			mobilePhone: "07700 900456",
 			email: null,
+		});
+	});
+
+	test("takes home and work phones as typed, unchecked, so imported ones never stop a save", async () => {
+		const shop = await testShop();
+		await shop.member({
+			member_number: 4411,
+			forenames: "Robin",
+			surname: "Testerton",
+			home_phone: "924 1234",
+			work_phone: "ext 42",
+		});
+
+		const updated = await shop.call(() =>
+			updateMember({
+				data: {
+					memberNumber: 4411,
+					forenames: "Robin",
+					surname: "Testerton-Jay",
+					address: "",
+					homePhone: "924 1234",
+					workPhone: "(0117) 496-0999, ask for Robin",
+					mobilePhone: "",
+					email: "",
+				},
+			}),
+		);
+
+		expect(updated).toEqual({ updated: true });
+		expect(
+			await shop.call(() => memberPage({ data: { memberNumber: 4411 } })),
+		).toMatchObject({
+			surname: "Testerton-Jay",
+			homePhone: "924 1234",
+			workPhone: "(0117) 496-0999, ask for Robin",
 		});
 	});
 
@@ -107,6 +148,8 @@ describe("updating a Member", () => {
 						forenames: "",
 						surname: " ",
 						address: "",
+						homePhone: "",
+						workPhone: "",
 						mobilePhone: "",
 						email: "rjm@example.org",
 					},
@@ -138,6 +181,8 @@ describe("updating a Member", () => {
 					forenames: "Alex",
 					surname: "Madeupson",
 					address: "",
+					homePhone: "",
+					workPhone: "",
 					mobilePhone: "",
 					email: "",
 				},
@@ -166,6 +211,8 @@ describe("updating a Member", () => {
 					forenames: "Robin",
 					surname: "Testerton",
 					address: "",
+					homePhone: "",
+					workPhone: "",
 					mobilePhone: " ",
 					email: "",
 				},
@@ -206,6 +253,8 @@ describe("updating a Member", () => {
 						forenames: "Robin",
 						surname: "Testerton-Jay",
 						address: "",
+						homePhone: "",
+						workPhone: "",
 						mobilePhone: "",
 						email: "",
 						...refused,
@@ -230,6 +279,8 @@ describe("updating a Member", () => {
 					forenames: "Robin",
 					surname: "",
 					address: "1 Made-Up Road\nBristol",
+					homePhone: "",
+					workPhone: "",
 					mobilePhone: "",
 					email: "robin@example.com",
 				},
