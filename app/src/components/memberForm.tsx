@@ -37,8 +37,8 @@ type MemberFormProps = {
 	saveLabel: string;
 	/** A way out without saving. */
 	cancel: ReactNode;
-	/** What the form says just above its buttons. */
-	footnote: ReactNode;
+	/** What the form says just above its buttons, if anything. */
+	footnote?: ReactNode;
 	/**
 	 * Saves the Member as typed, giving back why it was refused, if it was, for the form to show.
 	 * When adding, the form shows it under the Member number, as adding refuses only a Member
@@ -250,7 +250,9 @@ export function MemberForm({
 				) : null}
 			</div>
 			<div className="space-y-4">
-				<div className="text-sm text-muted-foreground">{footnote}</div>
+				{footnote ? (
+					<div className="text-sm text-muted-foreground">{footnote}</div>
+				) : null}
 				{refusal ? (
 					<p role="alert" className="text-sm text-destructive">
 						{refusal}

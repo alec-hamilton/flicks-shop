@@ -61,7 +61,6 @@ function EditMember() {
 				}}
 				adding={false}
 				saveLabel="Save"
-				footnote="No delete: Members are kept for good."
 				cancel={
 					<Button asChild variant="outline">
 						<Link {...memberPageLink}>Cancel</Link>
