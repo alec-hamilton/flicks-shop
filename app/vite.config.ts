@@ -13,7 +13,8 @@ const config = defineConfig({
 		devtools(),
 		cloudflare({ viteEnvironment: { name: "ssr" } }),
 		tailwindcss(),
-		tanstackStart(),
+		// The admin's own source directory, src/admin/, whose routes/ folder holds its routes.
+		tanstackStart({ srcDirectory: "src/admin" }),
 		viteReact(),
 	],
 });
