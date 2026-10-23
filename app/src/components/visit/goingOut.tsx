@@ -83,7 +83,7 @@ export function GoingOut({
 				</CardTitle>
 				{lines === 0 ? (
 					<CardDescription>
-						Nothing yet: type Copy labels under Rent out.
+						Nothing yet: type Copy labels or search by Title under Rent out.
 					</CardDescription>
 				) : null}
 			</CardHeader>

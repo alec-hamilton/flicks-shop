@@ -7,7 +7,7 @@ import {
 } from "#/components/ui/card";
 import type { Balance } from "#/lib/balance";
 import { cn } from "#/lib/utils";
-import { copiesListed, returnedDateProblem } from "#/lib/visit";
+import { copiesListed, isGoingOut, returnedDateProblem } from "#/lib/visit";
 import type { CopyOut } from "#/server/staff/memberDirectory.server";
 import { useVisit } from "./useVisit";
 import { NeverReturnedRow, OutNowRow, ReturnRow } from "./visit/comingBack";
@@ -64,6 +64,7 @@ export function Visit({
 			<div className="min-w-0 space-y-5">
 				<RentOut
 					problem={failedAt === "lines" ? problem : null}
+					isGoingOut={(copyLabel) => isGoingOut(visit, copyLabel)}
 					onAdd={(labels) => {
 						setFailedAt("lines");
 						void visit.addCopies(labels);

@@ -4,14 +4,21 @@ import { Button } from "#/components/ui/button";
 import { Card, CardContent } from "#/components/ui/card";
 import { Field, FieldDescription, FieldLabel } from "#/components/ui/field";
 import { Input } from "#/components/ui/input";
+import { TitleSearch } from "./titleSearch";
 
-/** The label box: one Copy label or several, for the visit to look up. */
+/**
+ * The label box, for one Copy label or several, and under it the search by Title, to pick a Copy
+ * by its label from its Title's: either adds the Copies for the visit to look up.
+ */
 export function RentOut({
 	problem,
+	isGoingOut,
 	onAdd,
 }: {
 	/** Why putting a Copy back in stock was refused, if it just was. */
 	problem: string | null;
+	/** Whether a Copy is going out on the visit already, so the search can't pick it again. */
+	isGoingOut: (copyLabel: string) => boolean;
 	onAdd: (labels: string) => void;
 }) {
 	const form = useForm({
@@ -27,7 +34,7 @@ export function RentOut({
 
 	return (
 		<Card>
-			<CardContent>
+			<CardContent className="space-y-5">
 				<form
 					onSubmit={(event) => {
 						event.preventDefault();
@@ -71,6 +78,7 @@ export function RentOut({
 						</Alert>
 					) : null}
 				</form>
+				<TitleSearch isGoingOut={isGoingOut} onPick={onAdd} />
 			</CardContent>
 		</Card>
 	);
