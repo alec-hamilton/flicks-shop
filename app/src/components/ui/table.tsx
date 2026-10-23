@@ -3,13 +3,25 @@ import type * as React from "react";
 
 /**
  * A table as Explorer's Details view draws one: a white box sunk into the window, under a row of
- * raised column headers, with no lines, stripes or hover colour between its rows.
+ * raised column headers, with no lines, stripes or hover colour between its rows. The box scrolls
+ * a table too wide for it sideways, unless given `overflow-visible`, as a header that sticks to the
+ * window as it scrolls needs: a box that scrolls catches it instead.
  */
-function Table({ className, ...props }: React.ComponentProps<"table">) {
+function Table({
+	className,
+	containerClassName,
+	...props
+}: React.ComponentProps<"table"> & {
+	/** The classes of the box it's sunk into, such as `overflow-visible`. */
+	containerClassName?: string;
+}) {
 	return (
 		<div
 			data-slot="table-container"
-			className="relative w-full overflow-x-auto bg-canvas p-1 bevel-field"
+			className={cn(
+				"relative w-full overflow-x-auto bg-canvas p-1 bevel-field",
+				containerClassName,
+			)}
 		>
 			<table
 				data-slot="table"

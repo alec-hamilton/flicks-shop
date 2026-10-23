@@ -30,7 +30,13 @@ import {
 } from "#/components/ui/table";
 import { useStaffFn } from "#/components/useStaffFn";
 import usersIcon from "#/icons/users.png";
-import { formatAddressOnOneLine, formatDay, memberName } from "#/lib/format";
+import {
+	formatAddressOnOneLine,
+	formatDay,
+	formatMemberCount,
+	formatShortDay,
+	memberName,
+} from "#/lib/format";
 import { cn } from "#/lib/utils";
 import { changeCopyState } from "#/server/staff/copies";
 import { findCopyOut, today } from "#/server/staff/counter";
@@ -43,8 +49,9 @@ import { findMember } from "#/server/staff/members";
 
 /**
  * The home screen: find a Member by Member number, or by words of their name, address, email or
- * phone number. One match opens that Member; several are listed under the cards to pick from. Or
- * type a Copy label to return it: its Member's page opens with it ticked to return.
+ * phone number. One match opens that Member; several are listed under the cards to pick from, or
+ * just those surnamed a word typed when too many match. Or type a Copy label to return it: its
+ * Member's page opens with it ticked to return.
  */
 export const Route = createFileRoute("/_admin/_staff/")({
 	loader: async () => ({ today: await today() }),
@@ -70,7 +77,15 @@ function Home() {
 				<ReturnCopy />
 			</div>
 			{results?.search.found === "several" ? (
-				<Matches query={results.query} members={results.search.members} />
+				<Matches
+					heading={`${formatMemberCount(results.search.members.length)} match “${results.query}”`}
+					members={results.search.members}
+				/>
+			) : results?.search.found === "surnamed" ? (
+				<Matches
+					heading={`${formatMemberCount(results.search.members.length)} surnamed ${results.search.surnames.join(" or ")}`}
+					members={results.search.members}
+				/>
 			) : null}
 		</div>
 	);
@@ -220,7 +235,10 @@ function FindMember({
 	);
 }
 
-/** What a search says under its box when it found no Members to list: none, or too many. */
+/**
+ * What a search says under its box when it didn't list every Member it found: none, too many, or
+ * too many but for those surnamed a word typed.
+ */
 function SearchMessage({ query, search }: Results) {
 	switch (search.found) {
 		case "none":
@@ -236,6 +254,17 @@ function SearchMessage({ query, search }: Results) {
 					<p>
 						Too many Members match “{query}” to list. Add more of their name,
 						address, email or phone number to narrow the search.
+					</p>
+				</Message>
+			);
+		case "surnamed":
+			return (
+				<Message>
+					<p>
+						{formatMemberCount(search.matched)} match “{query}”, too many to
+						list, so only those surnamed {search.surnames.join(" or ")} are. Add
+						more of their name, address, email or phone number to narrow the
+						search.
 					</p>
 				</Message>
 			);
@@ -439,24 +468,29 @@ function BackInStock({
 
 /** The Members a search found, for Staff to pick the one they're serving. */
 function Matches({
-	query,
+	heading,
 	members,
 }: {
-	query: string;
+	/** What they are, such as "87 Members match “parsons”". */
+	heading: string;
 	members: MemberMatch[];
 }) {
 	return (
 		<section aria-labelledby="matches" className="space-y-3">
 			<h2 id="matches" className="text-xl font-semibold">
-				{members.length} Members match “{query}”
+				{heading}
 			</h2>
-			<Table>
-				<TableHeader>
+			{/* Up to 1,000 rows, so their column headers stick to the top of the window as it scrolls
+			    them, over the 1rem it pads its content by. */}
+			<Table containerClassName="overflow-visible">
+				<TableHeader className="sticky -top-4 z-10">
 					<TableRow>
 						<TableHead>Member no.</TableHead>
 						<TableHead>Name</TableHead>
 						<TableHead>Address</TableHead>
 						<TableHead>Phone</TableHead>
+						<TableHead>Joined</TableHead>
+						<TableHead>Last Rental</TableHead>
 					</TableRow>
 				</TableHeader>
 				<TableBody>
@@ -489,6 +523,16 @@ function Matches({
 										<None />
 									)}
 								</TableCell>
+								<TableCell>
+									{member.joinDate ? formatShortDay(member.joinDate) : <None />}
+								</TableCell>
+								<TableCell>
+									{member.lastRentedDate ? (
+										formatShortDay(member.lastRentedDate)
+									) : (
+										<None>never</None>
+									)}
+								</TableCell>
 							</TableRow>
 						);
 					})}
@@ -498,7 +542,7 @@ function Matches({
 	);
 }
 
-/** What a list shows for a detail a Member doesn't have. */
-function None() {
-	return <span className="text-muted-foreground">none</span>;
+/** What a list shows for a detail a Member doesn't have: none, unless given other words. */
+function None({ children = "none" }: { children?: string }) {
+	return <span className="text-muted-foreground">{children}</span>;
 }

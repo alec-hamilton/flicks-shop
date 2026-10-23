@@ -82,12 +82,24 @@ export type MemberSearch =
 	| { found: "one"; memberNumber: number }
 	/** In order of surname, then forenames. */
 	| { found: "several"; members: MemberMatch[] }
-	/** More than Staff can pick from: they narrow the search instead. */
+	/**
+	 * More than Staff can pick from, so just those whose surname is a word of the search, in order
+	 * of surname, then forenames.
+	 */
+	| {
+			found: "surnamed";
+			/** The surnames they have, each as the first of them listed writes it. */
+			surnames: string[];
+			members: MemberMatch[];
+			/** How many the search matched, whatever their surnames. */
+			matched: number;
+	  }
+	/** More than Staff can pick from, even by surname: they narrow the search instead. */
 	| { found: "tooMany" }
 	| { found: "none" };
 
-/** The most Members a search lists. */
-const mostListed = 50;
+/** The most Members a search lists: more than share any surname, so a surname alone lists them. */
+const mostListed = 1000;
 
 /** A Member a search found, with enough to tell them from others it found. */
 export type MemberMatch = {
@@ -98,12 +110,18 @@ export type MemberMatch = {
 	address: string | null;
 	/** Their mobile, home and work phone numbers, those they have, in that order. */
 	phones: string[];
+	/** The day they joined, as YYYY-MM-DD, if it's known. */
+	joinDate: string | null;
+	/** The day their newest Rental went out in Bristol, as YYYY-MM-DD, or null if they've had none. */
+	lastRentedDate: string | null;
 };
 
 /**
  * Finds the Members a search names. A Member number matches exactly. Otherwise every word
  * typed must match the Member's forenames, surname, address or email, and a run of digits may
- * match a phone number of theirs instead, whatever its spacing and punctuation.
+ * match a phone number of theirs instead, whatever its spacing and punctuation. When more match
+ * than a search lists, it lists just those whose surname is a word typed, if few enough, as a
+ * surname that's also in street names would otherwise never list.
  */
 export async function findMember(
 	db: ShopStaffDatabase,
@@ -127,9 +145,20 @@ export async function findMember(
 	// As the indexes have them, so the search uses them.
 	const searchText = sql<string>`shop.member_search_text(forenames, surname, address, email)`;
 	const phoneDigits = sql<string>`shop.member_phone_digits(home_phone, work_phone, mobile_phone)`;
-	const members = await db
-		.selectFrom("shop.member")
-		.select([
+	const matching = db.selectFrom("shop.member").where((eb) =>
+		eb.and(
+			terms.map((term) => {
+				const asWords = eb.and(
+					term.words.map((word) => contains(searchText, word)),
+				);
+				return term.phoneDigits === null
+					? asWords
+					: eb.or([asWords, contains(phoneDigits, term.phoneDigits)]);
+			}),
+		),
+	);
+	const listed = matching
+		.select((eb) => [
 			"member_number",
 			"forenames",
 			"surname",
@@ -137,24 +166,31 @@ export async function findMember(
 			"mobile_phone",
 			"home_phone",
 			"work_phone",
+			"join_date",
+			eb
+				.selectFrom("shop.rental")
+				.select((eb) =>
+					eb.fn.max(dayInBristolOf("shop.rental.out_at")).as("out_date"),
+				)
+				.whereRef("shop.rental.member_id", "=", "shop.member.id")
+				.as("last_rented_date"),
 		])
-		.where((eb) =>
-			eb.and(
-				terms.map((term) => {
-					const asWords = eb.and(
-						term.words.map((word) => contains(searchText, word)),
-					);
-					return term.phoneDigits === null
-						? asWords
-						: eb.or([asWords, contains(phoneDigits, term.phoneDigits)]);
-				}),
-			),
-		)
 		.orderBy(sql`shop.searchable(surname)`, sql`asc nulls last`)
 		.orderBy(sql`shop.searchable(forenames)`, sql`asc nulls last`)
 		.orderBy("member_number")
-		.limit(mostListed + 1)
-		.execute();
+		.limit(mostListed + 1);
+	const members = await listed.execute();
+	const memberMatch = (match: (typeof members)[number]): MemberMatch => ({
+		memberNumber: match.member_number,
+		forenames: match.forenames,
+		surname: match.surname,
+		address: match.address,
+		phones: [match.mobile_phone, match.home_phone, match.work_phone].filter(
+			(phone) => phone !== null,
+		),
+		joinDate: match.join_date,
+		lastRentedDate: match.last_rented_date,
+	});
 	const [member] = members;
 	if (!member) {
 		return { found: "none" };
@@ -162,20 +198,40 @@ export async function findMember(
 	if (members.length === 1) {
 		return { found: "one", memberNumber: member.member_number };
 	}
-	if (members.length > mostListed) {
+	if (members.length <= mostListed) {
+		return { found: "several", members: members.map(memberMatch) };
+	}
+	// Compared as the search compares text, so "hill" lists those surnamed Hill.
+	const surname = sql<string>`shop.searchable(surname)`;
+	const surnamed = await listed
+		.select(surname.as("surname_key"))
+		.where((eb) =>
+			eb.or(
+				terms
+					.flatMap((term) => term.words)
+					.map((word) =>
+						eb(surname, "=", sql<string>`shop.searchable(${word})`),
+					),
+			),
+		)
+		.execute();
+	if (surnamed.length === 0 || surnamed.length > mostListed) {
 		return { found: "tooMany" };
 	}
+	const { count } = await matching
+		.select((eb) => eb.fn.countAll<string>().as("count"))
+		.executeTakeFirstOrThrow();
+	const surnames = new Map<string, string>();
+	for (const match of surnamed) {
+		if (match.surname !== null && !surnames.has(match.surname_key)) {
+			surnames.set(match.surname_key, match.surname);
+		}
+	}
 	return {
-		found: "several",
-		members: members.map((match) => ({
-			memberNumber: match.member_number,
-			forenames: match.forenames,
-			surname: match.surname,
-			address: match.address,
-			phones: [match.mobile_phone, match.home_phone, match.work_phone].filter(
-				(phone) => phone !== null,
-			),
-		})),
+		found: "surnamed",
+		surnames: [...surnames.values()],
+		members: surnamed.map(memberMatch),
+		matched: Number(count),
 	};
 }
 

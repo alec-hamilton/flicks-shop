@@ -225,7 +225,7 @@ describe("finding a Member", () => {
 
 	test("matching several Members lists them by name, with enough to tell them apart", async () => {
 		const shop = await testShop();
-		await shop.member({
+		const robin = await shop.member({
 			member_number: 4411,
 			forenames: "Robin",
 			surname: "Testerton",
@@ -233,6 +233,7 @@ describe("finding a Member", () => {
 			mobile_phone: "07700 900123",
 			home_phone: null,
 			work_phone: null,
+			join_date: "2003-05-17",
 		});
 		await shop.member({
 			member_number: 4412,
@@ -242,6 +243,7 @@ describe("finding a Member", () => {
 			mobile_phone: null,
 			home_phone: "0117 496 0000",
 			work_phone: "0117 496 0999",
+			join_date: null,
 		});
 		await shop.member({
 			member_number: 4405,
@@ -251,8 +253,17 @@ describe("finding a Member", () => {
 			mobile_phone: null,
 			home_phone: null,
 			work_phone: null,
+			join_date: "1998-11-02",
 		});
 		await shop.member({ forenames: "Robin", surname: "Madeupson" });
+		const title = await shop.title();
+		await shop.importedRental(robin, title, {
+			out_at: new Date("2011-02-03T15:00:00Z"),
+		});
+		// Late on the 30th of June by the clock, but the 1st of July in Bristol.
+		await shop.rental(robin, await shop.copy({ title }), {
+			out_at: new Date("2024-06-30T23:30:00Z"),
+		});
 
 		const found = await shop.call(() =>
 			findMember({ data: { query: "testerton" } }),
@@ -267,6 +278,8 @@ describe("finding a Member", () => {
 					surname: "Testerton",
 					address: null,
 					phones: ["0117 496 0000", "0117 496 0999"],
+					joinDate: null,
+					lastRentedDate: null,
 				},
 				{
 					memberNumber: 4405,
@@ -274,6 +287,8 @@ describe("finding a Member", () => {
 					surname: "Testerton",
 					address: "9 Imaginary Lane\nBristol",
 					phones: [],
+					joinDate: "1998-11-02",
+					lastRentedDate: null,
 				},
 				{
 					memberNumber: 4411,
@@ -281,34 +296,97 @@ describe("finding a Member", () => {
 					surname: "Testerton",
 					address: "1 Made-Up Road\nBristol",
 					phones: ["07700 900123"],
+					joinDate: "2003-05-17",
+					lastRentedDate: "2024-07-01",
 				},
 			],
 		});
 	});
 
-	test("matching 50 Members lists them all", async () => {
+	test("matching 1,000 Members lists them all", async () => {
 		const shop = await testShop();
-		for (let i = 0; i < 50; i++) {
-			await shop.member({ surname: "Testerton" });
-		}
+		await shop.members(1000, { surname: "Testerton" });
 
 		const found = await shop.call(() =>
 			findMember({ data: { query: "testerton" } }),
 		);
 
-		expect(found.found === "several" && found.members).toHaveLength(50);
+		expect(found.found === "several" && found.members).toHaveLength(1000);
 	});
 
-	test("matching more than 50 Members asks Staff to narrow the search", async () => {
-		const shop = await testShop();
-		for (let i = 0; i < 51; i++) {
-			await shop.member({ surname: "Testerton" });
-		}
+	describe("matching more than 1,000 Members", () => {
+		test("lists just those whose surname is a word of the search", async () => {
+			const shop = await testShop();
+			await shop.members(1001, { address: "2 Testerton Road\nBristol" });
+			await shop.member({
+				member_number: 4411,
+				forenames: "Robin",
+				surname: "Testerton",
+			});
+			await shop.member({
+				member_number: 4412,
+				forenames: "Alex",
+				surname: "TESTERTON",
+			});
+			await shop.member({ forenames: "Sam", surname: "Testerton-Madeupson" });
 
-		const found = await shop.call(() =>
-			findMember({ data: { query: "testerton" } }),
-		);
+			const found = await shop.call(() =>
+				findMember({ data: { query: "testerton" } }),
+			);
 
-		expect(found).toEqual({ found: "tooMany" });
+			expect(found).toMatchObject({
+				found: "surnamed",
+				surnames: ["TESTERTON"],
+				members: [{ memberNumber: 4412 }, { memberNumber: 4411 }],
+				matched: 1004,
+			});
+		});
+
+		test("lists those surnamed a word of the search only if they match its other words", async () => {
+			const shop = await testShop();
+			await shop.members(1001, {
+				forenames: "Robin",
+				address: "2 Testerton Road\nBristol",
+			});
+			await shop.member({
+				member_number: 4411,
+				forenames: "Robin",
+				surname: "Testerton",
+			});
+			await shop.member({ forenames: "Alex", surname: "Testerton" });
+
+			const found = await shop.call(() =>
+				findMember({ data: { query: "robin testerton" } }),
+			);
+
+			expect(found).toMatchObject({
+				found: "surnamed",
+				surnames: ["Testerton"],
+				members: [{ memberNumber: 4411 }],
+				matched: 1002,
+			});
+		});
+
+		test("none of them surnamed a word of the search asks Staff to narrow it", async () => {
+			const shop = await testShop();
+			await shop.members(1001, { address: "2 Testerton Road\nBristol" });
+
+			const found = await shop.call(() =>
+				findMember({ data: { query: "testerton" } }),
+			);
+
+			expect(found).toEqual({ found: "tooMany" });
+		});
+
+		test("more than 1,000 of them surnamed a word of the search asks Staff to narrow it", async () => {
+			const shop = await testShop();
+			await shop.members(1001, { surname: "Testerton" });
+
+			const found = await shop.call(() =>
+				findMember({ data: { query: "testerton" } }),
+			);
+
+			expect(found).toEqual({ found: "tooMany" });
+		});
 	});
 });
