@@ -18,20 +18,11 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "#/admin/components/ui/dialog";
-import {
-	Field,
-	FieldDescription,
-	FieldError,
-	FieldLabel,
-} from "#/admin/components/ui/field";
+import { Field, FieldError, FieldLabel } from "#/admin/components/ui/field";
 import { Textarea } from "#/admin/components/ui/textarea";
 import { formatDay } from "#/admin/lib/format";
 import { cn } from "#/admin/lib/utils";
-import {
-	type NoteChange,
-	noteChangeProblem,
-	notesListed,
-} from "#/admin/lib/visit";
+import { type NoteChange, notesListed } from "#/admin/lib/visit";
 import { noteHasText } from "#/admin/lib/visitRules";
 import type { NoteChangeRefusal } from "#/admin/server/staff/counter.server";
 import type { MemberNote } from "#/admin/server/staff/notes.server";
@@ -50,10 +41,11 @@ type NotesVisit = Pick<
 >;
 
 /**
- * Every note about the Member, newest written first, beside the visit, with an Add note that opens
- * a dialog, and each with an Edit and a Delete, all of which the visit records when it's
- * confirmed: the new note is listed first, a note being deleted is struck through and one being
- * edited shows its new text, each with an Undo, and a change confirming refused says why.
+ * Every note about the Member, newest written first, beside the visit, with an Add note, and each
+ * with an Edit and a Delete, all of which the visit records when it's confirmed. Adding and
+ * editing open one dialog to write in. The new note is listed first, a note being deleted is
+ * struck through and one being edited shows its new text, each with an Undo, and a change
+ * confirming refused says why.
  */
 export function Notes({
 	notes,
@@ -71,12 +63,18 @@ export function Notes({
 	);
 	const listed = notesListed(notes, visit);
 	const adding = noteHasText(visit.memberNote);
-	// One dialog, for adding the new note or changing it.
-	const [writing, setWriting] = useState(false);
+	// One dialog, for writing the new note or editing one of the Member's. What it's for stays set
+	// as it closes, so it fades out as it was.
+	const [open, setOpen] = useState(false);
+	const [writing, setWriting] = useState<MemberNote | "new">("new");
+	const write = (note: MemberNote | "new") => {
+		setWriting(note);
+		setOpen(true);
+	};
 
 	return (
 		<Card>
-			<Dialog open={writing} onOpenChange={setWriting}>
+			<Dialog open={open} onOpenChange={setOpen}>
 				<CardHeader className="border-b">
 					<CardTitle className="text-lg leading-8">
 						<h2>Notes ({notes.length})</h2>
@@ -88,7 +86,7 @@ export function Notes({
 							variant="outline"
 							size="sm"
 							disabled={confirming || adding}
-							onClick={() => setWriting(true)}
+							onClick={() => write("new")}
 						>
 							Add note…
 						</Button>
@@ -107,7 +105,7 @@ export function Notes({
 									variant="outline"
 									size="xs"
 									disabled={confirming}
-									onClick={() => setWriting(true)}
+									onClick={() => write("new")}
 								>
 									Edit
 								</Button>
@@ -133,18 +131,33 @@ export function Notes({
 								change={changes.get(note.id)}
 								visit={visit}
 								confirming={confirming}
+								onEdit={() => write(note)}
 							/>
 						))
 					)}
 				</CardContent>
 				<DialogContent>
-					<NewNoteForm
-						note={visit.memberNote}
-						onAdd={(note) => {
-							visit.changeMemberNote(note);
-							setWriting(false);
-						}}
-					/>
+					{writing === "new" ? (
+						<NoteForm
+							key="new"
+							note={null}
+							text={visit.memberNote}
+							onSave={(text) => {
+								visit.changeMemberNote(text);
+								setOpen(false);
+							}}
+						/>
+					) : (
+						<NoteForm
+							key={writing.id}
+							note={writing}
+							text={changes.get(writing.id)?.newText ?? writing.text}
+							onSave={(text) => {
+								visit.editNote(writing, text);
+								setOpen(false);
+							}}
+						/>
+					)}
 				</DialogContent>
 			</Dialog>
 		</Card>
@@ -152,22 +165,33 @@ export function Notes({
 }
 
 /**
- * The Add note dialog's form: what Staff write about the Member, with their initials. It starts
- * with the new note it changes, if any, and adds it to the visit only once it has some text.
+ * The note dialog's form, for the new note about the Member or one of their notes: its text, with
+ * the caret at the end, where Staff add to a note. It starts with the text the note has in the
+ * visit, and saves it only once it has more than spaces, so a note is only ever deleted with its
+ * Delete.
  */
-function NewNoteForm({
+function NoteForm({
 	note,
-	onAdd,
+	text,
+	onSave,
 }: {
-	/** The new note the visit has, or nothing typed if none. */
-	note: string;
-	onAdd: (note: string) => void;
+	/** The note it edits, or null for the new note. */
+	note: MemberNote | null;
+	/** The text it starts with: the note's in the visit, or nothing for a new note not yet added. */
+	text: string;
+	onSave: (text: string) => void;
 }) {
 	// The dialog's content goes when it closes, so each opening starts afresh, and says what it's
-	// for as it opened, not as the note it added changes it while it fades out.
-	const [typed, setTyped] = useState(note);
-	const [changing] = useState(noteHasText(note));
+	// for as it opened, not as what it saved changes it while it fades out.
+	const [typed, setTyped] = useState(text);
+	const [adding] = useState(note === null && !noteHasText(text));
 	const [tried, setTried] = useState(false);
+	const ref = useRef<HTMLTextAreaElement>(null);
+	useEffect(() => {
+		const textarea = ref.current;
+		textarea?.focus();
+		textarea?.setSelectionRange(textarea.value.length, textarea.value.length);
+	}, []);
 	const blank = !noteHasText(typed);
 
 	return (
@@ -177,32 +201,41 @@ function NewNoteForm({
 				if (blank) {
 					setTried(true);
 				} else {
-					onAdd(typed);
+					onSave(typed);
 				}
 			}}
 			className="space-y-4"
 		>
 			<DialogHeader>
 				<DialogTitle>
-					{changing ? "Change the new note" : "Add a note"}
+					{note
+						? `Edit the note of ${writtenOn(note)}`
+						: adding
+							? "Add a note"
+							: "Change the new note"}
 				</DialogTitle>
 				<DialogDescription>
-					About this Member, such as a preference or a warning, with your
-					initials.
+					{note
+						? "To add to it, end with “Edit:” and your initials."
+						: "About this Member, such as a preference or a warning, with your initials."}
 				</DialogDescription>
 			</DialogHeader>
 			<Field className="gap-2">
-				<FieldLabel htmlFor="new-note">Note</FieldLabel>
+				<FieldLabel htmlFor="note-text">Note</FieldLabel>
 				<Textarea
-					id="new-note"
+					id="note-text"
+					ref={ref}
 					rows={4}
-					autoFocus
 					value={typed}
 					aria-invalid={tried && blank}
 					onChange={(event) => setTyped(event.target.value)}
 				/>
 				{tried && blank ? (
-					<FieldError>Type the note, with your initials.</FieldError>
+					<FieldError>
+						{note
+							? "A note can't be blank. Delete it instead."
+							: "Type the note, with your initials."}
+					</FieldError>
 				) : null}
 			</Field>
 			<DialogFooter>
@@ -211,7 +244,7 @@ function NewNoteForm({
 						Cancel
 					</Button>
 				</DialogClose>
-				<Button type="submit">{changing ? "Change note" : "Add note"}</Button>
+				<Button type="submit">{adding ? "Add note" : "Change note"}</Button>
 			</DialogFooter>
 		</form>
 	);
@@ -223,42 +256,25 @@ function NoteRow({
 	change,
 	visit,
 	confirming,
+	onEdit,
 }: {
 	note: MemberNote;
 	change: NoteChange | undefined;
 	visit: NotesVisit;
 	confirming: boolean;
+	/** Opens the note dialog to edit it. */
+	onEdit: () => void;
 }) {
-	const [editing, setEditing] = useState(false);
-	const id = `note-${note.id}`;
 	const deleting = change?.newText === null;
-	const problem = change ? noteChangeProblem(change) : null;
 	const undo = (
 		<Button
 			type="button"
 			variant="ghost"
 			size="xs"
 			disabled={confirming}
-			onClick={() => {
-				setEditing(false);
-				visit.undoNoteChange(note.id);
-			}}
+			onClick={() => visit.undoNoteChange(note.id)}
 		>
 			Undo
-		</Button>
-	);
-	const del = (
-		<Button
-			type="button"
-			variant="outline"
-			size="xs"
-			disabled={confirming}
-			onClick={() => {
-				setEditing(false);
-				visit.deleteNote(note);
-			}}
-		>
-			Delete
 		</Button>
 	);
 
@@ -275,39 +291,6 @@ function NoteRow({
 					{undo}
 				</div>
 			</div>
-		);
-	}
-
-	if (editing && !deleting) {
-		return (
-			<Field className="gap-1.5">
-				<FieldLabel htmlFor={id} className="sr-only">
-					Edit the note of {writtenOn(note)}
-				</FieldLabel>
-				<NoteEditBox
-					id={id}
-					text={change?.newText ?? note.text}
-					invalid={problem !== null}
-					disabled={confirming}
-					onEdit={(text) => visit.editNote(note, text)}
-				/>
-				<FieldDescription id={`${id}-hint`}>
-					To add to it, end with “Edit:” and your initials.
-				</FieldDescription>
-				{problem === "noText" ? <FieldError>{blankNote}</FieldError> : null}
-				<div className="flex flex-wrap items-center gap-2">
-					<Button
-						type="button"
-						variant="outline"
-						size="xs"
-						onClick={() => setEditing(false)}
-					>
-						Done
-					</Button>
-					{del}
-					{change ? undo : null}
-				</div>
-			</Field>
 		);
 	}
 
@@ -335,64 +318,24 @@ function NoteRow({
 							variant="outline"
 							size="xs"
 							disabled={confirming}
-							onClick={() => setEditing(true)}
+							onClick={onEdit}
 						>
 							Edit
 						</Button>
-						{del}
+						<Button
+							type="button"
+							variant="outline"
+							size="xs"
+							disabled={confirming}
+							onClick={() => visit.deleteNote(note)}
+						>
+							Delete
+						</Button>
 					</>
 				)}
 				{change ? undo : null}
 			</div>
-			{problem === "noText" ? (
-				<p className="text-destructive">{blankNote}</p>
-			) : null}
 		</div>
-	);
-}
-
-/** Why a note edited to nothing but spaces can't be confirmed, as Staff read it. */
-const blankNote = "A note can't be blank. Delete it instead.";
-
-/**
- * A note's text to edit, with the caret at the end, where Staff add to a note, ready to type in.
- * It shows what Staff type, spaces and all, while the visit holds only the change that makes.
- */
-function NoteEditBox({
-	id,
-	text,
-	invalid,
-	disabled,
-	onEdit,
-}: {
-	id: string;
-	/** The text it opens with. */
-	text: string;
-	invalid: boolean;
-	disabled: boolean;
-	onEdit: (text: string) => void;
-}) {
-	const [typed, setTyped] = useState(text);
-	const ref = useRef<HTMLTextAreaElement>(null);
-	useEffect(() => {
-		const textarea = ref.current;
-		textarea?.focus();
-		textarea?.setSelectionRange(textarea.value.length, textarea.value.length);
-	}, []);
-	return (
-		<Textarea
-			id={id}
-			ref={ref}
-			rows={3}
-			aria-describedby={`${id}-hint`}
-			aria-invalid={invalid}
-			value={typed}
-			disabled={disabled}
-			onChange={(event) => {
-				setTyped(event.target.value);
-				onEdit(event.target.value);
-			}}
-		/>
 	);
 }
 
