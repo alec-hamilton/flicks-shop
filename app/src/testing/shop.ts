@@ -70,6 +70,11 @@ export type TestTitleLinks = {
 export type TestShop = {
 	/** Adds a Member, with made-up details for every field not given. */
 	member(fields?: Partial<Insertable<DB["shop.member"]>>): Promise<TestMember>;
+	/** Adds this many Members at once, each with the fields given and made-up details for the rest. */
+	members(
+		count: number,
+		fields?: Partial<Insertable<DB["shop.member"]>>,
+	): Promise<void>;
 	/**
 	 * Adds a Title, with a made-up name unless given one, imported unless given an added-at time,
 	 * spoken in and in the Languages and Categories given, and made in Britain (GB) unless given
@@ -231,31 +236,43 @@ export async function testShop(): Promise<TestShop> {
 	let rows = 0;
 	const next = () => ++rows;
 
+	/** A Member's row: the fields given, and made-up details for the rest. */
+	const memberRow = (fields: Partial<Insertable<DB["shop.member"]>>) => {
+		const n = next();
+		return {
+			member_number: 50_000 + n,
+			forenames: "Test",
+			surname: `Member ${n}`,
+			address: `${n} Example Street\nBristol\nBS1 1AA`,
+			home_phone: null,
+			work_phone: null,
+			mobile_phone: `07700 900${String(n).padStart(3, "0")}`,
+			email: `member${n}@example.com`,
+			join_date: "2020-01-01",
+			address_confirmed_date: null,
+			email_confirmed_date: null,
+			student_until: null,
+			special_terms_pence: null,
+			left_off_overdue_report: false,
+			...fields,
+		};
+	};
+
 	const shop: TestShop = {
 		async member(fields = {}) {
-			const n = next();
 			const member = await db
 				.insertInto("shop.member")
-				.values({
-					member_number: 50_000 + n,
-					forenames: "Test",
-					surname: `Member ${n}`,
-					address: `${n} Example Street\nBristol\nBS1 1AA`,
-					home_phone: null,
-					work_phone: null,
-					mobile_phone: `07700 900${String(n).padStart(3, "0")}`,
-					email: `member${n}@example.com`,
-					join_date: "2020-01-01",
-					address_confirmed_date: null,
-					email_confirmed_date: null,
-					student_until: null,
-					special_terms_pence: null,
-					left_off_overdue_report: false,
-					...fields,
-				})
+				.values(memberRow(fields))
 				.returning(["id", "member_number"])
 				.executeTakeFirstOrThrow();
 			return { id: member.id, memberNumber: member.member_number };
+		},
+
+		async members(count, fields = {}) {
+			await db
+				.insertInto("shop.member")
+				.values(Array.from({ length: count }, () => memberRow(fields)))
+				.execute();
 		},
 
 		async title(

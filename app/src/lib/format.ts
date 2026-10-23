@@ -125,6 +125,13 @@ export function formatStars(stars: number): string {
 	return stars === 1 ? "1 star" : `${stars} stars`;
 }
 
+/** How many Members there are, as Staff read it: 1 Member, 5,592 Members. */
+export function formatMemberCount(members: number): string {
+	return members === 1
+		? "1 Member"
+		: `${members.toLocaleString("en-GB")} Members`;
+}
+
 /** How many Titles there are, as Staff read it: 1 Title, 9,784 Titles. */
 export function formatTitleCount(titles: number): string {
 	return titles === 1 ? "1 Title" : `${titles.toLocaleString("en-GB")} Titles`;
