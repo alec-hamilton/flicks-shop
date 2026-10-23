@@ -66,8 +66,11 @@ export function TmdbLookup({
 	lookup: TmdbLookupState;
 	/** The form's name field, which ends the lookup when Staff change it. */
 	name: ReactNode;
-	/** The form's year made field, which ends the lookup when Staff change it. */
-	yearMade: ReactNode;
+	/**
+	 * The form's year made field, which ends the lookup when Staff change it, with the button that
+	 * looks it up beside its box, so the field's errors go under both.
+	 */
+	yearMade: (lookUpButton: ReactNode) => ReactNode;
 	shown: ShownMatch | null;
 	/** What to search for, as typed on the form, or why it can't be searched for. */
 	searchFor: () => { name: string; yearMade: number | null } | { why: string };
@@ -110,19 +113,34 @@ export function TmdbLookup({
 
 	return (
 		<div className="space-y-4">
-			<div className="flex flex-wrap items-start gap-3">
+			{/* biome-ignore lint/a11y/noStaticElementInteractions: it only hears Enter from the boxes in it */}
+			<div
+				className="flex flex-wrap items-start gap-3"
+				// Enter in the name or year made looks them up, rather than saving the Title.
+				onKeyDown={(event) => {
+					if (
+						event.key === "Enter" &&
+						event.target instanceof HTMLInputElement
+					) {
+						event.preventDefault();
+						if (lookup.state !== "searching") {
+							void lookUp();
+						}
+					}
+				}}
+			>
 				<div className="min-w-0 flex-[1_1_20rem]">{name}</div>
-				{/* Bottoms lined up, so the button sits beside the year made's box under its label. */}
-				<div className="flex items-end gap-3">
-					<div className="w-28">{yearMade}</div>
-					<Button
-						type="button"
-						variant="outline"
-						disabled={lookup.state === "searching"}
-						onClick={() => void lookUp()}
-					>
-						{lookup.state === "searching" ? "Looking up…" : "Look up on TMDB"}
-					</Button>
+				<div>
+					{yearMade(
+						<Button
+							type="button"
+							variant="outline"
+							disabled={lookup.state === "searching"}
+							onClick={() => void lookUp()}
+						>
+							{lookup.state === "searching" ? "Looking up…" : "Look up on TMDB"}
+						</Button>,
+					)}
 				</div>
 			</div>
 			{shown ? (

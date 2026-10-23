@@ -159,7 +159,7 @@ export function TitleForm({
 								{(field) => <TextField field={field} label="Name" required />}
 							</form.Field>
 						}
-						yearMade={
+						yearMade={(lookUpButton) => (
 							<form.Field
 								name="yearMade"
 								validators={{
@@ -177,10 +177,12 @@ export function TitleForm({
 										field={field}
 										label="Year made"
 										inputMode="numeric"
+										className="w-28"
+										aside={lookUpButton}
 									/>
 								)}
 							</form.Field>
-						}
+						)}
 						shown={match.shown}
 						searchFor={() => {
 							const name = form.getFieldValue("name").trim();
