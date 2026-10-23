@@ -38,6 +38,7 @@
   --w95-header-text: #ffffff;
   --w95-desktop: #008080;
   --w95-link: #0000ff;
+  --w95-font: 'Pixelated MS Sans Serif', 'MS Sans Serif', Arial, sans-serif;
 
   --background: var(--w95-material);
   --foreground: var(--w95-text);
@@ -90,7 +91,7 @@
 
   background-color: var(--w95-desktop);
   color: var(--w95-text);
-  font-family: 'Pixelated MS Sans Serif', 'MS Sans Serif', Arial, sans-serif;
+  font-family: var(--w95-font);
   font-size: 16px;
   line-height: 20px;
   font-synthesis: none;
@@ -98,8 +99,18 @@
   -moz-osx-font-smoothing: unset;
 }
 
+/*
+ * The smooth font, for Staff who'd rather not read the pixel font, which a browser chooses in the
+ * Options menu: Tahoma, Microsoft's smooth successor to MS Sans Serif, at the same sizes and
+ * smoothed. On Windows and macOS both; Arial elsewhere. The pixel glyphs and icons stay as they are.
+ */
+:root.win95.smooth-font {
+  --w95-font: Tahoma, Arial, sans-serif;
+  -webkit-font-smoothing: auto;
+}
+
 @theme inline {
-  --font-sans: 'Pixelated MS Sans Serif', 'MS Sans Serif', Arial, sans-serif;
+  --font-sans: var(--w95-font);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);

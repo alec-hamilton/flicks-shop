@@ -6,7 +6,7 @@ import {
 	useLocation,
 } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { DownloadCatalogueSpreadsheet } from "#/components/catalogueSpreadsheet";
+import { OptionsMenu } from "#/components/optionsMenu";
 import { buttonVariants } from "#/components/ui/button";
 import { Icon } from "#/components/ui/icon";
 import { Separator } from "#/components/ui/separator";
@@ -25,7 +25,6 @@ import folderIcon from "#/icons/directory_closed.png";
 import homeIcon from "#/icons/home.png";
 import magnifyingGlassIcon from "#/icons/magnifying_glass.png";
 import mediaPlayerIcon from "#/icons/media_player.png";
-import notepadFileIcon from "#/icons/notepad_file.png";
 import { cn } from "#/lib/utils";
 import { currentStaff } from "#/server/staff/currentStaff";
 import { listCounts } from "#/server/staff/lists";
@@ -116,10 +115,7 @@ function StaffLayout() {
 						Missing
 					</NavItem>
 					<div className="ml-auto">
-						<DownloadCatalogueSpreadsheet
-							label="Catalogue CSV"
-							icon={<Icon src={notepadFileIcon} />}
-						/>
+						<OptionsMenu />
 					</div>
 				</nav>
 				<Separator />
