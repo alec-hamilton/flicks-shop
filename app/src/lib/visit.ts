@@ -918,6 +918,11 @@ function amountPence(
 	return typed.trim() === "" ? 0 : parse(typed);
 }
 
+/** Whether the Copy with this label is going out on the visit, as a line, so can't be added again. */
+export function isGoingOut(visit: Visit, copyLabel: string): boolean {
+	return visit.lines.some((line) => line.copy.copyLabel === copyLabel);
+}
+
 /**
  * The Copies to list as Out: those the Member has Out, as their page lists them, then any ticked
  * back in, then any whose Rentals are ended as Never returned, that have left that list since, so

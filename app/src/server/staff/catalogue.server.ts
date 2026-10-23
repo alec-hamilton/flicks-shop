@@ -1,5 +1,11 @@
-import { sql } from "kysely";
+import {
+	type Expression,
+	type ExpressionBuilder,
+	type SqlBool,
+	sql,
+} from "kysely";
 import { parseTitleNumber } from "#/lib/titleNumber";
+import type { DB } from "../database.gen";
 import type { ShopStaffDatabase } from "./connection.server";
 import { contains, searchWords } from "./search";
 
@@ -39,39 +45,51 @@ export type TitleMatch = {
 	yearMade: number | null;
 };
 
-/**
- * Finds the Titles a search names. A Title number matches exactly, and so does a name that is
- * just that number, since some films are named one, as 1984 is, that another Title has. Otherwise
- * every word typed must match part of the Title's name, whatever the case and accents.
- */
+/** Finds the Titles a search names, as `titlesSearched` matches them. */
 export async function findTitle(
 	db: ShopStaffDatabase,
 	query: string,
 ): Promise<TitleSearch> {
+	return searchFound(
+		await titlesSearched(query, (matching) =>
+			listedTitles(db).where(matching).execute(),
+		),
+	);
+}
+
+/** Which Titles a search keeps, for a query on `title`. */
+type TitleMatching = (
+	eb: ExpressionBuilder<DB, "title">,
+) => Expression<SqlBool>;
+
+/**
+ * The Titles a search names, as `listTitles` lists those a matching keeps. A Title number matches
+ * exactly, and so does a name that is just that number, since some films are named one, as 1984
+ * is, that another Title has. Otherwise every word typed must match part of the Title's name,
+ * whatever the case and accents.
+ */
+export async function titlesSearched<Row>(
+	query: string,
+	listTitles: (matching: TitleMatching) => Promise<Row[]>,
+): Promise<Row[]> {
 	const titleNumber = parseTitleNumber(query);
 	if (titleNumber !== null) {
-		const numbered = await listedTitles(db)
-			.where((eb) =>
-				eb.or([
-					eb("title_number", "=", titleNumber),
-					eb(sql<string>`btrim(title.name)`, "=", String(titleNumber)),
-				]),
-			)
-			.execute();
+		const numbered = await listTitles((eb) =>
+			eb.or([
+				eb("title.title_number", "=", titleNumber),
+				eb(sql<string>`btrim(title.name)`, "=", String(titleNumber)),
+			]),
+		);
 		if (numbered.length > 0) {
-			return searchFound(numbered);
+			return numbered;
 		}
 	}
 	const words = searchWords(query);
 	if (words.length === 0) {
-		return { found: "none" };
+		return [];
 	}
 	const name = sql<string>`shop.searchable(title.name)`;
-	return searchFound(
-		await listedTitles(db)
-			.where((eb) => eb.and(words.map((word) => contains(name, word))))
-			.execute(),
-	);
+	return listTitles((eb) => eb.and(words.map((word) => contains(name, word))));
 }
 
 /**

@@ -22,9 +22,14 @@ export {
 	type LabelFound,
 	type Refusal,
 	type RentalLine,
-	type TitleCopy,
 	type TitleToPickFrom,
 } from "./counter/labelBox.server";
+export type { TitleCopy } from "./counter/titleCopies.server";
+export {
+	findTitleCopies,
+	type TitleCopiesFound,
+	type TitleWithCopies,
+} from "./counter/titleSearch.server";
 
 /** A visit to the counter, as Staff confirm it. */
 export type Visit = {

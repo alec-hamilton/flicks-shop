@@ -1,9 +1,10 @@
-import { type InferResult, sql } from "kysely";
+import type { InferResult } from "kysely";
 import type { CopyStateCode } from "#/lib/copyDetails";
 import { copyLabelTyped } from "#/lib/copyLabel";
 import type { ShopStaffDatabase } from "../connection.server";
 import { dayInBristol, dayInBristolOf, daysAfter } from "../days";
 import { backCatalogueTerms } from "../rentalTerms";
+import { formatName, type TitleCopy, titleCopies } from "./titleCopies.server";
 
 /** A Copy for a Member to rent, as a line of their visit for Staff to check with them. */
 export type RentalLine = {
@@ -78,17 +79,6 @@ export type TitleToPickFrom = {
 	/** By Copy label. */
 	copies: TitleCopy[];
 };
-
-/** One of a Title's Copies, as an unknown label offers it. */
-export type TitleCopy = {
-	copyLabel: string;
-	format: string;
-	/** Its Copy state, as Staff read it. */
-	copyState: string;
-};
-
-/** A Format's name, as Staff read it. */
-const formatName = sql<string>`coalesce(format.description, format.code)`;
 
 /** What each Copy label typed in the label box finds, at `now`. */
 export async function findCopies(
@@ -212,34 +202,14 @@ async function titlesToPickFrom(
 		.select(["title_number", "name"])
 		.where("title_number", "in", titleNumbers)
 		.execute();
-	const copies = await db
-		.selectFrom("copy")
-		.innerJoin("release", "release.id", "copy.release_id")
-		.innerJoin("format", "format.code", "release.format_code")
-		.innerJoin("copy_state", "copy_state.code", "copy.copy_state_code")
-		.select([
-			"release.title_number",
-			"copy.label",
-			formatName.as("format"),
-			"copy_state.description as copy_state",
-		])
-		.where("release.title_number", "in", titleNumbers)
-		.where("copy.copy_state_code", "<>", "retired")
-		.orderBy("copy.label")
-		.execute();
+	const copies = await titleCopies(db, titleNumbers);
 	return new Map(
 		titles.map((title) => [
 			title.title_number,
 			{
 				titleNumber: title.title_number,
 				titleName: title.name,
-				copies: copies
-					.filter((copy) => copy.title_number === title.title_number)
-					.map((copy) => ({
-						copyLabel: copy.label,
-						format: copy.format,
-						copyState: copy.copy_state,
-					})),
+				copies: copies.get(title.title_number) ?? [],
 			},
 		]),
 	);

@@ -19,6 +19,16 @@ export const findCopies = staffFn({ method: "GET" })
 		counter.findCopies(context.db, data.labels, context.now()),
 	);
 
+/**
+ * The Titles a search by Title names, each with its Copies, for Staff to pick the one in their
+ * hand from when its label can't be read, or they'd rather search.
+ */
+export const findTitleCopies = staffFn({ method: "GET" })
+	.validator(z.object({ query: z.string() }))
+	.handler(({ data, context }) =>
+		counter.findTitleCopies(context.db, data.query),
+	);
+
 /** Who has the Copy with the label typed Out, for Staff to book it in on their page. */
 export const findCopyOut = staffFn({ method: "GET" })
 	.validator(z.object({ label: z.string() }))

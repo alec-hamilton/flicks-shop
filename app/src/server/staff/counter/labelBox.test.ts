@@ -161,9 +161,24 @@ describe("the label box", () => {
 					titleNumber: 1234,
 					titleName: "Imaginary Picture",
 					copies: [
-						{ copyLabel: "1234-A", format: "BR", copyState: "In stock" },
-						{ copyLabel: "1234-XA", format: "DVD", copyState: "In stock" },
-						{ copyLabel: "1234-XB", format: "DVD", copyState: "Damaged" },
+						{
+							copyLabel: "1234-A",
+							format: "BR",
+							copyState: "In stock",
+							is: "onTheShelf",
+						},
+						{
+							copyLabel: "1234-XA",
+							format: "DVD",
+							copyState: "In stock",
+							is: "onTheShelf",
+						},
+						{
+							copyLabel: "1234-XB",
+							format: "DVD",
+							copyState: "Damaged",
+							is: "notInStock",
+						},
 					],
 				},
 			},

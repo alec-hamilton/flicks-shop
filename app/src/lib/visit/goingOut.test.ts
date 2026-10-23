@@ -17,6 +17,7 @@ import {
 	balanceAfter,
 	confirmationOf,
 	dueDateProblem,
+	isGoingOut,
 	lineRefusal,
 	returnFee,
 	summaryOf,
@@ -228,6 +229,20 @@ describe("a line", () => {
 
 		expect(lineLabels(visit)).toEqual(["1234-XB"]);
 		expect(visit.notFound.map((label) => label.copyLabel)).toEqual(["9999-XA"]);
+	});
+});
+
+describe("a Copy a search by Title offers", () => {
+	test("is going out while it's a line, so Staff can't pick it again, and isn't once the line is removed", () => {
+		const added = visitAfterAll(found(copy("1234-XA")));
+		const removed = visitAfter(added, {
+			type: "lineRemoved",
+			copyLabel: "1234-XA",
+		});
+
+		expect(isGoingOut(added, "1234-XA")).toBe(true);
+		expect(isGoingOut(added, "1234-XB")).toBe(false);
+		expect(isGoingOut(removed, "1234-XA")).toBe(false);
 	});
 });
 
