@@ -1,6 +1,7 @@
 import type { Balance } from "#/admin/lib/balance";
+import { kindOf, type Period } from "#/admin/lib/period";
 import type { ReleaseTerms } from "#/admin/lib/releaseTerms";
-import { formatPence, formatShortDay } from "#/shared/format";
+import { formatDay, formatPence, formatShortDay } from "#/shared/format";
 
 export { formatDay, formatPence, formatShortDay } from "#/shared/format";
 
@@ -32,6 +33,24 @@ const signedPounds = new Intl.NumberFormat("en-GB", {
 /** A change to a Balance in pence, signed as Staff read it: +£20.00 paid in, -£3.00 charged. */
 export function formatPenceChange(pence: number): string {
 	return signedPounds.format(pence / 100);
+}
+
+const monthOfYear = new Intl.DateTimeFormat("en-GB", {
+	month: "long",
+	year: "numeric",
+	timeZone: "UTC",
+});
+
+/** A year, a month or a day, as Staff read it: 2026, October 2026, or Fri, 23 Oct 2026. */
+export function formatPeriod(period: Period): string {
+	switch (kindOf(period)) {
+		case "year":
+			return period;
+		case "month":
+			return monthOfYear.format(new Date(`${period}-01T00:00:00Z`));
+		case "day":
+			return formatDay(period);
+	}
 }
 
 /** A Member's name as Staff read it: forenames then surname, either left out if missing. */

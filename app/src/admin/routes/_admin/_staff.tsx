@@ -20,6 +20,7 @@ import {
 	WindowControls,
 } from "#/admin/components/ui/window";
 import filmIcon from "#/admin/icons/active_movie.png";
+import calculatorIcon from "#/admin/icons/calculator.png";
 import calendarIcon from "#/admin/icons/calendar.png";
 import folderIcon from "#/admin/icons/directory_closed.png";
 import homeIcon from "#/admin/icons/home.png";
@@ -98,6 +99,13 @@ function StaffLayout() {
 						Categories
 					</NavItem>
 					<NavItem
+						to="/takings/{-$year}/{-$month}/{-$day}"
+						icon={calculatorIcon}
+						current={under("/takings")}
+					>
+						Takings
+					</NavItem>
+					<NavItem
 						to="/overdue"
 						icon={calendarIcon}
 						current={under("/overdue")}
@@ -148,7 +156,13 @@ function NavItem({
 	countClassName,
 	children,
 }: {
-	to: "/" | "/titles" | "/categories" | "/overdue" | "/missing";
+	to:
+		| "/"
+		| "/titles"
+		| "/categories"
+		| "/overdue"
+		| "/missing"
+		| "/takings/{-$year}/{-$month}/{-$day}";
 	/** The page's icon, a 16-pixel image. */
 	icon: string;
 	current: boolean;

@@ -24,6 +24,7 @@ import { Route as AdminStaffTitlesTitleNumberRouteImport } from './routes/_admin
 import { Route as AdminStaffTitlesNewRouteImport } from './routes/_admin/_staff/titles.new'
 import { Route as AdminStaffMembersMemberNumberEditRouteImport } from './routes/_admin/_staff/members.$memberNumber_.edit'
 import { Route as AdminStaffTitlesTitleNumberEditRouteImport } from './routes/_admin/_staff/titles.$titleNumber_.edit'
+import { Route as AdminStaffTakingsChar123YearChar125Char123MonthChar125Char123DayChar125RouteImport } from './routes/_admin/_staff/takings.{-$year}.{-$month}.{-$day}'
 
 const AdminRouteRoute = AdminRouteRouteImport.update({
   id: '/_admin',
@@ -103,6 +104,14 @@ const AdminStaffTitlesTitleNumberEditRoute =
     path: '/titles/$titleNumber/edit',
     getParentRoute: () => AdminStaffRoute,
   } as any)
+const AdminStaffTakingsChar123YearChar125Char123MonthChar125Char123DayChar125Route =
+  AdminStaffTakingsChar123YearChar125Char123MonthChar125Char123DayChar125RouteImport.update(
+    {
+      id: '/takings/{-$year}/{-$month}/{-$day}',
+      path: '/takings/{-$year}/{-$month}/{-$day}',
+      getParentRoute: () => AdminStaffRoute,
+    } as any,
+  )
 
 export interface FileRoutesByFullPath {
   '/': typeof AdminStaffIndexRoute
@@ -118,6 +127,7 @@ export interface FileRoutesByFullPath {
   '/titles/': typeof AdminStaffTitlesIndexRoute
   '/members/$memberNumber/edit': typeof AdminStaffMembersMemberNumberEditRoute
   '/titles/$titleNumber/edit': typeof AdminStaffTitlesTitleNumberEditRoute
+  '/takings/{-$year}/{-$month}/{-$day}': typeof AdminStaffTakingsChar123YearChar125Char123MonthChar125Char123DayChar125Route
 }
 export interface FileRoutesByTo {
   '/': typeof AdminStaffIndexRoute
@@ -133,6 +143,7 @@ export interface FileRoutesByTo {
   '/titles': typeof AdminStaffTitlesIndexRoute
   '/members/$memberNumber/edit': typeof AdminStaffMembersMemberNumberEditRoute
   '/titles/$titleNumber/edit': typeof AdminStaffTitlesTitleNumberEditRoute
+  '/takings/{-$year}/{-$month}/{-$day}': typeof AdminStaffTakingsChar123YearChar125Char123MonthChar125Char123DayChar125Route
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -151,6 +162,7 @@ export interface FileRoutesById {
   '/_admin/_staff/titles/': typeof AdminStaffTitlesIndexRoute
   '/_admin/_staff/members/$memberNumber_/edit': typeof AdminStaffMembersMemberNumberEditRoute
   '/_admin/_staff/titles/$titleNumber_/edit': typeof AdminStaffTitlesTitleNumberEditRoute
+  '/_admin/_staff/takings/{-$year}/{-$month}/{-$day}': typeof AdminStaffTakingsChar123YearChar125Char123MonthChar125Char123DayChar125Route
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -168,6 +180,7 @@ export interface FileRouteTypes {
     | '/titles/'
     | '/members/$memberNumber/edit'
     | '/titles/$titleNumber/edit'
+    | '/takings/{-$year}/{-$month}/{-$day}'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -183,6 +196,7 @@ export interface FileRouteTypes {
     | '/titles'
     | '/members/$memberNumber/edit'
     | '/titles/$titleNumber/edit'
+    | '/takings/{-$year}/{-$month}/{-$day}'
   id:
     | '__root__'
     | '/_admin'
@@ -200,6 +214,7 @@ export interface FileRouteTypes {
     | '/_admin/_staff/titles/'
     | '/_admin/_staff/members/$memberNumber_/edit'
     | '/_admin/_staff/titles/$titleNumber_/edit'
+    | '/_admin/_staff/takings/{-$year}/{-$month}/{-$day}'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -313,6 +328,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminStaffTitlesTitleNumberEditRouteImport
       parentRoute: typeof AdminStaffRoute
     }
+    '/_admin/_staff/takings/{-$year}/{-$month}/{-$day}': {
+      id: '/_admin/_staff/takings/{-$year}/{-$month}/{-$day}'
+      path: '/takings/{-$year}/{-$month}/{-$day}'
+      fullPath: '/takings/{-$year}/{-$month}/{-$day}'
+      preLoaderRoute: typeof AdminStaffTakingsChar123YearChar125Char123MonthChar125Char123DayChar125RouteImport
+      parentRoute: typeof AdminStaffRoute
+    }
   }
 }
 
@@ -329,6 +351,7 @@ interface AdminStaffRouteChildren {
   AdminStaffTitlesIndexRoute: typeof AdminStaffTitlesIndexRoute
   AdminStaffMembersMemberNumberEditRoute: typeof AdminStaffMembersMemberNumberEditRoute
   AdminStaffTitlesTitleNumberEditRoute: typeof AdminStaffTitlesTitleNumberEditRoute
+  AdminStaffTakingsChar123YearChar125Char123MonthChar125Char123DayChar125Route: typeof AdminStaffTakingsChar123YearChar125Char123MonthChar125Char123DayChar125Route
 }
 
 const AdminStaffRouteChildren: AdminStaffRouteChildren = {
@@ -345,6 +368,8 @@ const AdminStaffRouteChildren: AdminStaffRouteChildren = {
   AdminStaffMembersMemberNumberEditRoute:
     AdminStaffMembersMemberNumberEditRoute,
   AdminStaffTitlesTitleNumberEditRoute: AdminStaffTitlesTitleNumberEditRoute,
+  AdminStaffTakingsChar123YearChar125Char123MonthChar125Char123DayChar125Route:
+    AdminStaffTakingsChar123YearChar125Char123MonthChar125Char123DayChar125Route,
 }
 
 const AdminStaffRouteWithChildren = AdminStaffRoute._addFileChildren(
