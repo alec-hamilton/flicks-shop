@@ -308,6 +308,7 @@ describe("a visit with a return refused", () => {
 				rentals: [],
 				returns: [{ copyLabel: "1234-XA", refusal }],
 				neverReturned: [],
+				noteChanges: [],
 			},
 		});
 		expect(
@@ -367,6 +368,7 @@ describe("a visit with a return refused", () => {
 				rentals: [],
 				returns: [{ copyLabel: "1234-XC", refusal: { refused: "notOut" } }],
 				neverReturned: [],
+				noteChanges: [],
 			},
 		});
 		expect(
@@ -396,6 +398,7 @@ describe("a visit with a return refused", () => {
 				rentals: [],
 				returns: [{ copyLabel: "1234-XA", refusal: { refused: "notOut" } }],
 				neverReturned: [],
+				noteChanges: [],
 			},
 		});
 	});
@@ -551,6 +554,7 @@ describe("a Copy Out to another Member", () => {
 				rentals: [{ copyLabel: "1234-XQ", refusal: { refused: "noSuchCopy" } }],
 				returns: [],
 				neverReturned: [],
+				noteChanges: [],
 			},
 		});
 		expect(
@@ -599,6 +603,7 @@ describe("a Copy Out to another Member", () => {
 				],
 				returns: [{ copyLabel: "1234-XA", refusal: { refused: "notOut" } }],
 				neverReturned: [],
+				noteChanges: [],
 			},
 		});
 	});

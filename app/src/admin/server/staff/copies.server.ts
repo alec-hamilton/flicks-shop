@@ -5,7 +5,7 @@ import type { Choice } from "./catalogue.server";
 import type { ShopStaffDatabase } from "./connection.server";
 import { copyLabelsLeft } from "./copyLabels";
 import { dayInBristolOf } from "./days";
-import { type Note, notesAbout } from "./notes.server";
+import { copyNotes, type Note } from "./notes.server";
 import { type CopyOutTo, copyOutTo } from "./releases.server";
 import { termsOf } from "./rentalTerms";
 
@@ -118,7 +118,7 @@ export async function copyPage(
 		lastRentedDate: rentals.last_out_date,
 		boughtDate: copy.bought_date,
 		screenRatio: copy.screen_ratio,
-		notes: await notesAbout(db, { copy_id: copy.id }),
+		notes: await copyNotes(db, copy.id),
 		removable: !(await hasHistory(db, copy.id)),
 		copyStates: copyStateCode.options.flatMap((code) =>
 			states

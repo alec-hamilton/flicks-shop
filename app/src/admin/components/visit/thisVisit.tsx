@@ -24,6 +24,7 @@ import {
 	formatDay,
 	formatPence,
 	formatPenceChange,
+	formatShortDay,
 } from "#/admin/lib/format";
 import {
 	lineRefusal,
@@ -31,12 +32,14 @@ import {
 	returnFee,
 	type Visit,
 } from "#/admin/lib/visit";
+import { noteHasText } from "#/admin/lib/visitRules";
 import type { VisitHere } from "../useVisit";
 
 /**
  * What the visit comes to: the Member's Balance before it, what each kind of thing in it adds to
- * what they owe or takes off, and their Balance after it, then Confirm, which opens what to settle
- * with the Member first, with why it can't be confirmed yet or why confirming was refused.
+ * what they owe or takes off, and their Balance after it, then what it does to the Member's notes,
+ * then Confirm, which opens what to settle with the Member first, with why it can't be confirmed
+ * yet or why confirming was refused.
  */
 export function ThisVisit({
 	visit,
@@ -56,13 +59,14 @@ export function ThisVisit({
 	const confirming = visit.status.is === "confirming";
 	const [settling, setSettling] = useState(false);
 	const { lines, otherMembers } = whatTheVisitComesTo(visit);
+	const notes = noteLines(visit);
 	const empty =
 		visit.returns.length === 0 &&
 		visit.neverReturned.length === 0 &&
 		visit.lines.length === 0 &&
 		visit.paymentPence === 0 &&
 		visit.adjustment === null &&
-		visit.memberNote.trim() === "";
+		notes.length === 0;
 
 	return (
 		<Card>
@@ -95,6 +99,13 @@ export function ThisVisit({
 						</div>
 					</dl>
 				</div>
+				{notes.length > 0 ? (
+					<ul className="space-y-1 text-sm">
+						{notes.map(({ key, what }) => (
+							<li key={key}>{what}</li>
+						))}
+					</ul>
+				) : null}
 				{otherMembers ? (
 					<p className="text-sm text-muted-foreground">{otherMembers}</p>
 				) : null}
@@ -136,17 +147,18 @@ export function ThisVisit({
 	);
 }
 
-/** What Staff settle with the Member, and the visit's adjustment and the Balance it leaves. */
-type VisitToSettle = Pick<
-	VisitHere,
-	"toSettle" | "adjustment" | "balanceAfter"
->;
+/**
+ * What Staff settle with the Member, the visit's adjustment and the Balance it leaves, and what it
+ * does to the Member's notes.
+ */
+type VisitToSettle = VisitNotes &
+	Pick<VisitHere, "toSettle" | "adjustment" | "balanceAfter">;
 
 /**
  * What Staff settle with the Member before the visit's confirmed, so no payment is forgotten: the
- * Copies to hand over and take back, the money, and the Balance it leaves them with. A payment
- * forgotten, leaving them owing, is said first, beside Windows 95's warning, with Back ready for
- * Enter; otherwise Confirm is.
+ * Copies to hand over and take back, the money, and the Balance it leaves them with, then what the
+ * visit does to the Member's notes. A payment forgotten, leaving them owing, is said first, beside
+ * Windows 95's warning, with Back ready for Enter; otherwise Confirm is.
  */
 function SettleDialog({
 	visit,
@@ -156,6 +168,7 @@ function SettleDialog({
 	onConfirm: () => void;
 }) {
 	const { handOver, takeBack, paymentPence, owedAfterPence } = visit.toSettle;
+	const notes = noteLines(visit);
 	const forgotten = paymentPence === 0 && owedAfterPence > 0;
 	const backRef = useRef<HTMLButtonElement>(null);
 	const confirmRef = useRef<HTMLButtonElement>(null);
@@ -247,6 +260,13 @@ function SettleDialog({
 					</span>
 				</li>
 			</SettleList>
+			{notes.length > 0 ? (
+				<SettleList heading={`Notes (${notes.length})`}>
+					{notes.map(({ key, what }) => (
+						<li key={key}>{what}</li>
+					))}
+				</SettleList>
+			) : null}
 			<DialogFooter>
 				<DialogClose asChild>
 					{/* Ringed as Enter's when it's Back that has the focus. */}
@@ -359,4 +379,35 @@ function whatTheVisitComesTo(visit: VisitTotalled): {
 				? `Also ${count(othersFees, "Overdue fee", "Overdue fees")} of ${formatPence(visit.otherMembersFeesPence)} on ${othersFees === 1 ? "another Member's Balance" : "other Members' Balances"}.`
 				: null,
 	};
+}
+
+/**
+ * A change to one of the Member's notes, as This visit lists it: by the day the note was written,
+ * not its text, which is beside it. "Delete the note of 12 Mar 2025".
+ */
+function noteChangeText({
+	deleting,
+	writtenDate,
+}: VisitHere["notesToChange"][number]): string {
+	return `${deleting ? "Delete" : "Change"} ${writtenDate ? `the note of ${formatShortDay(writtenDate)}` : "a note of unknown date"}`;
+}
+
+/** The visit's new note about the Member and its changes to their notes. */
+type VisitNotes = Pick<VisitHere, "memberNote" | "notesToChange">;
+
+/**
+ * What the visit does to the Member's notes, as This visit and its confirmation list it, each with
+ * a key of its own: the note it adds, then each change, by the day its note was written. No note's
+ * text, which is beside This visit, and not for reading out when settling with the Member.
+ */
+function noteLines(visit: VisitNotes): { key: string; what: string }[] {
+	return [
+		...(noteHasText(visit.memberNote)
+			? [{ key: "new", what: "Add a note" }]
+			: []),
+		...visit.notesToChange.map((change) => ({
+			key: String(change.noteId),
+			what: noteChangeText(change),
+		})),
+	];
 }

@@ -41,6 +41,7 @@ describe("a Copy Out whose Rental is ended as Never returned", () => {
 			returns: [],
 			neverReturned: [{ copyLabel: "1234-XA", ...ending }],
 			rentals: [],
+			noteChanges: [],
 		});
 		expect(undone.neverReturned).toEqual([]);
 		expect(summaryOf(undone).ready).toBe(false);
@@ -158,6 +159,7 @@ describe("confirming Never returned endings", () => {
 						{ copyLabel: "1234-XA", refusal: { refused: "notOut" } },
 					],
 					rentals: [],
+					noteChanges: [],
 				},
 			},
 			endedAsNeverReturned(copyOut("1234-XA"), { chargePence: 500 }),

@@ -11,6 +11,7 @@ import {
 	type DueDateRefusal,
 	dueDateRefusal,
 	noteHasAmount,
+	noteHasText,
 	type ReturnedDateRefusal,
 	returnedDateRefusal,
 } from "#/admin/lib/visitRules";
@@ -18,6 +19,7 @@ import type {
 	LabelFound,
 	NeverReturnedCopyState,
 	NeverReturnedRefusal,
+	NoteChangeRefusal,
 	Refusal,
 	RentalLine,
 	ReturnRefusal,
@@ -25,6 +27,7 @@ import type {
 	Visit as VisitToConfirm,
 } from "#/admin/server/staff/counter.server";
 import type { CopyOut } from "#/admin/server/staff/memberDirectory.server";
+import type { MemberNote } from "#/admin/server/staff/notes.server";
 import { type Overdue, overdueOn } from "#/admin/server/staff/rentalTerms";
 
 /** A line of the visit as Staff have it: the Copy found, and the price and Due date agreed. */
@@ -111,6 +114,16 @@ export type NeverReturned = NeverReturnedEnding & {
 	refusal: NeverReturnedRefusal | null;
 };
 
+/** A change Staff made to one of the Member's notes, which confirming the visit records. */
+export type NoteChange = {
+	/** The note as the Member's page had it when Staff changed it. */
+	note: MemberNote;
+	/** The text Staff typed in its place, or null to delete it. */
+	newText: string | null;
+	/** Why it can't be recorded, from confirming the visit. */
+	refusal: NoteChangeRefusal | null;
+};
+
 /**
  * A payment, refund or adjustment of more than this, in pence, isn't sent until Staff say it's
  * right, so a slip like £400 for £4.00 is caught: £90, as in the old system.
@@ -165,6 +178,11 @@ export type DueDateProblem =
 	/** It's blank, as when its box is cleared. */
 	"noDueDate" | DueDateRefusal;
 
+/** What's wrong with a change to a note, which Staff change before the visit can be confirmed. */
+export type NoteChangeProblem =
+	/** Its new text is blank, or only spaces: a note with none is deleted instead. */
+	"noText";
+
 /** Why an adjustment as typed can't be added. */
 export type AdjustmentProblem =
 	/** What's typed isn't an amount. */
@@ -204,6 +222,8 @@ export type Visit = {
 	adjustmentCheckedPence: number | null;
 	/** What Staff wrote about the Member, with their initials. */
 	memberNote: string;
+	/** The changes Staff made to the Member's notes, at most one to each, in the order made. */
+	noteChanges: NoteChange[];
 	status: VisitStatus;
 };
 
@@ -242,6 +262,11 @@ export type VisitEvent =
 	/** Staff said a large adjustment is right, or took that back. */
 	| { type: "adjustmentChecked"; checked: boolean }
 	| { type: "memberNoteChanged"; note: string }
+	/** Staff typed a note's new text, as the Member's page has the note. */
+	| { type: "noteEdited"; note: MemberNote; text: string }
+	/** Staff marked a note to be deleted, as the Member's page has it, in place of any edit. */
+	| { type: "noteDeleted"; note: MemberNote }
+	| { type: "noteChangeUndone"; noteId: number }
 	| { type: "confirming" }
 	/** Confirming recorded nothing, since some of what it sent was refused. */
 	| { type: "refused"; sent: Sent; refusals: VisitRefusals }
@@ -257,12 +282,16 @@ export type VisitEvent =
 	| { type: "confirmFailed" }
 	| { type: "failed"; problem: string };
 
-/** What a visit's payment, adjustment and note about the Member are before anything is typed. */
-const noMoneyOrNote = {
+/**
+ * What a visit's payment, adjustment, note about the Member and changes to their notes are before
+ * anything is typed.
+ */
+const noMoneyOrNotes = {
 	payment: { amount: "", note: "", checkedPence: null },
 	adjustment: null,
 	adjustmentCheckedPence: null,
 	memberNote: "",
+	noteChanges: [],
 } as const satisfies Partial<Visit>;
 
 /** A visit on a day, in Bristol as YYYY-MM-DD, before anything is typed. */
@@ -273,14 +302,14 @@ export function visitOn(today: string): Visit {
 		neverReturned: [],
 		lines: [],
 		notFound: [],
-		...noMoneyOrNote,
+		...noMoneyOrNotes,
 		status: { is: "open" },
 	};
 }
 
 /**
- * What changes the payment, adjustment or note about the Member, none of which change while a
- * confirm is under way, so a confirm recorded clears just what it sent.
+ * What changes the payment, adjustment, note about the Member or changes to their notes, none of
+ * which change while a confirm is under way, so a confirm recorded clears just what it sent.
  */
 const heldWhileConfirming = new Set<VisitEvent["type"]>([
 	"paymentChanged",
@@ -288,6 +317,9 @@ const heldWhileConfirming = new Set<VisitEvent["type"]>([
 	"adjusted",
 	"adjustmentChecked",
 	"memberNoteChanged",
+	"noteEdited",
+	"noteDeleted",
+	"noteChangeUndone",
 ]);
 
 /** The visit after something happens to it. */
@@ -503,6 +535,17 @@ export function visitAfter(visit: Visit, event: VisitEvent): Visit {
 			};
 		case "memberNoteChanged":
 			return { ...visit, memberNote: event.note };
+		case "noteEdited": {
+			const note = noteAsSeen(visit, event.note);
+			// It's saved trimmed, so text that is the note's own, as typed or trimmed, changes nothing.
+			return event.text === note.text || event.text.trim() === note.text
+				? withoutNoteChange(visit, note.id)
+				: withNoteChange(visit, note, event.text);
+		}
+		case "noteDeleted":
+			return withNoteChange(visit, noteAsSeen(visit, event.note), null);
+		case "noteChangeUndone":
+			return withoutNoteChange(visit, event.noteId);
 		case "confirming":
 			return { ...visit, status: { is: "confirming" } };
 		case "refused": {
@@ -543,6 +586,14 @@ export function visitAfter(visit: Visit, event: VisitEvent): Visit {
 							}
 						: line,
 				),
+				// These held still while it was under way, so it sent them all.
+				noteChanges: visit.noteChanges.map((change) => ({
+					...change,
+					refusal:
+						event.refusals.noteChanges.find(
+							(refused) => refused.noteId === change.note.id,
+						)?.refusal ?? null,
+				})),
 				status: { is: "open" },
 			};
 		}
@@ -565,7 +616,7 @@ export function visitAfter(visit: Visit, event: VisitEvent): Visit {
 				),
 				notFound: [],
 				// These held still while it was under way, so it sent them as they are.
-				...noMoneyOrNote,
+				...noMoneyOrNotes,
 				status: { is: "open" },
 			};
 		}
@@ -574,6 +625,49 @@ export function visitAfter(visit: Visit, event: VisitEvent): Visit {
 		case "failed":
 			return { ...visit, status: { is: "failed", problem: event.problem } };
 	}
+}
+
+/**
+ * A note as Staff saw it when they first changed it in the visit, or as the Member's page has it
+ * if they haven't, so a change never takes in an edit made on another till since.
+ */
+function noteAsSeen(visit: Visit, note: MemberNote): MemberNote {
+	return (
+		visit.noteChanges.find((change) => change.note.id === note.id)?.note ?? note
+	);
+}
+
+/**
+ * The visit with a note, as Staff saw it, given the text they typed in its place, or null to
+ * delete it, in place of any change it had.
+ */
+function withNoteChange(
+	visit: Visit,
+	note: MemberNote,
+	newText: string | null,
+): Visit {
+	const hadChange = visit.noteChanges.some(
+		(change) => change.note.id === note.id,
+	);
+	const change: NoteChange = { note, newText, refusal: null };
+	return {
+		...visit,
+		noteChanges: hadChange
+			? visit.noteChanges.map((other) =>
+					other.note.id === note.id ? change : other,
+				)
+			: [...visit.noteChanges, change],
+	};
+}
+
+/** The visit without any change to the note with this identity. */
+function withoutNoteChange(visit: Visit, noteId: number): Visit {
+	return {
+		...visit,
+		noteChanges: visit.noteChanges.filter(
+			(change) => change.note.id !== noteId,
+		),
+	};
 }
 
 /** Why confirming refused the return or line for a Copy, by its label, or null if it didn't. */
@@ -645,6 +739,18 @@ export function dueDateProblem(
 }
 
 /**
+ * What's wrong with a change to a note, or null if nothing is: it's an edit to nothing but spaces
+ * (`noteHasText`).
+ */
+export function noteChangeProblem(
+	change: NoteChange,
+): NoteChangeProblem | null {
+	return change.newText !== null && !noteHasText(change.newText)
+		? "noText"
+		: null;
+}
+
+/**
  * Why a line can't go out: what finding it or confirming the visit said, unless that's that it's
  * Out to the Member and this visit books it back in, which settles it, as returns are booked in
  * before Rentals go out.
@@ -667,6 +773,9 @@ export function summaryOf(visit: Visit) {
 	);
 	const canGoOut = visit.lines.filter(
 		(line) => lineRefusal(visit, line) === null,
+	);
+	const canChangeNotes = visit.noteChanges.filter(
+		(change) => change.refusal === null,
 	);
 	const feesOf = (returns: Return[]) =>
 		returns.reduce((total, ret) => total + (returnFee(ret).feePence ?? 0), 0);
@@ -730,25 +839,39 @@ export function summaryOf(visit: Visit) {
 		largeAdjustment,
 		/** Whether Staff said the large adjustment, as it is now, is right. */
 		largeAdjustmentChecked,
-		/** Whether any return, Never returned ending or line was refused. */
+		/**
+		 * The changes to the Member's notes, as This visit lists them: in the order made, by the day
+		 * each note was written, or null if that isn't known, but not its text, as the note itself is
+		 * beside it.
+		 */
+		notesToChange: visit.noteChanges.map((change) => ({
+			noteId: change.note.id,
+			deleting: change.newText === null,
+			writtenDate: change.note.writtenDate,
+		})),
+		/** Whether any return, Never returned ending, line or note change was refused. */
 		anyRefused:
 			canBookIn.length < visit.returns.length ||
 			canEnd.length < visit.neverReturned.length ||
-			canGoOut.length < visit.lines.length,
+			canGoOut.length < visit.lines.length ||
+			canChangeNotes.length < visit.noteChanges.length,
 		/**
 		 * Whether it can be confirmed: it has returns, Never returned endings, lines, a payment, an
-		 * adjustment or a note about the Member, each return can be booked in on its day for a fee,
-		 * each Never returned ending can be ended, each line can go out at a price on its Due date,
-		 * and the payment and adjustment can be sent, once Staff say each is right if it's large.
+		 * adjustment, a note about the Member or changes to their notes, each return can be booked
+		 * in on its day for a fee, each Never returned ending can be ended, each line can go out at a
+		 * price on its Due date, each note change can be made, with text if it's an edit, and the
+		 * payment and adjustment can be sent, once Staff say each is right if it's large.
 		 */
 		ready:
 			(canBookIn.length + canEnd.length + canGoOut.length > 0 ||
 				paymentPence !== 0 ||
 				visit.adjustment !== null ||
-				visit.memberNote.trim() !== "") &&
+				visit.memberNote.trim() !== "" ||
+				visit.noteChanges.length > 0) &&
 			canBookIn.length === visit.returns.length &&
 			canEnd.length === visit.neverReturned.length &&
 			canGoOut.length === visit.lines.length &&
+			canChangeNotes.length === visit.noteChanges.length &&
 			canBookIn.every(
 				(ret) =>
 					returnedDateProblem(visit, ret) === null &&
@@ -759,6 +882,7 @@ export function summaryOf(visit: Visit) {
 					parsePounds(line.price) !== null &&
 					dueDateProblem(visit, line) === null,
 			) &&
+			visit.noteChanges.every((change) => noteChangeProblem(change) === null) &&
 			paymentProblem === null &&
 			(!largePayment || largePaymentChecked) &&
 			(!largeAdjustment || largeAdjustmentChecked),
@@ -943,6 +1067,23 @@ export function copiesListed(copiesOut: CopyOut[], visit: Visit): CopyOut[] {
 }
 
 /**
+ * The notes to list: the Member's, as their page lists them, then any the visit changes that have
+ * left that list since, deleted on another till, so what confirming says of them shows.
+ */
+export function notesListed(
+	notes: MemberNote[],
+	visit: Pick<Visit, "noteChanges">,
+): MemberNote[] {
+	const listed = new Set(notes.map((note) => note.id));
+	return [
+		...notes,
+		...visit.noteChanges
+			.map((change) => change.note)
+			.filter((note) => !listed.has(note.id)),
+	];
+}
+
+/**
  * What confirming a visit sends: each return and line as Staff agreed it, or null if it can't be
  * confirmed yet (`summaryOf`). A return's Overdue fee is sent only if Staff typed one, so the rule
  * gives it otherwise, and one booked in from another Member names them by Member number.
@@ -984,5 +1125,10 @@ export function confirmationOf(
 			: { payment: { amountPence: paymentPence, note: visit.payment.note } }),
 		...(visit.adjustment ? { adjustment: visit.adjustment } : {}),
 		...(visit.memberNote.trim() === "" ? {} : { memberNote: visit.memberNote }),
+		noteChanges: visit.noteChanges.map((change) => ({
+			noteId: change.note.id,
+			seenText: change.note.text,
+			newText: change.newText,
+		})),
 	};
 }

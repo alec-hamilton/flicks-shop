@@ -237,10 +237,11 @@ describe("a note Staff add about the Member", () => {
 		expect(
 			(await shop.call(() => memberPage({ data: { memberNumber: 4411 } })))
 				?.notes,
-		).toEqual([
+		).toMatchObject([
 			{
 				text: "Moving house in November: check the address. JB",
 				writtenDate: "2026-10-15",
+				editedDate: null,
 			},
 			{ text: "Prefers Blu-ray.", writtenDate: "2026-09-01" },
 		]);

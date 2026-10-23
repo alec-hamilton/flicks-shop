@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { noteHasAmount } from "#/admin/lib/visitRules";
+import { noteHasAmount, noteHasText } from "#/admin/lib/visitRules";
 import * as counter from "./counter.server";
 import { dayInBristol } from "./days";
 import { staffFn } from "./staffFn";
@@ -37,8 +37,8 @@ export const findCopyOut = staffFn({ method: "GET" })
 /**
  * Records a visit to the counter in one go: the Copies the Member brought back, and any Out to
  * other Members booked in from them, each ended as returned, the Rentals of those the shop has
- * stopped expecting back, each ended as Never returned, and the Rentals Staff checked with them,
- * each Out from now and charged to their Balance.
+ * stopped expecting back, each ended as Never returned, the Rentals Staff checked with them, each
+ * Out from now and charged to their Balance, and the changes Staff made to the Member's notes.
  */
 export const confirmVisit = staffFn({ method: "POST" })
 	.validator(
@@ -106,6 +106,21 @@ export const confirmVisit = staffFn({ method: "POST" })
 				})
 				.optional(),
 			memberNote: z.string().optional(),
+			noteChanges: z
+				.array(
+					z.object({
+						noteId: z.int32(),
+						seenText: z.string(),
+						// Null deletes it.
+						newText: z
+							.string()
+							.refine(noteHasText, {
+								message: "Type the note's new text, or delete the note.",
+							})
+							.nullable(),
+					}),
+				)
+				.default([]),
 		}),
 	)
 	.handler(({ data, context }) =>

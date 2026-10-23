@@ -49,6 +49,10 @@ export type TestRental = {
 	id: number;
 };
 
+export type TestNote = {
+	id: number;
+};
+
 export type TestPerson = {
 	id: number;
 };
@@ -173,7 +177,7 @@ export type TestShop = {
 	note(
 		about: { member: TestMember } | { rental: TestRental } | { copy: TestCopy },
 		fields?: Partial<Insertable<DB["shop.note"]>>,
-	): Promise<void>;
+	): Promise<TestNote>;
 	/** Adds a Balance entry to the Member: their opening entry unless given another kind. */
 	balanceEntry(
 		member: TestMember,
@@ -572,7 +576,7 @@ export async function testShop(): Promise<TestShop> {
 		},
 
 		async note(about, fields = {}) {
-			await db
+			return db
 				.insertInto("shop.note")
 				.values({
 					member_id: "member" in about ? about.member.id : null,
@@ -583,7 +587,8 @@ export async function testShop(): Promise<TestShop> {
 					expires_at: null,
 					...fields,
 				})
-				.execute();
+				.returning("id")
+				.executeTakeFirstOrThrow();
 		},
 
 		async balanceEntry(member, amountPence, fields = {}) {
