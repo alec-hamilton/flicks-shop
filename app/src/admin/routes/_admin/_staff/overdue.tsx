@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
+import { MemberNameAndNumber } from "#/admin/components/memberNameAndNumber";
 import { NeverReturnedForm } from "#/admin/components/neverReturned";
 import { PageHeading } from "#/admin/components/pageHeading";
 import { Badge } from "#/admin/components/ui/badge";
@@ -24,7 +25,6 @@ import {
 	formatBalance,
 	formatPence,
 	formatShortDay,
-	memberName,
 	memberNameOrNumber,
 	phonesOf,
 } from "#/admin/lib/format";
@@ -92,7 +92,6 @@ function OverdueRentals() {
 
 function Row({ rental }: { rental: OverdueRental }) {
 	const { member, overdue } = rental;
-	const name = memberName(member);
 	const feeNote =
 		overdue.feePence >= mostOverdueFeePence
 			? "cap"
@@ -113,16 +112,7 @@ function Row({ rental }: { rental: OverdueRental }) {
 			</TableCell>
 			<TableCell>{rental.copyLabel}</TableCell>
 			<TableCell className="min-w-32 whitespace-normal">
-				<Link
-					to="/members/$memberNumber"
-					params={{ memberNumber: String(member.memberNumber) }}
-					className="font-medium underline underline-offset-4"
-				>
-					{name || `Member ${member.memberNumber}`}
-				</Link>
-				{name ? (
-					<div className="text-muted-foreground">{member.memberNumber}</div>
-				) : null}
+				<MemberNameAndNumber member={member} />
 			</TableCell>
 			<TableCell className="min-w-48 whitespace-normal">
 				<Contact member={member} />

@@ -4,6 +4,65 @@ import type { ShopStaffDatabase } from "./connection.server";
 import { dayInBristol, dayInBristolOf } from "./days";
 import { type Overdue, overdueOn } from "./rentalTerms";
 
+/** An Out Copy, as Staff see what's Out. */
+export type OutCopy = {
+	/** Who has it Out. */
+	member: {
+		memberNumber: number;
+		forenames: string | null;
+		surname: string | null;
+	};
+	titleNumber: number;
+	titleName: string;
+	/** Its Release's. */
+	format: Choice;
+	copyLabel: string;
+	/** The day it went out in Bristol, as YYYY-MM-DD. */
+	outDate: string;
+	/** The day it's due back in Bristol, as YYYY-MM-DD. Imported Rentals may have none. */
+	dueDate: string | null;
+	/** How Overdue it is today, or null if it isn't. */
+	overdue: Overdue | null;
+};
+
+/**
+ * Every Out Copy at `now`, soonest due first, so those whose Rentals are Overdue come first, as the
+ * Overdue Rentals list has them, then by Member number, then by Copy label, and those with no Due
+ * date last.
+ */
+export async function outCopies(
+	db: ShopStaffDatabase,
+	now: Date,
+): Promise<OutCopy[]> {
+	const today = dayInBristol(now);
+	const rentals = await outRentals(db)
+		.innerJoin("release", "release.id", "copy.release_id")
+		.innerJoin("format", "format.code", "release.format_code")
+		.select([
+			"title.title_number",
+			"format.code as format_code",
+			"format.description as format_description",
+		])
+		.execute();
+	return rentals.map((rental) => ({
+		member: {
+			memberNumber: rental.member_number,
+			forenames: rental.forenames,
+			surname: rental.surname,
+		},
+		titleNumber: rental.title_number,
+		titleName: rental.title_name,
+		format: {
+			code: rental.format_code,
+			description: rental.format_description,
+		},
+		copyLabel: rental.label,
+		outDate: rental.out_date,
+		dueDate: rental.due_date,
+		overdue: overdueToday(today, rental),
+	}));
+}
+
 /** An Overdue Rental, as Staff chase it. */
 export type OverdueRental = {
 	/** Who has it Out, with what to reach them by. */
@@ -37,42 +96,21 @@ export async function overdueRentals(
 	now: Date,
 ): Promise<OverdueRental[]> {
 	const today = dayInBristol(now);
-	const rentals = await db
-		.selectFrom("shop.rental")
-		.innerJoin("shop.member", "shop.member.id", "shop.rental.member_id")
-		.innerJoin("copy", "copy.id", "shop.rental.copy_id")
-		.innerJoin("title", "title.title_number", "shop.rental.title_number")
+	const rentals = await outRentals(db)
 		.select([
-			"shop.member.member_number",
-			"shop.member.forenames",
-			"shop.member.surname",
 			"shop.member.address",
 			"shop.member.mobile_phone",
 			"shop.member.home_phone",
 			"shop.member.work_phone",
 			"shop.member.email",
-			"title.name as title_name",
-			"copy.label",
-			dayInBristolOf("shop.rental.out_at").$castTo<string>().as("out_date"),
-			dayInBristolOf("shop.rental.due_at").as("due_date"),
-			"shop.rental.overdue_rate_pence",
 		])
-		.where("shop.rental.ending", "is", null)
 		// Due before today, so Overdue: Due dates are days in Bristol, whatever time of day the
 		// Rental is due. Those with none, as some imported ones have, are never Overdue.
 		.where(dayInBristolOf("shop.rental.due_at"), "<", today)
-		// Longest Overdue first: the earliest due.
-		.orderBy("due_date")
-		.orderBy("shop.member.member_number")
-		.orderBy("copy.label")
 		.execute();
 	return rentals.flatMap((rental) => {
-		const overdue = overdueOn(today, {
-			dueDate: rental.due_date,
-			// Only pre-2001 Rentals have none, and they have no Copy, so are never Out.
-			overdueRatePence: rental.overdue_rate_pence ?? 0,
-		});
-		// By the rule the Member page uses, so never null, as each was due before today.
+		const overdue = overdueToday(today, rental);
+		// Never null, as each was due before today.
 		if (!overdue || rental.due_date === null) {
 			return [];
 		}
@@ -98,26 +136,76 @@ export async function overdueRentals(
 	});
 }
 
+/**
+ * The query the lists of what's Out build on: every Rental Out, with who has it, its Title, its
+ * Copy label and its days, soonest due first, which among those Overdue is longest Overdue first,
+ * then by Member number, so a Member's Copies due the same day are together, then by Copy label,
+ * and those with no Due date last.
+ */
+function outRentals(db: ShopStaffDatabase) {
+	return db
+		.selectFrom("shop.rental")
+		.innerJoin("shop.member", "shop.member.id", "shop.rental.member_id")
+		.innerJoin("copy", "copy.id", "shop.rental.copy_id")
+		.innerJoin("title", "title.title_number", "shop.rental.title_number")
+		.select([
+			"shop.member.member_number",
+			"shop.member.forenames",
+			"shop.member.surname",
+			"title.name as title_name",
+			"copy.label",
+			dayInBristolOf("shop.rental.out_at").$castTo<string>().as("out_date"),
+			dayInBristolOf("shop.rental.due_at").as("due_date"),
+			"shop.rental.overdue_rate_pence",
+		])
+		.where("shop.rental.ending", "is", null)
+		.orderBy("due_date", (order) => order.asc().nullsLast())
+		.orderBy("shop.member.member_number")
+		.orderBy("copy.label");
+}
+
+/** How Overdue an Out Rental is today, or null if it isn't, by the rule the Member page uses. */
+function overdueToday(
+	today: string,
+	rental: { due_date: string | null; overdue_rate_pence: number | null },
+): Overdue | null {
+	return overdueOn(today, {
+		dueDate: rental.due_date,
+		// Only pre-2001 Rentals have none, and they have no Copy, so are never Out.
+		overdueRatePence: rental.overdue_rate_pence ?? 0,
+	});
+}
+
 /** How long each of the lists is, for every Staff page to show beside them. */
 export type ListCounts = {
+	/** Out Copies, as the Out Copies list has them. */
+	out: number;
 	/** Overdue Rentals, as the Overdue Rentals list has them. */
 	overdue: number;
 	/** missing Copies, as the missing Copies list has them. */
 	missing: number;
 };
 
-/** How many Rentals are Overdue and how many Copies are missing at `now`, by the lists' own rules. */
+/**
+ * How many Copies are Out, how many Rentals are Overdue and how many Copies are missing at `now`,
+ * by the lists' own rules.
+ */
 export async function listCounts(
 	db: ShopStaffDatabase,
 	now: Date,
 ): Promise<ListCounts> {
 	const today = dayInBristol(now);
-	const [overdue, missing] = await Promise.all([
+	const [rentals, missing] = await Promise.all([
 		db
 			.selectFrom("shop.rental")
-			.select((eb) => eb.fn.countAll<string>().as("count"))
+			.select((eb) => [
+				eb.fn.countAll<string>().as("out"),
+				eb.fn
+					.countAll<string>()
+					.filterWhere(dayInBristolOf("shop.rental.due_at"), "<", today)
+					.as("overdue"),
+			])
 			.where("shop.rental.ending", "is", null)
-			.where(dayInBristolOf("shop.rental.due_at"), "<", today)
 			.executeTakeFirstOrThrow(),
 		db
 			.selectFrom("copy")
@@ -125,7 +213,11 @@ export async function listCounts(
 			.where("copy.copy_state_code", "=", "missing")
 			.executeTakeFirstOrThrow(),
 	]);
-	return { overdue: Number(overdue.count), missing: Number(missing.count) };
+	return {
+		out: Number(rentals.out),
+		overdue: Number(rentals.overdue),
+		missing: Number(missing.count),
+	};
 }
 
 /** A missing Copy, as Staff look for it. */
