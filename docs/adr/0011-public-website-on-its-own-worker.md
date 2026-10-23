@@ -30,5 +30,7 @@ It renders every page on request. Hyperdrive caches the catalogue's read queries
 - **The static pages are built in advance** and served as files, which cost nothing.
 - **Every request that reaches the public Worker is billed and builds its page.**
   - The $5 Workers plan includes 10 million requests and 30 million CPU milliseconds a month, about twenty times the old site's function runs.
-  - Cloudflare has no spending cap, so a daily scheduled check emails the shop when the month's requests pass 8 million, then every 10 million after that.
+  - Cloudflare has no spending cap, so its budget alerts, set by hand in the dashboard, email the shop when the billing period's usage-based spend passes $1, then $5 and $20.
+  - They come the day after, and only once the plan's allowance is used up. That is soon enough: 10 million more requests cost about $3.
+  - Being Cloudflare's own, they need no code, API token or email setup, unlike the daily check of the month's requests first planned.
   - Block AI bots and `robots.txt` are on from the start. Bot Fight Mode and rate limiting are held in reserve for a flood.
