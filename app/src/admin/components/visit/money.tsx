@@ -27,7 +27,6 @@ import {
 import { Input } from "#/admin/components/ui/input";
 import { Label } from "#/admin/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "#/admin/components/ui/radio-group";
-import { Textarea } from "#/admin/components/ui/textarea";
 import { formatPence, formatPenceChange } from "#/admin/lib/format";
 import { penceAsPounds } from "#/admin/lib/pounds";
 import {
@@ -43,10 +42,7 @@ import {
 } from "#/admin/lib/visit";
 import type { VisitHere } from "../useVisit";
 
-/**
- * What the Money box reads of the visit, and what it does to its payment, adjustment and note
- * about the Member.
- */
+/** What the Money box reads of the visit, and what it does to its payment and adjustment. */
 type MoneyVisit = Pick<
 	VisitHere,
 	| "amountToPayPence"
@@ -63,13 +59,11 @@ type MoneyVisit = Pick<
 	| "largeAdjustmentChecked"
 	| "adjust"
 	| "checkAdjustment"
-	| "memberNote"
-	| "changeMemberNote"
 >;
 
 /**
  * The money side of the visit, a line each: what the Member has to pay, the payment and its note,
- * an adjustment, and a note about the Member.
+ * and an adjustment.
  */
 export function Money({
 	visit,
@@ -148,17 +142,6 @@ export function Money({
 						onCheck={visit.checkAdjustment}
 					/>
 				) : null}
-				<Field>
-					<FieldLabel htmlFor="member-note">Note about this Member</FieldLabel>
-					<Textarea
-						id="member-note"
-						rows={2}
-						placeholder="Such as a preference or a warning, with your initials"
-						value={visit.memberNote}
-						disabled={confirming}
-						onChange={(event) => visit.changeMemberNote(event.target.value)}
-					/>
-				</Field>
 			</CardContent>
 		</Card>
 	);

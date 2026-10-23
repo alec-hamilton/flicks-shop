@@ -166,6 +166,7 @@ export function useVisit(
 			dispatch({ type: "adjusted", adjustment });
 		},
 
+		/** Adds a note about the Member, puts one in place of the note added, or removes it, as "". */
 		changeMemberNote(note: string) {
 			dispatch({ type: "memberNoteChanged", note });
 		},
@@ -238,7 +239,7 @@ export type VisitHere = ReturnType<typeof useVisit>;
 
 /**
  * What a confirm recorded, as Staff read it: 1 return, 1 ended as Never returned, 2 Rentals, a
- * payment of £5.00, an adjustment of +£1.00, a note, 1 note changed and 2 notes deleted.
+ * payment of £5.00, an adjustment of +£1.00, a new note, 1 note changed and 2 notes deleted.
  */
 function whatWasRecorded({
 	returns,
@@ -269,7 +270,7 @@ function whatWasRecorded({
 		adjustment
 			? `an adjustment of ${formatPenceChange(adjustment.amountPence)}`
 			: null,
-		memberNote ? "a note" : null,
+		memberNote ? "a new note" : null,
 		changed > 0
 			? `${changed} ${changed === 1 ? "note" : "notes"} changed`
 			: null,

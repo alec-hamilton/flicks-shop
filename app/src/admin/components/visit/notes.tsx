@@ -4,10 +4,20 @@ import { Badge } from "#/admin/components/ui/badge";
 import { Button } from "#/admin/components/ui/button";
 import {
 	Card,
+	CardAction,
 	CardContent,
 	CardHeader,
 	CardTitle,
 } from "#/admin/components/ui/card";
+import {
+	Dialog,
+	DialogClose,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "#/admin/components/ui/dialog";
 import {
 	Field,
 	FieldDescription,
@@ -22,6 +32,7 @@ import {
 	noteChangeProblem,
 	notesListed,
 } from "#/admin/lib/visit";
+import { noteHasText } from "#/admin/lib/visitRules";
 import type { NoteChangeRefusal } from "#/admin/server/staff/counter.server";
 import type { MemberNote } from "#/admin/server/staff/notes.server";
 import type { VisitHere } from "../useVisit";
@@ -29,13 +40,20 @@ import type { VisitHere } from "../useVisit";
 /** What the Notes panel reads of the visit, and what it does to the Member's notes. */
 type NotesVisit = Pick<
 	VisitHere,
-	"noteChanges" | "editNote" | "deleteNote" | "undoNoteChange"
+	| "today"
+	| "memberNote"
+	| "changeMemberNote"
+	| "noteChanges"
+	| "editNote"
+	| "deleteNote"
+	| "undoNoteChange"
 >;
 
 /**
- * Every note about the Member, newest written first, beside the visit, each with an Edit and a
- * Delete that the visit records when it's confirmed: a note being deleted is struck through and
- * one being edited shows its new text, each with an Undo, and a change confirming refused says why.
+ * Every note about the Member, newest written first, beside the visit, with an Add note that opens
+ * a dialog, and each with an Edit and a Delete, all of which the visit records when it's
+ * confirmed: the new note is listed first, a note being deleted is struck through and one being
+ * edited shows its new text, each with an Undo, and a change confirming refused says why.
  */
 export function Notes({
 	notes,
@@ -52,31 +70,150 @@ export function Notes({
 		visit.noteChanges.map((change) => [change.note.id, change]),
 	);
 	const listed = notesListed(notes, visit);
+	const adding = noteHasText(visit.memberNote);
+	// One dialog, for adding the new note or changing it.
+	const [writing, setWriting] = useState(false);
 
 	return (
 		<Card>
-			<CardHeader className="border-b">
-				<CardTitle className="text-lg">
-					<h2>Notes ({notes.length})</h2>
-				</CardTitle>
-			</CardHeader>
-			{/* Scrolling within, so a Member with years of notes doesn't push This visit off screen. */}
-			<CardContent className="max-h-96 space-y-3 overflow-y-auto text-sm">
-				{listed.length === 0 ? (
-					<p className="text-muted-foreground">No notes.</p>
-				) : (
-					listed.map((note) => (
-						<NoteRow
-							key={note.id}
-							note={note}
-							change={changes.get(note.id)}
-							visit={visit}
-							confirming={confirming}
-						/>
-					))
-				)}
-			</CardContent>
+			<Dialog open={writing} onOpenChange={setWriting}>
+				<CardHeader className="border-b">
+					<CardTitle className="text-lg leading-8">
+						<h2>Notes ({notes.length})</h2>
+					</CardTitle>
+					<CardAction>
+						{/* One new note a visit: the one being added is changed with its Edit. */}
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							disabled={confirming || adding}
+							onClick={() => setWriting(true)}
+						>
+							Add note…
+						</Button>
+					</CardAction>
+				</CardHeader>
+				{/* Scrolling within, so a Member with years of notes doesn't push This visit off screen. */}
+				<CardContent className="max-h-96 space-y-3 overflow-y-auto text-sm">
+					{adding ? (
+						<div className="space-y-1">
+							<p className="whitespace-pre-line">{visit.memberNote}</p>
+							<p className="text-muted-foreground">{formatDay(visit.today)}</p>
+							<div className="flex flex-wrap items-center gap-2">
+								<Badge variant="info">Adding</Badge>
+								<Button
+									type="button"
+									variant="outline"
+									size="xs"
+									disabled={confirming}
+									onClick={() => setWriting(true)}
+								>
+									Edit
+								</Button>
+								<Button
+									type="button"
+									variant="ghost"
+									size="xs"
+									disabled={confirming}
+									onClick={() => visit.changeMemberNote("")}
+								>
+									Undo
+								</Button>
+							</div>
+						</div>
+					) : null}
+					{listed.length === 0 && !adding ? (
+						<p className="text-muted-foreground">No notes.</p>
+					) : (
+						listed.map((note) => (
+							<NoteRow
+								key={note.id}
+								note={note}
+								change={changes.get(note.id)}
+								visit={visit}
+								confirming={confirming}
+							/>
+						))
+					)}
+				</CardContent>
+				<DialogContent>
+					<NewNoteForm
+						note={visit.memberNote}
+						onAdd={(note) => {
+							visit.changeMemberNote(note);
+							setWriting(false);
+						}}
+					/>
+				</DialogContent>
+			</Dialog>
 		</Card>
+	);
+}
+
+/**
+ * The Add note dialog's form: what Staff write about the Member, with their initials. It starts
+ * with the new note it changes, if any, and adds it to the visit only once it has some text.
+ */
+function NewNoteForm({
+	note,
+	onAdd,
+}: {
+	/** The new note the visit has, or nothing typed if none. */
+	note: string;
+	onAdd: (note: string) => void;
+}) {
+	// The dialog's content goes when it closes, so each opening starts afresh, and says what it's
+	// for as it opened, not as the note it added changes it while it fades out.
+	const [typed, setTyped] = useState(note);
+	const [changing] = useState(noteHasText(note));
+	const [tried, setTried] = useState(false);
+	const blank = !noteHasText(typed);
+
+	return (
+		<form
+			onSubmit={(event) => {
+				event.preventDefault();
+				if (blank) {
+					setTried(true);
+				} else {
+					onAdd(typed);
+				}
+			}}
+			className="space-y-4"
+		>
+			<DialogHeader>
+				<DialogTitle>
+					{changing ? "Change the new note" : "Add a note"}
+				</DialogTitle>
+				<DialogDescription>
+					About this Member, such as a preference or a warning, with your
+					initials.
+				</DialogDescription>
+			</DialogHeader>
+			<Field className="gap-2">
+				<FieldLabel htmlFor="new-note">Note</FieldLabel>
+				<Textarea
+					id="new-note"
+					rows={4}
+					autoFocus
+					value={typed}
+					aria-invalid={tried && blank}
+					onChange={(event) => setTyped(event.target.value)}
+				/>
+				{tried && blank ? (
+					<FieldError>Type the note, with your initials.</FieldError>
+				) : null}
+			</Field>
+			<DialogFooter>
+				<DialogClose asChild>
+					<Button type="button" variant="outline">
+						Cancel
+					</Button>
+				</DialogClose>
+				<Button type="submit">{changing ? "Change note" : "Add note"}</Button>
+			</DialogFooter>
+		</form>
 	);
 }
 

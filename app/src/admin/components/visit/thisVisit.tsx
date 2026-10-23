@@ -32,12 +32,13 @@ import {
 	returnFee,
 	type Visit,
 } from "#/admin/lib/visit";
+import { noteHasText } from "#/admin/lib/visitRules";
 import type { VisitHere } from "../useVisit";
 
 /**
  * What the visit comes to: the Member's Balance before it, what each kind of thing in it adds to
- * what they owe or takes off, and their Balance after it, then the changes it makes to the
- * Member's notes, then Confirm, which opens what to settle with the Member first, with why it can't
+ * what they owe or takes off, and their Balance after it, then the note it adds about the Member
+ * and the changes it makes to their notes, then Confirm, which opens what to settle with the Member first, with why it can't
  * be confirmed yet or why confirming was refused.
  */
 export function ThisVisit({
@@ -58,13 +59,14 @@ export function ThisVisit({
 	const confirming = visit.status.is === "confirming";
 	const [settling, setSettling] = useState(false);
 	const { lines, otherMembers } = whatTheVisitComesTo(visit);
+	const adding = noteHasText(visit.memberNote);
 	const empty =
 		visit.returns.length === 0 &&
 		visit.neverReturned.length === 0 &&
 		visit.lines.length === 0 &&
 		visit.paymentPence === 0 &&
 		visit.adjustment === null &&
-		visit.memberNote.trim() === "" &&
+		!adding &&
 		visit.notesToChange.length === 0;
 
 	return (
@@ -98,8 +100,9 @@ export function ThisVisit({
 						</div>
 					</dl>
 				</div>
-				{visit.notesToChange.length > 0 ? (
+				{adding || visit.notesToChange.length > 0 ? (
 					<ul className="space-y-1 text-sm">
+						{adding ? <li>Add a note</li> : null}
 						{visit.notesToChange.map((change) => (
 							<li key={change.noteId}>{noteChangeText(change)}</li>
 						))}
