@@ -40,21 +40,25 @@ const importConnection = (from: string) =>
 
 describe("the shop_staff connection", () => {
 	test.each([
-		["a route", "src/routes/index.tsx", "#/server/staff/connection.server"],
+		[
+			"a route",
+			"src/admin/routes/index.tsx",
+			"#/admin/server/staff/connection.server",
+		],
 		[
 			"a component",
-			"src/components/members.tsx",
+			"src/admin/components/members.tsx",
 			"../server/staff/connection.server.ts",
 		],
 		[
 			"other server code",
-			"src/server/catalogue.ts",
+			"src/admin/server/catalogue.ts",
 			"./staff/connection.server",
 		],
 		[
 			"a route, by its built name",
-			"src/routes/index.tsx",
-			"#/server/staff/connection.server.js",
+			"src/admin/routes/index.tsx",
+			"#/admin/server/staff/connection.server.js",
 		],
 	])("can't be imported by %s", async (_, file, from) => {
 		const { passed, problems } = await lint(file, importConnection(from));
@@ -64,11 +68,155 @@ describe("the shop_staff connection", () => {
 	});
 
 	test.each([
-		["src/server/staff/memberDirectory.server.ts", "./connection.server"],
-		["src/server/staff/lists/overdue.server.ts", "../connection.server"],
-		["src/server/staff/members.ts", "#/server/staff/connection.server"],
+		["src/admin/server/staff/memberDirectory.server.ts", "./connection.server"],
+		["src/admin/server/staff/lists/overdue.server.ts", "../connection.server"],
+		[
+			"src/admin/server/staff/members.ts",
+			"#/admin/server/staff/connection.server",
+		],
 	])("can be imported by Staff server code in %s", async (file, from) => {
 		expect(await lint(file, importConnection(from))).toEqual({
+			passed: true,
+			problems: "",
+		});
+	});
+});
+
+const importFrom = (from: string) =>
+	`import { thing } from "${from}";\nexport const used = thing;\n`;
+
+describe("the zones", () => {
+	test.each([
+		[
+			"public code",
+			"admin code",
+			"src/public/routes/index.tsx",
+			"#/admin/lib/format",
+		],
+		[
+			"public code",
+			"admin code, relatively",
+			"src/public/server/catalogue.ts",
+			"../../admin/server/staff/titles",
+		],
+		[
+			"public code",
+			"the shop_staff connection",
+			"src/public/server/catalogue.ts",
+			"#/admin/server/staff/connection.server",
+		],
+		[
+			"public code",
+			"code in no zone",
+			"src/public/routes/index.tsx",
+			"#/server/catalogue",
+		],
+		[
+			"an admin route",
+			"public code",
+			"src/admin/routes/index.tsx",
+			"#/public/server/catalogue",
+		],
+		[
+			"Staff server code",
+			"public code",
+			"src/admin/server/staff/members.ts",
+			"#/public/server/catalogue",
+		],
+		[
+			"an admin component",
+			"public code, relatively",
+			"src/admin/components/poster.tsx",
+			"../../public/components/poster",
+		],
+		[
+			"admin code",
+			"code in no zone",
+			"src/admin/routes/index.tsx",
+			"#/server/catalogue",
+		],
+		[
+			"shared code",
+			"admin code",
+			"src/shared/format.ts",
+			"#/admin/lib/balance",
+		],
+		[
+			"shared code",
+			"admin code, relatively",
+			"src/shared/format.ts",
+			"../admin/lib/balance",
+		],
+		[
+			"shared code",
+			"public code",
+			"src/shared/titleNumber.ts",
+			"#/public/server/catalogue",
+		],
+		[
+			"shared code",
+			"public code, relatively",
+			"src/shared/titleNumber.ts",
+			"../public/server/catalogue",
+		],
+		[
+			"shared code",
+			"code in no zone",
+			"src/shared/titleNumber.ts",
+			"#/server/catalogue",
+		],
+	])("%s can't import %s", async (_importer, _imported, file, from) => {
+		const { passed, problems } = await lint(file, importFrom(from));
+
+		expect(passed).toBe(false);
+		expect(problems).toContain("lint/style/noRestrictedImports");
+	});
+
+	test.each([
+		[
+			"public code",
+			"other public code",
+			"src/public/routes/index.tsx",
+			"#/public/server/catalogue",
+		],
+		[
+			"public code",
+			"shared code",
+			"src/public/routes/index.tsx",
+			"#/shared/titleNumber",
+		],
+		[
+			"public code",
+			"shared code, relatively",
+			"src/public/server/catalogue.ts",
+			"../../shared/format",
+		],
+		[
+			"admin code",
+			"other admin code",
+			"src/admin/routes/index.tsx",
+			"#/admin/lib/format",
+		],
+		[
+			"admin code",
+			"shared code",
+			"src/admin/routes/index.tsx",
+			"#/shared/titleNumber",
+		],
+		[
+			"Staff server code",
+			"shared code",
+			"src/admin/server/staff/titles.ts",
+			"#/shared/sortTitle",
+		],
+		[
+			"shared code",
+			"other shared code",
+			"src/shared/format.ts",
+			"./titleNumber",
+		],
+	])("%s can import %s", async (_importer, _imported, file, from) => {
+		expect(await lint(file, importFrom(from))).toEqual({
 			passed: true,
 			problems: "",
 		});
@@ -78,7 +226,7 @@ describe("the shop_staff connection", () => {
 describe("type definitions", () => {
 	test("are written with type, not interface", async () => {
 		const { passed, problems } = await lint(
-			"src/server/staff/members.ts",
+			"src/admin/server/staff/members.ts",
 			"export interface Shape {\n\tname: string;\n}\n",
 		);
 
@@ -89,7 +237,7 @@ describe("type definitions", () => {
 	test("pass the lint as types", async () => {
 		expect(
 			await lint(
-				"src/server/staff/members.ts",
+				"src/admin/server/staff/members.ts",
 				"export type Shape = {\n\tname: string;\n};\n",
 			),
 		).toEqual({ passed: true, problems: "" });

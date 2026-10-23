@@ -12,9 +12,9 @@
 			"**/.vscode/**/*",
 			"**/index.html",
 			"**/vite.config.ts",
-			"!**/src/routeTree.gen.ts",
-			"!**/src/styles.css",
-			"!**/src/server/database.gen.ts"
+			"!**/routeTree.gen.ts",
+			"!**/src/admin/styles.css",
+			"!**/src/admin/server/database.gen.ts"
 		]
 	},
 	"formatter": {
@@ -42,7 +42,7 @@
 									"**/staff/connection.server*",
 									"./staff/connection.server*"
 								],
-								"message": "Only Staff server code, in src/server/staff/, may import the shop_staff connection (ADR-0005)."
+								"message": "Only Staff server code, in src/admin/server/staff/, may import the shop_staff connection (ADR-0005)."
 							}
 						]
 					}
@@ -63,11 +63,127 @@
 	},
 	"overrides": [
 		{
-			"includes": ["**/src/server/staff/**"],
+			"includes": ["**/src/admin/**"],
 			"linter": {
 				"rules": {
 					"style": {
-						"noRestrictedImports": "off"
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"patterns": [
+									{
+										"group": [
+											"#/**",
+											"!#/admin/**",
+											"!#/shared/**",
+											"**/public",
+											"**/public/**"
+										],
+										"message": "Admin code, in src/admin/, may import only admin code and shared code, in src/shared/ (ADR-0011)."
+									},
+									{
+										"group": [
+											"**/staff/connection.server*",
+											"./staff/connection.server*"
+										],
+										"message": "Only Staff server code, in src/admin/server/staff/, may import the shop_staff connection (ADR-0005)."
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"includes": ["**/src/admin/server/staff/**"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"patterns": [
+									{
+										"group": [
+											"#/**",
+											"!#/admin/**",
+											"!#/shared/**",
+											"**/public",
+											"**/public/**"
+										],
+										"message": "Admin code, in src/admin/, may import only admin code and shared code, in src/shared/ (ADR-0011)."
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"includes": ["**/src/public/**"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"patterns": [
+									{
+										"group": [
+											"#/**",
+											"!#/public/**",
+											"!#/shared/**",
+											"**/admin",
+											"**/admin/**"
+										],
+										"message": "Public code, in src/public/, may import only public code and shared code, in src/shared/ (ADR-0011)."
+									},
+									{
+										"group": [
+											"**/staff/connection.server*",
+											"./staff/connection.server*"
+										],
+										"message": "Only Staff server code, in src/admin/server/staff/, may import the shop_staff connection (ADR-0005)."
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"includes": ["**/src/shared/**"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"patterns": [
+									{
+										"group": [
+											"#/**",
+											"!#/shared/**",
+											"**/admin",
+											"**/admin/**",
+											"**/public",
+											"**/public/**"
+										],
+										"message": "Shared code, in src/shared/, may import only other shared code, never admin or public code (ADR-0011)."
+									},
+									{
+										"group": [
+											"**/staff/connection.server*",
+											"./staff/connection.server*"
+										],
+										"message": "Only Staff server code, in src/admin/server/staff/, may import the shop_staff connection (ADR-0005)."
+									}
+								]
+							}
+						}
 					}
 				}
 			}
