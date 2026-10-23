@@ -92,49 +92,60 @@ export function Notes({
 						</Button>
 					</CardAction>
 				</CardHeader>
-				{/* Scrolling within, so a Member with years of notes doesn't push This visit off screen. */}
-				<CardContent className="max-h-96 space-y-3 overflow-y-auto text-sm">
-					{adding ? (
-						<div className="space-y-1">
-							<p className="whitespace-pre-line">{visit.memberNote}</p>
-							<p className="text-muted-foreground">{formatDay(visit.today)}</p>
-							<div className="flex flex-wrap items-center gap-2">
-								<Badge variant="info">Adding</Badge>
-								<Button
-									type="button"
-									variant="outline"
-									size="xs"
-									disabled={confirming}
-									onClick={() => write("new")}
-								>
-									Edit
-								</Button>
-								<Button
-									type="button"
-									variant="ghost"
-									size="xs"
-									disabled={confirming}
-									onClick={() => visit.changeMemberNote("")}
-								>
-									Undo
-								</Button>
-							</div>
+				<CardContent>
+					{/*
+					 * A white list sunk into the box, as Windows 95 shows one, scrolling within its own frame,
+					 * so a Member with years of notes doesn't push This visit off screen.
+					 */}
+					<div className="bg-canvas p-1 bevel-field">
+						<div className="max-h-96 space-y-3 overflow-y-auto p-2 text-sm">
+							{adding ? (
+								<div className="space-y-1">
+									<p className="whitespace-pre-line wrap-break-word">
+										{visit.memberNote}
+									</p>
+									<p className="text-muted-foreground">
+										{formatDay(visit.today)}
+									</p>
+									<div className="flex flex-wrap items-center gap-2">
+										<Badge variant="info">Adding</Badge>
+										<Button
+											type="button"
+											variant="outline"
+											size="xs"
+											disabled={confirming}
+											onClick={() => write("new")}
+										>
+											Edit
+										</Button>
+										<Button
+											type="button"
+											variant="ghost"
+											size="xs"
+											disabled={confirming}
+											onClick={() => visit.changeMemberNote("")}
+										>
+											Undo
+										</Button>
+									</div>
+								</div>
+							) : null}
+							{listed.length === 0 && !adding ? (
+								<p className="text-muted-foreground">No notes.</p>
+							) : (
+								listed.map((note) => (
+									<NoteRow
+										key={note.id}
+										note={note}
+										change={changes.get(note.id)}
+										visit={visit}
+										confirming={confirming}
+										onEdit={() => write(note)}
+									/>
+								))
+							)}
 						</div>
-					) : null}
-					{listed.length === 0 && !adding ? (
-						<p className="text-muted-foreground">No notes.</p>
-					) : (
-						listed.map((note) => (
-							<NoteRow
-								key={note.id}
-								note={note}
-								change={changes.get(note.id)}
-								visit={visit}
-								confirming={confirming}
-								onEdit={() => write(note)}
-							/>
-						))
-					)}
+					</div>
 				</CardContent>
 				<DialogContent>
 					{writing === "new" ? (
@@ -282,7 +293,7 @@ function NoteRow({
 		// Shown as the page has it now: Staff undo the change, then make it again if they still want it.
 		return (
 			<div className="space-y-1 bg-destructive/10 p-2">
-				<p className="whitespace-pre-line">{note.text}</p>
+				<p className="whitespace-pre-line wrap-break-word">{note.text}</p>
 				<NoteDays note={note} />
 				<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
 					<p className="text-destructive">
@@ -298,7 +309,7 @@ function NoteRow({
 		<div className="space-y-1">
 			<p
 				className={cn(
-					"whitespace-pre-line",
+					"whitespace-pre-line wrap-break-word",
 					deleting && "text-muted-foreground line-through",
 				)}
 			>
