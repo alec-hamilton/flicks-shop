@@ -187,3 +187,11 @@ _Avoid_: Late
 **Overdue fee**:
 What a Member is charged when an Overdue Rental's Copy comes back: nothing for the first day, then the overdue rate the Rental went out with for each further day, up to £50 for the Rental. Staff can change or waive it.
 _Avoid_: Late fee, fine, overdue charge
+
+**Note**:
+Something Staff wrote, with their initials, about one Member, Rental or Copy. Staff can change or delete a Member's notes, and a deleted note is gone; Rental and Copy notes stay as written. A Balance entry's note is part of that entry, not a Note.
+_Avoid_: Comment, memo, message
+
+**Visit**:
+Everything Staff record for one Member at the counter in one go: Copies going out and coming back, Rentals ended as Never returned, money, and new or changed notes. Staff confirm it once, and it is recorded whole or not at all.
+_Avoid_: Cart, transaction, basket
