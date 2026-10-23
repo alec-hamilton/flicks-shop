@@ -1,7 +1,7 @@
 import * as lists from "./lists.server";
 import { staffFn } from "./staffFn";
 
-/** Every Out Copy, as it is now, for Staff to see what's Out. */
+/** Every Out Copy, as it is now, soonest due first, for Staff to see what's Out. */
 export const outCopies = staffFn({ method: "GET" }).handler(({ context }) =>
 	lists.outCopies(context.db, context.now()),
 );

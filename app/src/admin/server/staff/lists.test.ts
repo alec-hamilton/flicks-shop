@@ -106,7 +106,7 @@ describe("the Out Copies list", () => {
 		]);
 	});
 
-	test("says how Overdue an Overdue Copy is, and that one due today isn't", async () => {
+	test("says how Overdue each Copy's Rental is, and that one due today isn't", async () => {
 		const shop = await testShop();
 		const member = await shop.member();
 		const out = { out_at: new Date("2026-10-01T18:00:00+01:00") };

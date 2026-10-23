@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { MemberNameAndNumber } from "#/admin/components/memberNameAndNumber";
 import { PageHeading } from "#/admin/components/pageHeading";
 import { Badge } from "#/admin/components/ui/badge";
 import {
@@ -9,13 +10,14 @@ import {
 	TableHeader,
 	TableRow,
 } from "#/admin/components/ui/table";
-import { choiceName, formatShortDay, memberName } from "#/admin/lib/format";
+import { choiceName, formatShortDay } from "#/admin/lib/format";
 import { outCopies } from "#/admin/server/staff/lists";
 import type { OutCopy } from "#/admin/server/staff/lists.server";
 
 /**
- * Every Out Copy, soonest due first, for Staff to see what's Out. The Overdue ones come first and
- * are on the Overdue Rentals list too, where Staff chase them, so this list only links onwards.
+ * Every Out Copy, soonest due first, for Staff to see what's Out. Those whose Rentals are Overdue
+ * come first and are on the Overdue Rentals list too, where Staff chase them, so this list only
+ * links onwards.
  */
 export const Route = createFileRoute("/_admin/_staff/out")({
 	loader: () => outCopies(),
@@ -24,15 +26,15 @@ export const Route = createFileRoute("/_admin/_staff/out")({
 
 function OutCopies() {
 	const copies = Route.useLoaderData();
-	const overdue = copies.filter((copy) => copy.overdue).length;
+	const overdueCount = copies.filter((copy) => copy.overdue).length;
 
 	return (
 		<div className="space-y-4">
 			<PageHeading
 				aside={
-					overdue === 0 ? undefined : (
+					overdueCount === 0 ? undefined : (
 						<Link to="/overdue" className="underline underline-offset-4">
-							{overdue} of them Overdue
+							{overdueCount} of them Overdue
 						</Link>
 					)
 				}
@@ -65,8 +67,7 @@ function OutCopies() {
 }
 
 function Row({ copy }: { copy: OutCopy }) {
-	const { member, overdue } = copy;
-	const name = memberName(member);
+	const { overdue } = copy;
 
 	return (
 		<TableRow className="[&>td]:align-top">
@@ -103,16 +104,7 @@ function Row({ copy }: { copy: OutCopy }) {
 			</TableCell>
 			<TableCell>{choiceName(copy.format)}</TableCell>
 			<TableCell className="min-w-32 whitespace-normal">
-				<Link
-					to="/members/$memberNumber"
-					params={{ memberNumber: String(member.memberNumber) }}
-					className="font-medium underline underline-offset-4"
-				>
-					{name || `Member ${member.memberNumber}`}
-				</Link>
-				{name ? (
-					<div className="text-muted-foreground">{member.memberNumber}</div>
-				) : null}
+				<MemberNameAndNumber member={copy.member} />
 			</TableCell>
 		</TableRow>
 	);
