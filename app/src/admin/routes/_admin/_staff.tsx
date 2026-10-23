@@ -22,6 +22,7 @@ import {
 import filmIcon from "#/admin/icons/active_movie.png";
 import calculatorIcon from "#/admin/icons/calculator.png";
 import calendarIcon from "#/admin/icons/calendar.png";
+import cassetteIcon from "#/admin/icons/cassette_tape.png";
 import folderIcon from "#/admin/icons/directory_closed.png";
 import homeIcon from "#/admin/icons/home.png";
 import magnifyingGlassIcon from "#/admin/icons/magnifying_glass.png";
@@ -106,6 +107,14 @@ function StaffLayout() {
 						Takings
 					</NavItem>
 					<NavItem
+						to="/out"
+						icon={cassetteIcon}
+						current={under("/out")}
+						count={counts?.out}
+					>
+						Out
+					</NavItem>
+					<NavItem
 						to="/overdue"
 						icon={calendarIcon}
 						current={under("/overdue")}
@@ -160,6 +169,7 @@ function NavItem({
 		| "/"
 		| "/titles"
 		| "/categories"
+		| "/out"
 		| "/overdue"
 		| "/missing"
 		| "/takings/{-$year}/{-$month}/{-$day}";

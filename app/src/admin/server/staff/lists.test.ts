@@ -5,9 +5,234 @@ import {
 	catalogueSpreadsheet,
 	listCounts,
 	missingCopies,
+	outCopies,
 	overdueRentals,
 } from "./lists";
 import { memberPage } from "./members";
+
+describe("the Out Copies list", () => {
+	test("lists an Out Copy with its Member's name and Member number, its Title, Format and Copy label, and the days it went out and is due", async () => {
+		const shop = await testShop();
+		const member = await shop.member({
+			member_number: 4411,
+			forenames: "Alex",
+			surname: "Madeupson",
+		});
+		const title = await shop.title({
+			title_number: 21789,
+			name: "Imaginary Picture",
+		});
+		await shop.format("BR", "Blu-Ray");
+		await shop.rental(
+			member,
+			await shop.copy({ title, format: "BR", label: "21789-A" }),
+			{
+				out_at: new Date("2026-10-13T18:00:00+01:00"),
+				due_at: new Date("2026-10-16T18:00:00+01:00"),
+			},
+		);
+
+		const list = await shop.call(() => outCopies());
+
+		expect(list).toEqual([
+			{
+				member: { memberNumber: 4411, forenames: "Alex", surname: "Madeupson" },
+				titleNumber: 21789,
+				titleName: "Imaginary Picture",
+				format: { code: "BR", description: "Blu-Ray" },
+				copyLabel: "21789-A",
+				outDate: "2026-10-13",
+				dueDate: "2026-10-16",
+				// Today is Thursday 15 October, so it's due tomorrow.
+				overdue: null,
+			},
+		]);
+	});
+
+	test("lists the soonest due first, then those due the same day by Member number, then by Copy label, and those with no Due date last", async () => {
+		const shop = await testShop();
+		const member = await shop.member({ member_number: 4411 });
+		const someoneElse = await shop.member({ member_number: 4410 });
+		const dueOn = (day: string | null) => ({
+			out_at: new Date("2026-09-01T18:00:00+01:00"),
+			due_at: day === null ? null : new Date(`${day}T18:00:00+01:00`),
+		});
+		await shop.rental(
+			member,
+			await shop.copy({ label: "21001-XB" }),
+			dueOn("2026-10-17"),
+		);
+		await shop.rental(
+			member,
+			await shop.copy({ label: "21005-XA" }),
+			dueOn(null),
+		);
+		await shop.rental(
+			member,
+			await shop.copy({ label: "21002-XA" }),
+			dueOn("2026-09-20"),
+		);
+		await shop.rental(
+			member,
+			await shop.copy({ label: "21001-XA" }),
+			dueOn("2026-10-17"),
+		);
+		await shop.rental(
+			someoneElse,
+			await shop.copy({ label: "21003-XA" }),
+			dueOn("2026-10-17"),
+		);
+		await shop.rental(
+			member,
+			await shop.copy({ label: "21004-XA" }),
+			dueOn("2026-10-15"),
+		);
+
+		const list = await shop.call(() => outCopies());
+
+		expect(
+			list.map((copy) => [
+				copy.copyLabel,
+				copy.member.memberNumber,
+				copy.dueDate,
+			]),
+		).toEqual([
+			["21002-XA", 4411, "2026-09-20"],
+			["21004-XA", 4411, "2026-10-15"],
+			["21003-XA", 4410, "2026-10-17"],
+			["21001-XA", 4411, "2026-10-17"],
+			["21001-XB", 4411, "2026-10-17"],
+			["21005-XA", 4411, null],
+		]);
+	});
+
+	test("says how Overdue an Overdue Copy is, and that one due today isn't", async () => {
+		const shop = await testShop();
+		const member = await shop.member();
+		const out = { out_at: new Date("2026-10-01T18:00:00+01:00") };
+		await shop.rental(member, await shop.copy({ label: "21001-XA" }), {
+			...out,
+			due_at: new Date("2026-10-09T18:00:00+01:00"),
+			overdue_rate_pence: 200,
+		});
+		await shop.rental(member, await shop.copy({ label: "21002-XA" }), {
+			...out,
+			due_at: new Date("2026-10-15T23:30:00+01:00"),
+		});
+
+		const list = await shop.call(() => outCopies());
+
+		expect(
+			list.map(({ copyLabel, overdue }) => ({ copyLabel, overdue })),
+		).toEqual([
+			// Today is Thursday 15 October: six days Overdue, £2 a day for the five after the first.
+			{ copyLabel: "21001-XA", overdue: { days: 6, feePence: 1_000 } },
+			{ copyLabel: "21002-XA", overdue: null },
+		]);
+	});
+
+	test("has the Overdue Rentals list's Copies as its Overdue ones, in its order", async () => {
+		const shop = await testShop();
+		const member = await shop.member({ member_number: 4411 });
+		const someoneElse = await shop.member({ member_number: 4410 });
+		const dueOn = (day: string) => ({
+			out_at: new Date("2026-09-01T18:00:00+01:00"),
+			due_at: new Date(`${day}T18:00:00+01:00`),
+		});
+		await shop.rental(
+			member,
+			await shop.copy({ label: "21001-XA" }),
+			dueOn("2026-10-10"),
+		);
+		await shop.rental(
+			someoneElse,
+			await shop.copy({ label: "21002-XA" }),
+			dueOn("2026-10-10"),
+		);
+		await shop.rental(
+			member,
+			await shop.copy({ label: "21003-XA" }),
+			dueOn("2026-09-20"),
+		);
+		await shop.rental(
+			member,
+			await shop.copy({ label: "21004-XA" }),
+			dueOn("2026-10-16"),
+		);
+
+		const overdueOnOutList = (await shop.call(() => outCopies()))
+			.filter((copy) => copy.overdue !== null)
+			.map(({ copyLabel, overdue }) => ({ copyLabel, overdue }));
+
+		expect(overdueOnOutList).toEqual(
+			(await shop.call(() => overdueRentals())).map(
+				({ copyLabel, overdue }) => ({ copyLabel, overdue }),
+			),
+		);
+		expect(overdueOnOutList.map((copy) => copy.copyLabel)).toEqual([
+			"21003-XA",
+			"21002-XA",
+			"21001-XA",
+		]);
+	});
+
+	test("lists Hidden Copies and Copies not for rent, but no Copy whose Rental was returned or Never returned", async () => {
+		const shop = await testShop();
+		const member = await shop.member();
+		await shop.rental(
+			member,
+			await shop.copy({ label: "21001-XA", hidden: true }),
+		);
+		await shop.rental(
+			member,
+			await shop.copy({ label: "21002-XA", forRent: false }),
+		);
+		await shop.rental(member, await shop.copy({ label: "21003-XA" }), {
+			out_at: new Date("2026-09-28T18:00:00+01:00"),
+			due_at: new Date("2026-10-01T18:00:00+01:00"),
+			returned_at: new Date("2026-10-05T12:00:00+01:00"),
+			ending: "returned",
+		});
+		await shop.rental(member, await shop.copy({ label: "21004-XA" }), {
+			out_at: new Date("2026-08-03T18:00:00+01:00"),
+			due_at: new Date("2026-08-10T18:00:00+01:00"),
+			ending: "never_returned",
+		});
+
+		const list = await shop.call(() => outCopies());
+
+		expect(list.map((copy) => copy.copyLabel)).toEqual([
+			"21001-XA",
+			"21002-XA",
+		]);
+	});
+
+	test("drops a Copy once a visit books it back in", async () => {
+		const shop = await testShop();
+		const member = await shop.member({ member_number: 4411 });
+		await shop.rental(member, await shop.copy({ label: "21001-XA" }), {
+			out_at: new Date("2026-10-12T17:00:00+01:00"),
+			due_at: new Date("2026-10-19T17:00:00+01:00"),
+		});
+		await shop.rental(member, await shop.copy({ label: "21002-XA" }), {
+			out_at: new Date("2026-10-12T17:00:00+01:00"),
+			due_at: new Date("2026-10-19T17:00:00+01:00"),
+		});
+
+		await shop.call(() =>
+			confirmVisit({
+				data: {
+					memberNumber: 4411,
+					returns: [{ copyLabel: "21001-XA", returnedDate: "2026-10-15" }],
+				},
+			}),
+		);
+
+		expect(
+			(await shop.call(() => outCopies())).map((copy) => copy.copyLabel),
+		).toEqual(["21002-XA"]);
+	});
+});
 
 describe("the Overdue Rentals list", () => {
 	test("lists an Out Rental past its Due date with its Member's name, Member number and contact details, its Title, Copy label and Due date, and how Overdue it is", async () => {
@@ -413,7 +638,7 @@ describe("the missing Copies list", () => {
 });
 
 describe("the list counts", () => {
-	test("count the Overdue Rentals and missing Copies the lists show", async () => {
+	test("count the Out Copies, Overdue Rentals and missing Copies the lists show", async () => {
 		const shop = await testShop();
 		const member = await shop.member();
 		// Today is Thursday 15 October: Overdue, due today, and returned after being Overdue.
@@ -436,10 +661,11 @@ describe("the list counts", () => {
 		const counts = await shop.call(() => listCounts());
 
 		expect(counts).toEqual({
+			out: (await shop.call(() => outCopies())).length,
 			overdue: (await shop.call(() => overdueRentals())).length,
 			missing: (await shop.call(() => missingCopies())).length,
 		});
-		expect(counts).toEqual({ overdue: 1, missing: 2 });
+		expect(counts).toEqual({ out: 2, overdue: 1, missing: 2 });
 	});
 });
 

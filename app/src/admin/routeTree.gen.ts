@@ -15,6 +15,7 @@ import { Route as AdminSignedOutRouteImport } from './routes/_admin/signed-out'
 import { Route as AdminStaffIndexRouteImport } from './routes/_admin/_staff/index'
 import { Route as AdminStaffCategoriesRouteImport } from './routes/_admin/_staff/categories'
 import { Route as AdminStaffMissingRouteImport } from './routes/_admin/_staff/missing'
+import { Route as AdminStaffOutRouteImport } from './routes/_admin/_staff/out'
 import { Route as AdminStaffOverdueRouteImport } from './routes/_admin/_staff/overdue'
 import { Route as AdminStaffCopiesCopyLabelRouteImport } from './routes/_admin/_staff/copies.$copyLabel'
 import { Route as AdminStaffMembersMemberNumberRouteImport } from './routes/_admin/_staff/members.$memberNumber'
@@ -52,6 +53,11 @@ const AdminStaffCategoriesRoute = AdminStaffCategoriesRouteImport.update({
 const AdminStaffMissingRoute = AdminStaffMissingRouteImport.update({
   id: '/missing',
   path: '/missing',
+  getParentRoute: () => AdminStaffRoute,
+} as any)
+const AdminStaffOutRoute = AdminStaffOutRouteImport.update({
+  id: '/out',
+  path: '/out',
   getParentRoute: () => AdminStaffRoute,
 } as any)
 const AdminStaffOverdueRoute = AdminStaffOverdueRouteImport.update({
@@ -118,6 +124,7 @@ export interface FileRoutesByFullPath {
   '/signed-out': typeof AdminSignedOutRoute
   '/categories': typeof AdminStaffCategoriesRoute
   '/missing': typeof AdminStaffMissingRoute
+  '/out': typeof AdminStaffOutRoute
   '/overdue': typeof AdminStaffOverdueRoute
   '/copies/$copyLabel': typeof AdminStaffCopiesCopyLabelRoute
   '/members/$memberNumber': typeof AdminStaffMembersMemberNumberRoute
@@ -134,6 +141,7 @@ export interface FileRoutesByTo {
   '/signed-out': typeof AdminSignedOutRoute
   '/categories': typeof AdminStaffCategoriesRoute
   '/missing': typeof AdminStaffMissingRoute
+  '/out': typeof AdminStaffOutRoute
   '/overdue': typeof AdminStaffOverdueRoute
   '/copies/$copyLabel': typeof AdminStaffCopiesCopyLabelRoute
   '/members/$memberNumber': typeof AdminStaffMembersMemberNumberRoute
@@ -152,6 +160,7 @@ export interface FileRoutesById {
   '/_admin/signed-out': typeof AdminSignedOutRoute
   '/_admin/_staff/categories': typeof AdminStaffCategoriesRoute
   '/_admin/_staff/missing': typeof AdminStaffMissingRoute
+  '/_admin/_staff/out': typeof AdminStaffOutRoute
   '/_admin/_staff/overdue': typeof AdminStaffOverdueRoute
   '/_admin/_staff/': typeof AdminStaffIndexRoute
   '/_admin/_staff/copies/$copyLabel': typeof AdminStaffCopiesCopyLabelRoute
@@ -171,6 +180,7 @@ export interface FileRouteTypes {
     | '/signed-out'
     | '/categories'
     | '/missing'
+    | '/out'
     | '/overdue'
     | '/copies/$copyLabel'
     | '/members/$memberNumber'
@@ -187,6 +197,7 @@ export interface FileRouteTypes {
     | '/signed-out'
     | '/categories'
     | '/missing'
+    | '/out'
     | '/overdue'
     | '/copies/$copyLabel'
     | '/members/$memberNumber'
@@ -204,6 +215,7 @@ export interface FileRouteTypes {
     | '/_admin/signed-out'
     | '/_admin/_staff/categories'
     | '/_admin/_staff/missing'
+    | '/_admin/_staff/out'
     | '/_admin/_staff/overdue'
     | '/_admin/_staff/'
     | '/_admin/_staff/copies/$copyLabel'
@@ -263,6 +275,13 @@ declare module '@tanstack/react-router' {
       path: '/missing'
       fullPath: '/missing'
       preLoaderRoute: typeof AdminStaffMissingRouteImport
+      parentRoute: typeof AdminStaffRoute
+    }
+    '/_admin/_staff/out': {
+      id: '/_admin/_staff/out'
+      path: '/out'
+      fullPath: '/out'
+      preLoaderRoute: typeof AdminStaffOutRouteImport
       parentRoute: typeof AdminStaffRoute
     }
     '/_admin/_staff/overdue': {
@@ -341,6 +360,7 @@ declare module '@tanstack/react-router' {
 interface AdminStaffRouteChildren {
   AdminStaffCategoriesRoute: typeof AdminStaffCategoriesRoute
   AdminStaffMissingRoute: typeof AdminStaffMissingRoute
+  AdminStaffOutRoute: typeof AdminStaffOutRoute
   AdminStaffOverdueRoute: typeof AdminStaffOverdueRoute
   AdminStaffIndexRoute: typeof AdminStaffIndexRoute
   AdminStaffCopiesCopyLabelRoute: typeof AdminStaffCopiesCopyLabelRoute
@@ -357,6 +377,7 @@ interface AdminStaffRouteChildren {
 const AdminStaffRouteChildren: AdminStaffRouteChildren = {
   AdminStaffCategoriesRoute: AdminStaffCategoriesRoute,
   AdminStaffMissingRoute: AdminStaffMissingRoute,
+  AdminStaffOutRoute: AdminStaffOutRoute,
   AdminStaffOverdueRoute: AdminStaffOverdueRoute,
   AdminStaffIndexRoute: AdminStaffIndexRoute,
   AdminStaffCopiesCopyLabelRoute: AdminStaffCopiesCopyLabelRoute,
