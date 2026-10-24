@@ -10,33 +10,43 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as MovieTitleNumberRouteImport } from './routes/movie.$titleNumber'
+import { Route as PersonPersonIdRouteImport } from './routes/person.$personId'
 
 const MovieTitleNumberRoute = MovieTitleNumberRouteImport.update({
   id: '/movie/$titleNumber',
   path: '/movie/$titleNumber',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PersonPersonIdRoute = PersonPersonIdRouteImport.update({
+  id: '/person/$personId',
+  path: '/person/$personId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/movie/$titleNumber': typeof MovieTitleNumberRoute
+  '/person/$personId': typeof PersonPersonIdRoute
 }
 export interface FileRoutesByTo {
   '/movie/$titleNumber': typeof MovieTitleNumberRoute
+  '/person/$personId': typeof PersonPersonIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/movie/$titleNumber': typeof MovieTitleNumberRoute
+  '/person/$personId': typeof PersonPersonIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/movie/$titleNumber'
+  fullPaths: '/movie/$titleNumber' | '/person/$personId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/movie/$titleNumber'
-  id: '__root__' | '/movie/$titleNumber'
+  to: '/movie/$titleNumber' | '/person/$personId'
+  id: '__root__' | '/movie/$titleNumber' | '/person/$personId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   MovieTitleNumberRoute: typeof MovieTitleNumberRoute
+  PersonPersonIdRoute: typeof PersonPersonIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +58,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MovieTitleNumberRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/person/$personId': {
+      id: '/person/$personId'
+      path: '/person/$personId'
+      fullPath: '/person/$personId'
+      preLoaderRoute: typeof PersonPersonIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   MovieTitleNumberRoute: MovieTitleNumberRoute,
+  PersonPersonIdRoute: PersonPersonIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

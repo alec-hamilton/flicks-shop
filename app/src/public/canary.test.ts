@@ -54,6 +54,9 @@ const markers = {
 /** The Title the canary shop rents, and a Title number merged into it. */
 const canaryTitle = { titleNumber: 1234, mergedTitleNumber: 5678 };
 
+/** The Person credited on it. */
+const canaryPersonId = 4321;
+
 /**
  * What to call each public function with on the canary shop, by the name the function is found
  * under: each call's `data`. Closed by default, so a public function added later fails here until
@@ -64,6 +67,7 @@ const calls: Record<string, unknown[]> = {
 		{ titleNumber: canaryTitle.titleNumber },
 		{ titleNumber: canaryTitle.mergedTitleNumber },
 	],
+	"personPage in /src/public/server/people.ts": [{ personId: canaryPersonId }],
 };
 
 /**
@@ -88,7 +92,9 @@ async function canaryShop(): Promise<TestShop> {
 		{ mainLanguage: "ENG", categories: ["Film Noir"] },
 	);
 	await shop.mergedTitle(canaryTitle.mergedTitleNumber, title);
-	await shop.credit(title, await shop.person(), { role_id: 1 });
+	await shop.credit(title, await shop.person({ id: canaryPersonId }), {
+		role_id: 1,
+	});
 	const copy = await shop.copy({
 		title,
 		label: markers.copyLabel,
