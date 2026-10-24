@@ -1,7 +1,21 @@
-import type { NotNull } from "kysely";
+import { expressionBuilder, type NotNull } from "kysely";
 import { byRole, type RoleCredits } from "#/shared/credits";
 import { dayInBristol } from "#/shared/days";
+import type { Browse, BrowseSort } from "../lib/browse";
 import type { CatalogueDatabase } from "./connection";
+import type { DB } from "./database.gen";
+
+/** Expressions on a Title's columns, for queries that select from `title`. */
+const titleColumns = expressionBuilder<DB, "title">();
+
+/**
+ * How lists order Titles by name: by sort title, or name if it has none, whatever the case, as the
+ * admin's lists sort Titles, but not whatever the accents too: unaccent is stable, which Hyperdrive
+ * won't cache, though lower() is immutable.
+ */
+const bySortTitle = titleColumns.fn("lower", [
+	titleColumns.fn.coalesce("title.sort_title", "title.name"),
+]);
 
 /** What the public website shows of a Title on its page. */
 export type TitlePage = {
@@ -267,12 +281,7 @@ export async function personPage(
 		.where("credit.person_id", "=", personId)
 		.where("title_visibility.publicly_visible", "=", true)
 		.orderBy("title.year_made", (order) => order.desc().nullsLast())
-		// By sort title, or name if it has none, whatever the case, as the admin's lists sort Titles,
-		// but not whatever the accents too: unaccent is stable, which Hyperdrive won't cache, though
-		// lower() is immutable.
-		.orderBy((eb) =>
-			eb.fn("lower", [eb.fn.coalesce("title.sort_title", "title.name")]),
-		)
+		.orderBy(bySortTitle)
 		// Which also keeps each Title's credits together.
 		.orderBy("title.title_number")
 		.orderBy("credit.role_id")
@@ -300,6 +309,171 @@ export async function personPage(
 		}
 	}
 	return { name: personName(first.forenames, first.surname), titles };
+}
+
+/** A page of browse's results, and what a visitor can filter them by. */
+export type BrowsePage = {
+	/** The Categories of the publicly visible Titles, by name. */
+	categories: { id: number; name: string }[];
+	/** The Languages the publicly visible Titles are spoken in, main or not, by name. */
+	languages: { code: string; name: string }[];
+	/** How many publicly visible Titles match the filters, on every page. */
+	titleCount: number;
+	/** The page's Titles, as sorted. */
+	titles: BrowsedTitle[];
+};
+
+/** A Title as browse lists it. */
+export type BrowsedTitle = {
+	titleNumber: number;
+	name: string;
+	yearMade: number | null;
+	/** The path of its poster on TMDB's image server, or null for none. */
+	posterPath: string | null;
+	/** 1 to 5 stars. */
+	starRating: number | null;
+	/**
+	 * How long it runs: the shortest running time of its Releases a visitor can rent, or null when
+	 * none has one.
+	 */
+	runningTimeMinutes: number | null;
+};
+
+/**
+ * What each of browse's sorts orders Titles by first, and which way: those with nothing to order by
+ * go last, either way.
+ */
+const sortedBy = {
+	newest: ["title_visibility.latest_bought_date", "desc"],
+	year_desc: ["title.year_made", "desc"],
+	year_asc: ["title.year_made", "asc"],
+	rating_desc: ["title.rating", "desc"],
+	rating_asc: ["title.rating", "asc"],
+	most_rented: ["title.all_time_rental_count", "desc"],
+	runtime_asc: ["running_time_minutes", "asc"],
+	runtime_desc: ["running_time_minutes", "desc"],
+} as const satisfies Record<BrowseSort, [string, "asc" | "desc"]>;
+
+/** The page of publicly visible Titles that the visitor browses. */
+export async function browsePage(
+	db: CatalogueDatabase,
+	browse: Browse,
+): Promise<BrowsePage> {
+	const matching = db
+		.selectFrom("title")
+		.innerJoin(
+			"title_visibility",
+			"title_visibility.title_number",
+			"title.title_number",
+		)
+		.where("title_visibility.publicly_visible", "=", true)
+		.where((eb) =>
+			eb.and([
+				// In every Category chosen.
+				...browse.categoryIds.map((categoryId) =>
+					eb.exists(
+						eb
+							.selectFrom("title_category")
+							.select("title_category.title_number")
+							.whereRef(
+								"title_category.title_number",
+								"=",
+								"title.title_number",
+							)
+							.where("title_category.category_id", "=", categoryId),
+					),
+				),
+				// Spoken in the Language chosen, as its main Language or another.
+				...(browse.languageCode === null
+					? []
+					: [
+							eb.exists(
+								eb
+									.selectFrom("title_language")
+									.select("title_language.title_number")
+									.whereRef(
+										"title_language.title_number",
+										"=",
+										"title.title_number",
+									)
+									.where(
+										"title_language.language_code",
+										"=",
+										browse.languageCode,
+									),
+							),
+						]),
+			]),
+		);
+	const { titleCount } = await matching
+		.select((eb) =>
+			eb.cast<number>(eb.fn.countAll(), "integer").as("titleCount"),
+		)
+		.executeTakeFirstOrThrow();
+	const titles = await matching
+		.select((eb) => [
+			"title.title_number",
+			"title.name",
+			"title.year_made",
+			"title.tmdb_poster_path",
+			"title.rating",
+			eb
+				.selectFrom("release_stock")
+				.innerJoin("release", "release.id", "release_stock.release_id")
+				.select((eb) => eb.fn.min("release.running_time_minutes").as("minutes"))
+				// On a column of the view's grouping, so it reads only this Title's Copies.
+				.whereRef("release_stock.title_number", "=", "title.title_number")
+				.as("running_time_minutes"),
+		])
+		.orderBy(sortedBy[browse.sort][0], (order) =>
+			order[sortedBy[browse.sort][1]]().nullsLast(),
+		)
+		.orderBy(bySortTitle)
+		.orderBy("title.title_number")
+		.limit(browse.pageSize)
+		.offset((browse.page - 1) * browse.pageSize)
+		.execute();
+	const visibleTitleNumbers = db
+		.selectFrom("title_visibility")
+		.select("title_visibility.title_number")
+		.where("title_visibility.publicly_visible", "=", true);
+	return {
+		categories: await db
+			.selectFrom("category")
+			.select(["category.id", "category.description as name"])
+			.where("category.id", "in", (eb) =>
+				eb
+					.selectFrom("title_category")
+					.select("title_category.category_id")
+					.where("title_category.title_number", "in", visibleTitleNumbers),
+			)
+			.orderBy("name")
+			.execute(),
+		languages: await db
+			.selectFrom("language")
+			.select((eb) => [
+				"language.code",
+				eb.fn.coalesce("language.description", "language.code").as("name"),
+			])
+			.where("language.code", "in", (eb) =>
+				eb
+					.selectFrom("title_language")
+					.select("title_language.language_code")
+					.where("title_language.title_number", "in", visibleTitleNumbers),
+			)
+			.orderBy("name")
+			.orderBy("language.code")
+			.execute(),
+		titleCount,
+		titles: titles.map((title) => ({
+			titleNumber: title.title_number,
+			name: title.name,
+			yearMade: title.year_made,
+			posterPath: title.tmdb_poster_path,
+			starRating: title.rating,
+			runningTimeMinutes: title.running_time_minutes,
+		})),
+	};
 }
 
 /**
