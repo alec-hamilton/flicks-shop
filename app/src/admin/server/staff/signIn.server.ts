@@ -20,8 +20,8 @@ function signingKeysOf(teamDomain: string) {
  * That is the email Cloudflare Access vouches for, in the token it adds to every request it lets
  * through, if the team domain signed it for the admin's Access application and it hasn't expired.
  *
- * Or local sign-in, on the dev server, where Access isn't in front: the Staff file's email in
- * LOCAL_STAFF_EMAIL. Only under `import.meta.env.DEV`, which Vite makes false in production
+ * Or local sign-in, on the dev server, where Access isn't in front: one of the Staff file's emails,
+ * in LOCAL_STAFF_EMAIL. Only under `import.meta.env.DEV`, which Vite makes false in production
  * builds, and only where no Access application is set up, so not even a development build behind
  * Access uses it.
  */

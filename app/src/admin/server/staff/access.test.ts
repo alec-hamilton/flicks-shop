@@ -187,7 +187,7 @@ describe("local sign-in", () => {
 		CF_ACCESS_AUD: undefined,
 	};
 
-	test("on the dev server, signs in as the Staff file's email without Access", async () => {
+	test("on the dev server, signs in as one of the Staff file's emails without Access", async () => {
 		const shop = await testShop();
 
 		expect(

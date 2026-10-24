@@ -500,7 +500,8 @@ async function changeNote(
 
 /**
  * Adds what Staff wrote about a Member or a Rental at `now`, as typed: nothing, if they typed
- * nothing. A note has no author, since Staff share one sign-in, so Staff initial it themselves.
+ * nothing. A note has no author, since Staff may share a sign-in (ADR-0005), so Staff initial it
+ * themselves.
  */
 async function addNote(
 	trx: ShopStaffDatabase,
