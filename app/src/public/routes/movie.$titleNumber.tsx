@@ -1,13 +1,14 @@
-import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
+import {
+	createFileRoute,
+	Link,
+	notFound,
+	redirect,
+} from "@tanstack/react-router";
 import { formatDay, formatDays, formatPence } from "#/shared/format";
 import { parseTitleNumber } from "#/shared/titleNumber";
-import { tmdbPosterUrl } from "#/shared/tmdbPoster";
-import type {
-	ReleaseOnPage,
-	RunningTime,
-	Stock,
-	TitlePage as TitlePageData,
-} from "../server/catalogue";
+import { Poster } from "../components/poster";
+import { Stars } from "../components/stars";
+import type { ReleaseOnPage, RunningTime, Stock } from "../server/catalogue";
 import { titlePage } from "../server/titles";
 
 /**
@@ -54,7 +55,7 @@ function TitlePage() {
 
 	return (
 		<article className="flex flex-wrap gap-8">
-			<Poster title={title} />
+			<Poster name={title.name} posterPath={title.posterPath} width={342} />
 			<div className="min-w-0 flex-[1_1_400px] space-y-4">
 				<header>
 					<h1 className="text-3xl font-bold">
@@ -119,9 +120,13 @@ function TitlePage() {
 						<ul className="flex flex-wrap gap-x-4">
 							{people.map(({ personId, name }) => (
 								<li key={personId}>
-									<a href={`/person/${personId}`} className="underline">
+									<Link
+										to="/person/$personId"
+										params={{ personId: String(personId) }}
+										className="underline"
+									>
 										{name}
-									</a>
+									</Link>
 								</li>
 							))}
 						</ul>
@@ -191,31 +196,4 @@ function StockText({ stock }: { stock: Stock }) {
 		case "allOut":
 			return "all out";
 	}
-}
-
-/** The Title's poster from TMDB's image server, or a placeholder where it has none. */
-function Poster({ title }: { title: TitlePageData }) {
-	return title.posterPath ? (
-		<img
-			src={tmdbPosterUrl(title.posterPath, 342)}
-			width={342}
-			height={513}
-			alt={`Poster for ${title.name}`}
-			className="h-auto max-w-full"
-		/>
-	) : (
-		<div className="flex aspect-[2/3] w-[342px] max-w-full items-center justify-center border">
-			No poster
-		</div>
-	);
-}
-
-/** A Star rating, as stars out of 5. */
-function Stars({ stars }: { stars: number }) {
-	return (
-		<span role="img" aria-label={`${stars} out of 5 stars`}>
-			{"★".repeat(stars)}
-			{"☆".repeat(5 - stars)}
-		</span>
-	);
 }
