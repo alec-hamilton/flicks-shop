@@ -1,8 +1,10 @@
 # The app's CI. On a PR that touches the app or a migration it runs the app's checks. On a merge
 # to main that touches the app, or Run workflow on main, it runs them again and, only if they
-# pass, deploys both of the app's Workers to production: the admin's and the public website's
-# (ADR-0011).
+# pass, deploys the admin's Worker to production.
 #
+# - The public website's Worker (ADR-0011) is checked but not built or deployed until it has an
+#   address, at the DNS switch after cutover, since nothing could reach it. Its build and deploy
+#   lines below are commented out until then.
 # - Main reruns the checks because GitHub's free plan can't require them on a private repo, so a
 #   red PR can still merge. It then leaves production on its last good deploy.
 # - The pipeline's tests stay out: they are deleted with the pipeline at cutover (ADR-0007), and
@@ -75,8 +77,9 @@ jobs:
           docker tag "$COPY" public.ecr.aws/supabase/postgres:17.6.1.106
       # Starts the throwaway Supabase Postgres the tests build from the migrations, in Docker.
       - run: npm test
-      # Builds both Workers, each into dist/<site>/.
-      - run: npm run build
+      # Builds the admin's Worker into dist/admin/. `npm run build` builds both.
+      - run: npx vite build
+      # - run: npx vite build --config vite.public.config.ts
       - name: Check no step changed a file
         run: |
           changes=$(git status --porcelain)
@@ -95,6 +98,5 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           message="${GITHUB_SHA::7} $(git log -1 --format=%s | cut -c1-90)"
-          for site in admin public; do
-            npx wrangler deploy --config "dist/$site/server/wrangler.json" --tag "${GITHUB_SHA::7}" --message "$message"
-          done
+          npx wrangler deploy --config dist/admin/server/wrangler.json --tag "${GITHUB_SHA::7}" --message "$message"
+          # npx wrangler deploy --config dist/public/server/wrangler.json --tag "${GITHUB_SHA::7}" --message "$message"
