@@ -1,15 +1,23 @@
 import type { Balance } from "#/admin/lib/balance";
 import { kindOf, type Period } from "#/admin/lib/period";
 import type { ReleaseTerms } from "#/admin/lib/releaseTerms";
-import { formatDay, formatPence, formatShortDay } from "#/shared/format";
+import {
+	formatDay,
+	formatDays,
+	formatPence,
+	formatShortDay,
+} from "#/shared/format";
 
-export { formatDay, formatPence, formatShortDay } from "#/shared/format";
+export {
+	formatDay,
+	formatDays,
+	formatPence,
+	formatShortDay,
+} from "#/shared/format";
 
 /** A Release's terms as Staff read them: £3.00 for 7 days, then £1.00 a day overdue. */
 export function formatTerms(terms: ReleaseTerms): string {
-	const days =
-		terms.loanPeriodDays === 1 ? "1 day" : `${terms.loanPeriodDays} days`;
-	return `${formatPence(terms.rentalPricePence)} for ${days}, then ${formatPence(terms.overdueRatePence)} a day overdue`;
+	return `${formatPence(terms.rentalPricePence)} for ${formatDays(terms.loanPeriodDays)}, then ${formatPence(terms.overdueRatePence)} a day overdue`;
 }
 
 /** A Balance as Staff read it: Owes £3.50, In credit £2.00 or Nothing owing. */

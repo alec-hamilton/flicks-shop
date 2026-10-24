@@ -6,6 +6,8 @@ import type { DB } from "../database.gen";
 export type ShopStaffDatabase = Kysely<DB>;
 
 const dateOid = 1082;
+const dateArrayOid = 1182;
+const textArrayOid = 1009;
 
 /**
  * Connects as `shop_staff` (ADR-0005). Only Staff server code may import this module, which the
@@ -19,13 +21,14 @@ export function connectAsShopStaff(
 			pool: new pg.Pool({
 				connectionString,
 				max: 1,
-				// Dates are days, so read them as the strings Postgres prints, never as moments.
+				// Dates are days, so read them as the strings Postgres prints, never as moments, alone or
+				// in arrays.
 				types: {
 					getTypeParser: ((oid: number, format?: "text" | "binary") =>
 						oid === dateOid
 							? (value: string) => value
 							: pg.types.getTypeParser(
-									oid,
+									oid === dateArrayOid ? textArrayOid : oid,
 									format,
 								)) as typeof pg.types.getTypeParser,
 				},

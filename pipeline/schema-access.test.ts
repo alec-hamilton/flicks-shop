@@ -58,6 +58,9 @@ const expectedAccess: Record<string, "read" | "none"> = {
   "public.news_item": "read",
   "public.person": "read",
   "public.release": "read",
+  // Derived from Copies and Rentals, which it reads with its owner's rights: counts and Due dates,
+  // with no Rental, Member or Copy label.
+  "public.release_stock": "read",
   "public.role": "read",
   // With its all-time rental count, a count that identifies no one.
   "public.title": "read",
@@ -88,7 +91,7 @@ const expectedAccess: Record<string, "read" | "none"> = {
  * The views among them. Postgres refuses every write through views like these whatever the
  * grants, so trying one proves nothing: a role must hold no write privilege on them instead.
  */
-const views = ["public.title_visibility", "shop.balance"];
+const views = ["public.release_stock", "public.title_visibility", "shop.balance"];
 
 /** Schemas that come with Supabase's Postgres image or CLI rather than our migrations. */
 const supabaseSchemas = [

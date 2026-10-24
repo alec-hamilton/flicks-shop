@@ -1,7 +1,13 @@
 import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
+import { formatDay, formatDays, formatPence } from "#/shared/format";
 import { parseTitleNumber } from "#/shared/titleNumber";
 import { tmdbPosterUrl } from "#/shared/tmdbPoster";
-import type { TitlePage as TitlePageData } from "../server/catalogue";
+import type {
+	ReleaseOnPage,
+	RunningTime,
+	Stock,
+	TitlePage as TitlePageData,
+} from "../server/catalogue";
 import { titlePage } from "../server/titles";
 
 /**
@@ -66,6 +72,14 @@ function TitlePage() {
 							<dd>{title.certificate}</dd>
 						</>
 					) : null}
+					{title.runningTimes.length > 0 ? (
+						<>
+							<dt>Running time</dt>
+							<dd>
+								<RunningTimes runningTimes={title.runningTimes} />
+							</dd>
+						</>
+					) : null}
 					{title.starRating ? (
 						<>
 							<dt>Star rating</dt>
@@ -93,6 +107,7 @@ function TitlePage() {
 						</>
 					) : null}
 				</dl>
+				<Releases releases={title.releases} />
 				<p>
 					Rented {title.allTimeRentalCount.toLocaleString("en-GB")}{" "}
 					{title.allTimeRentalCount === 1 ? "time" : "times"}
@@ -115,6 +130,67 @@ function TitlePage() {
 			</div>
 		</article>
 	);
+}
+
+/** The Releases a visitor can rent, each with its terms and whether a Copy is On the shelf now. */
+function Releases({ releases }: { releases: ReleaseOnPage[] }) {
+	return (
+		<section>
+			<h2 className="font-bold">To rent</h2>
+			<table>
+				<thead className="sr-only">
+					<tr>
+						<th>Format</th>
+						<th>Price and loan period</th>
+						<th>On the shelf</th>
+					</tr>
+				</thead>
+				<tbody>
+					{releases.map((release) => (
+						<tr key={release.formatCode}>
+							<th scope="row" className="pr-4 text-left font-normal">
+								{release.format}
+							</th>
+							<td className="pr-4">
+								{release.rentalPricePence === null
+									? null
+									: `${formatPence(release.rentalPricePence)} for `}
+								{formatDays(release.loanPeriodDays)}
+							</td>
+							<td>
+								<StockText stock={release.stock} />
+							</td>
+						</tr>
+					))}
+				</tbody>
+			</table>
+		</section>
+	);
+}
+
+/**
+ * How long a Title runs: one running time when its Releases agree, or one a line, each with the
+ * Formats that run that long, as the old site showed them.
+ */
+function RunningTimes({ runningTimes }: { runningTimes: RunningTime[] }) {
+	return runningTimes.map(({ minutes, formats }) => (
+		<span key={minutes} className="block">
+			{minutes} minutes
+			{runningTimes.length > 1 ? ` (${formats.join(", ")})` : null}
+		</span>
+	));
+}
+
+/** A Release's stock as a visitor reads it. */
+function StockText({ stock }: { stock: Stock }) {
+	switch (stock.state) {
+		case "onTheShelf":
+			return `${stock.onTheShelf} of ${stock.copies} on the shelf`;
+		case "dueBack":
+			return `next due back ${formatDay(stock.dueDate)}`;
+		case "allOut":
+			return "all out";
+	}
 }
 
 /** The Title's poster from TMDB's image server, or a placeholder where it has none. */

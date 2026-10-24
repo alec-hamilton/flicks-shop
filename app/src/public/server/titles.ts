@@ -9,5 +9,5 @@ import { publicFn } from "./publicFn";
 export const titlePage = publicFn({ method: "GET" })
 	.validator(z.object({ titleNumber: z.int32() }))
 	.handler(({ data, context }) =>
-		catalogue.titlePage(context.db, data.titleNumber),
+		catalogue.titlePage(context.db, data.titleNumber, context.now()),
 	);
