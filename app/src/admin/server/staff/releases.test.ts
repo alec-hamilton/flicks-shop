@@ -58,6 +58,7 @@ describe("the Title page", () => {
 			{
 				format: { code: "BR", description: "Blu-Ray" },
 				terms: newTitleTerms,
+				movedToBackCatalogueOn: null,
 				copies: [
 					{
 						copyLabel: "1866-A",
@@ -72,6 +73,7 @@ describe("the Title page", () => {
 			{
 				format: { code: "DVD", description: "DVD Only" },
 				terms: backCatalogueTerms,
+				movedToBackCatalogueOn: null,
 				copies: [
 					{
 						copyLabel: "1866-XA",
@@ -199,6 +201,7 @@ describe("adding a Release", () => {
 			{
 				format: { code: "BR", description: "Blu-Ray" },
 				terms: newTitleTerms,
+				movedToBackCatalogueOn: null,
 				copies: [],
 				newCopies: { boughtDate: "2026-10-15", screenRatio: null },
 			},

@@ -72,6 +72,8 @@ export type TestTitleLinks = {
 };
 
 export type TestShop = {
+	/** The Worker's bindings and settings the shop's requests run with. */
+	env: Env;
 	/** Adds a Member, with made-up details for every field not given. */
 	member(fields?: Partial<Insertable<DB["shop.member"]>>): Promise<TestMember>;
 	/** Adds this many Members at once, each with the fields given and made-up details for the rest. */
@@ -263,6 +265,8 @@ export async function testShop(): Promise<TestShop> {
 	};
 
 	const shop: TestShop = {
+		env,
+
 		async member(fields = {}) {
 			const member = await db
 				.insertInto("shop.member")

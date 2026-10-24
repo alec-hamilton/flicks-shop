@@ -1589,7 +1589,7 @@ describe("transform", () => {
   });
 
   describe("Releases", () => {
-    it("should carry each Release over with its Title, Format and rental terms", async () => {
+    it("should carry each Release over with its Title, Format and rental terms, not yet moved to back-catalogue terms", async () => {
       await loadStagingFixture(db, {
         certification: legacyCertifications,
         title: [legacyTitle({ titleid: 200512714 })],
@@ -1619,6 +1619,7 @@ describe("transform", () => {
           overdue_rate_pence: 100,
           loan_period_days: 7,
           running_time_minutes: 104,
+          moved_to_back_catalogue_on: null,
         },
       ]);
     });

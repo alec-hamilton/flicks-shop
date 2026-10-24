@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import { accessToken } from "#/admin/testing/access";
 import { staffEmail, testNow, testShop } from "#/admin/testing/shop";
+import { moveToBackCatalogueTerms } from "./backCatalogueMove.server";
 import { currentStaff } from "./currentStaff";
 
 /** A server function, as Start compiles one for the server. */
@@ -8,7 +9,7 @@ type ServerFunction = (options: { data?: unknown }) => Promise<unknown>;
 
 /**
  * The source of every module in the app, by path, but tests, test helpers and the Worker's entry,
- * which only runs inside the Worker.
+ * which imports the Workers runtime's own module and defines no server function.
  */
 const sources = import.meta.glob<string>(
 	[
@@ -60,6 +61,12 @@ const forbidden = 403;
 test("finds the Staff functions", () => {
 	expect(staffFunctions.map(([name]) => name)).toContain(
 		"findMember in /src/admin/server/staff/members.ts",
+	);
+});
+
+test("finds no server function in the weekly move to back-catalogue terms, so only the Worker's trigger runs it", () => {
+	expect(Symbol.for("TSS_SERVER_FUNCTION") in moveToBackCatalogueTerms).toBe(
+		false,
 	);
 });
 
