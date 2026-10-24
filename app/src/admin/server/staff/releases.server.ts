@@ -2,7 +2,7 @@ import type { ReleaseTerms } from "#/admin/lib/releaseTerms";
 import type { Choice } from "./catalogue.server";
 import type { ShopStaffDatabase } from "./connection.server";
 import { dayInBristol, dayInBristolOf } from "./days";
-import { startingTerms, termsOf } from "./rentalTerms";
+import { startingTerms, termColumns, termsOf } from "./rentalTerms";
 
 /** A Title on one Format, as its Title's page shows it. */
 export type TitleRelease = {
@@ -12,6 +12,11 @@ export type TitleRelease = {
 	 * rate it has none of, as some imported ones haven't, as they do at the counter.
 	 */
 	terms: ReleaseTerms;
+	/**
+	 * The day in Bristol it moved to back-catalogue terms by itself, as YYYY-MM-DD, or null if it
+	 * hasn't. It moves only once, so it stays on any terms Staff give it after.
+	 */
+	movedToBackCatalogueOn: string | null;
 	/** By Copy label, Retired ones too. */
 	copies: ReleaseCopy[];
 	/** What Copies Staff add to it start with. */
@@ -95,6 +100,7 @@ export async function titleReleases(
 			"release.rental_price_pence",
 			"release.loan_period_days",
 			"release.overdue_rate_pence",
+			"release.moved_to_back_catalogue_on",
 		])
 		.where("release.title_number", "=", titleNumber)
 		.orderBy("format.description", (order) => order.asc().nullsLast())
@@ -139,6 +145,7 @@ export async function titleReleases(
 	return releases.map((release) => ({
 		format: { code: release.code, description: release.description },
 		terms: termsOf(release),
+		movedToBackCatalogueOn: release.moved_to_back_catalogue_on,
 		copies: copies
 			.filter((copy) => copy.release_id === release.id)
 			.map((copy) => ({
@@ -331,13 +338,4 @@ async function titleExists(
 		.where("title_number", "=", titleNumber)
 		.executeTakeFirst();
 	return title !== undefined;
-}
-
-/** A Release's terms as its columns hold them. */
-function termColumns(terms: ReleaseTerms) {
-	return {
-		rental_price_pence: terms.rentalPricePence,
-		loan_period_days: terms.loanPeriodDays,
-		overdue_rate_pence: terms.overdueRatePence,
-	};
 }

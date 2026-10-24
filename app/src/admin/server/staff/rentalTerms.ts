@@ -39,6 +39,15 @@ export function termsOf(release: {
 	};
 }
 
+/** A Release's terms as its columns hold them. */
+export function termColumns(terms: ReleaseTerms) {
+	return {
+		rental_price_pence: terms.rentalPricePence,
+		loan_period_days: terms.loanPeriodDays,
+		overdue_rate_pence: terms.overdueRatePence,
+	};
+}
+
 /**
  * New-Title terms, which a Release starts on when its Title is in the new-Title run: £4 for 3
  * days, then £2 a day overdue.

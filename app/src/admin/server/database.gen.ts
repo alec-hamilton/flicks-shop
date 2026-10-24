@@ -141,6 +141,10 @@ export interface Release {
    */
   loan_period_days: number;
   /**
+   * The day in Bristol it moved to back-catalogue terms by itself, if it has. A Release moves only once, so one Staff put back on dearer terms stays on them.
+   */
+  moved_to_back_catalogue_on: string | null;
+  /**
    * What each day a Copy is overdue costs.
    */
   overdue_rate_pence: number | null;

@@ -94,7 +94,10 @@ function Release({
 					<h3>{choiceName(release.format)}</h3>
 				</CardTitle>
 				<CardDescription className="col-start-1">
-					<Terms terms={release.terms} />
+					<Terms
+						terms={release.terms}
+						movedToBackCatalogueOn={release.movedToBackCatalogueOn}
+					/>
 				</CardDescription>
 				{/* Under the terms on a narrow screen, so they keep the Card's width. */}
 				<CardAction className="col-start-1 row-span-1 row-start-3 flex flex-wrap gap-2 justify-self-start sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:justify-end sm:justify-self-end">
@@ -138,10 +141,16 @@ function Release({
 }
 
 /**
- * A Release's terms, the amounts picked out, and which of the shop's usual terms they are, if
- * either.
+ * A Release's terms, the amounts picked out, which of the shop's usual terms they are, if either,
+ * and the day it moved to back-catalogue terms by itself, if it has.
  */
-function Terms({ terms }: { terms: ReleaseTerms }) {
+function Terms({
+	terms,
+	movedToBackCatalogueOn,
+}: {
+	terms: ReleaseTerms;
+	movedToBackCatalogueOn: string | null;
+}) {
 	const kind = termsKind(terms);
 	return (
 		<p className="flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums [&_strong]:text-foreground">
@@ -158,6 +167,12 @@ function Terms({ terms }: { terms: ReleaseTerms }) {
 				<Badge variant="secondary">
 					{kind === "newTitle" ? "New-Title terms" : "Back-catalogue terms"}
 				</Badge>
+			) : null}
+			{movedToBackCatalogueOn ? (
+				<span>
+					Moved to back-catalogue terms on{" "}
+					{formatShortDay(movedToBackCatalogueOn)}
+				</span>
 			) : null}
 		</p>
 	);
