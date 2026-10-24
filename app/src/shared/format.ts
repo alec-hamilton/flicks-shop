@@ -8,6 +8,11 @@ export function formatPence(pence: number): string {
 	return pounds.format(pence / 100);
 }
 
+/** A number of days, as a Loan period is written: 1 day, 7 days. */
+export function formatDays(days: number): string {
+	return days === 1 ? "1 day" : `${days} days`;
+}
+
 const day = new Intl.DateTimeFormat("en-GB", {
 	weekday: "short",
 	day: "numeric",

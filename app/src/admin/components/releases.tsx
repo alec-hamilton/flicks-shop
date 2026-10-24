@@ -21,6 +21,7 @@ import {
 import {
 	choiceName,
 	formatDay,
+	formatDays,
 	formatPence,
 	formatShortDay,
 	memberName,
@@ -156,12 +157,8 @@ function Terms({
 		<p className="flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums [&_strong]:text-foreground">
 			<span>
 				<strong>{formatPence(terms.rentalPricePence)}</strong> for{" "}
-				<strong>
-					{terms.loanPeriodDays === 1
-						? "1 day"
-						: `${terms.loanPeriodDays} days`}
-				</strong>{" "}
-				· <strong>{formatPence(terms.overdueRatePence)}</strong> a day Overdue
+				<strong>{formatDays(terms.loanPeriodDays)}</strong> ·{" "}
+				<strong>{formatPence(terms.overdueRatePence)}</strong> a day Overdue
 			</span>
 			{kind ? (
 				<Badge variant="secondary">

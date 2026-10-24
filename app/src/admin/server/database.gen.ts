@@ -156,6 +156,23 @@ export interface Release {
   title_number: number;
 }
 
+export interface ReleaseStock {
+  /**
+   * How many of its Copies are in stock and not hidden.
+   */
+  copies: number | null;
+  /**
+   * The Due dates of those that are Out, earliest first, as days in Bristol. An imported Rental with no Due date has none here.
+   */
+  due_dates: string[] | null;
+  /**
+   * How many of those are On the shelf: not Out.
+   */
+  on_the_shelf: number | null;
+  release_id: number | null;
+  title_number: number | null;
+}
+
 export interface Role {
   description: string | null;
   id: number;
@@ -438,6 +455,7 @@ export interface DB {
   news_item: NewsItem;
   person: Person;
   release: Release;
+  release_stock: ReleaseStock;
   role: Role;
   "shop.balance": ShopBalance;
   "shop.balance_entry": ShopBalanceEntry;

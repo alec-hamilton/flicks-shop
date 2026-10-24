@@ -1,4 +1,6 @@
+import type { NotNull } from "kysely";
 import { byRole, type RoleCredits } from "#/shared/credits";
+import { dayInBristol } from "#/shared/days";
 import type { CatalogueDatabase } from "./connection";
 
 /** What the public website shows of a Title on its page. */
@@ -11,6 +13,11 @@ export type TitlePage = {
 	posterPath: string | null;
 	/** Its Certificate, as the shop writes it: U, Uc, PG, 12, 15, 18 or E. */
 	certificate: string | null;
+	/**
+	 * How long it runs, by its Releases a visitor can rent, shortest first: one running time when
+	 * they agree, or each with the Formats that run that long. None when no Release has one.
+	 */
+	runningTimes: RunningTime[];
 	/** 1 to 5 stars. */
 	starRating: number | null;
 	review: string | null;
@@ -27,7 +34,33 @@ export type TitlePage = {
 	credits: RoleCredits[];
 	/** How many times it has been rented since the shop's records began. */
 	allTimeRentalCount: number;
+	/** The Releases a visitor can rent, by Format. */
+	releases: ReleaseOnPage[];
 };
+
+/** A running time, and the Formats of the Releases that run that long, in the Releases' order. */
+export type RunningTime = { minutes: number; formats: string[] };
+
+/** A Release a visitor can rent: one with a Copy in stock and not hidden, On the shelf or Out. */
+export type ReleaseOnPage = {
+	/** Its Format's code, unique among its Title's Releases. */
+	formatCode: string;
+	/** Its Format, as visitors read it: DVD, VHS, Blu-Ray and so on. */
+	format: string;
+	rentalPricePence: number | null;
+	loanPeriodDays: number;
+	stock: Stock;
+};
+
+/**
+ * What a visitor is told of a Release's Copies: how many of them are On the shelf or, when none
+ * are, the earliest Due date of an Out one that hasn't passed, or, when none has one still to come,
+ * that they're all out: every one is Overdue, or has no Due date, as some imported Rentals have.
+ */
+export type Stock =
+	| { state: "onTheShelf"; onTheShelf: number; copies: number }
+	| { state: "dueBack"; dueDate: string }
+	| { state: "allOut" };
 
 /**
  * What the Title page shows for a Title number: the publicly visible Title with it, or, for a
@@ -36,12 +69,13 @@ export type TitlePage = {
 export type TitlePageFound = { title: TitlePage } | { mergedInto: number };
 
 /**
- * The page of the publicly visible Title with this Title number, the Title number it was merged
- * into if a merged Title had it, or null if neither.
+ * The page of the publicly visible Title with this Title number, at `now`, the Title number it was
+ * merged into if a merged Title had it, or null if neither.
  */
 export async function titlePage(
 	db: CatalogueDatabase,
 	titleNumber: number,
+	now: Date,
 ): Promise<TitlePageFound | null> {
 	const title = await db
 		.selectFrom("title")
@@ -74,6 +108,33 @@ export async function titlePage(
 			.executeTakeFirst();
 		return merge ? { mergedInto: merge.surviving_title_number } : null;
 	}
+	// Fetched first, as its running times come from them too.
+	const releases = (
+		await db
+			.selectFrom("release_stock")
+			.innerJoin("release", "release.id", "release_stock.release_id")
+			.innerJoin("format", "format.code", "release.format_code")
+			.select((eb) => [
+				"format.code as format_code",
+				eb.fn.coalesce("format.description", "format.code").as("format"),
+				"release.rental_price_pence",
+				"release.loan_period_days",
+				"release.running_time_minutes",
+				"release_stock.copies",
+				"release_stock.on_the_shelf",
+				"release_stock.due_dates",
+			])
+			// A view's columns are never typed as not null.
+			.$narrowType<{
+				copies: NotNull;
+				on_the_shelf: NotNull;
+				due_dates: NotNull;
+			}>()
+			.where("release_stock.title_number", "=", titleNumber)
+			.orderBy("format.description", (order) => order.asc().nullsLast())
+			.orderBy("format.code")
+			.execute()
+	).map((release) => ({ ...release, format: formatName(release.format) }));
 	return {
 		title: {
 			titleNumber: title.title_number,
@@ -82,6 +143,7 @@ export async function titlePage(
 			yearMade: title.year_made,
 			posterPath: title.tmdb_poster_path,
 			certificate: title.certification_description ?? title.certification_code,
+			runningTimes: runningTimesOf(releases),
 			starRating: title.rating,
 			review: title.description,
 			categories: await db
@@ -139,6 +201,62 @@ export async function titlePage(
 				})),
 			),
 			allTimeRentalCount: title.all_time_rental_count,
+			releases: releases.map((release) => ({
+				formatCode: release.format_code,
+				format: release.format,
+				rentalPricePence: release.rental_price_pence,
+				loanPeriodDays: release.loan_period_days,
+				// Worked out here from the request's time, as a query that called now() wouldn't
+				// be cached.
+				stock: stockAt(release, now),
+			})),
 		},
 	};
+}
+
+/**
+ * A Release's stock as a visitor is told it at `now`: how many of its Copies are On the shelf or,
+ * with none, the earliest Due date that hasn't passed. A Copy due today isn't Overdue yet.
+ */
+function stockAt(
+	release: { copies: number; on_the_shelf: number; due_dates: string[] },
+	now: Date,
+): Stock {
+	if (release.on_the_shelf > 0) {
+		return {
+			state: "onTheShelf",
+			onTheShelf: release.on_the_shelf,
+			copies: release.copies,
+		};
+	}
+	const today = dayInBristol(now);
+	// Earliest first, and as YYYY-MM-DD, which sorts as the days do.
+	const dueDate = release.due_dates.find((day) => day >= today);
+	return dueDate ? { state: "dueBack", dueDate } : { state: "allOut" };
+}
+
+/**
+ * A Format's name as visitors read it: as the shop names it, but without the "Only" or "Format"
+ * the old system put after some, so DVD Only is DVD, and VHS Format and VHS Only are both VHS.
+ */
+function formatName(name: string): string {
+	return name.replace(/ (Only|Format)$/, "");
+}
+
+/** The running times of Releases, shortest first, each with the Formats that run that long. */
+function runningTimesOf(
+	releases: { format: string; running_time_minutes: number | null }[],
+): RunningTime[] {
+	const formatsByMinutes = new Map<number, string[]>();
+	for (const { format, running_time_minutes: minutes } of releases) {
+		if (minutes !== null) {
+			formatsByMinutes.set(minutes, [
+				...(formatsByMinutes.get(minutes) ?? []),
+				format,
+			]);
+		}
+	}
+	return [...formatsByMinutes]
+		.sort(([one], [other]) => one - other)
+		.map(([minutes, formats]) => ({ minutes, formats }));
 }
