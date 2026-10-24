@@ -8,6 +8,11 @@ import { defineConfig, type PluginOption, type UserConfig } from "vite";
 /** How one site's build differs from the other's. */
 type SiteSettings = {
 	wranglerConfig: string;
+	/**
+	 * Where its dev server keeps its optimised dependencies: one each, since two dev servers sharing
+	 * one delete files the other needs.
+	 */
+	cacheDir: string;
 	publicDir: UserConfig["publicDir"];
 	optimizeDeps: UserConfig["optimizeDeps"];
 	plugins: () => PluginOption[];
@@ -17,6 +22,9 @@ type SiteSettings = {
 const sites = {
 	admin: {
 		wranglerConfig: "wrangler.jsonc",
+		// Vite's own, as before the public website had a build, since browsers keep the dev server's
+		// modules for good under URLs that don't change with it: moving it gives a page two Reacts.
+		cacheDir: "node_modules/.vite",
 		// None.
 		publicDir: false,
 		// Optimised from the start, rather than when a page first needs it, which reloads the page.
@@ -25,6 +33,7 @@ const sites = {
 	},
 	public: {
 		wranglerConfig: "wrangler.public.jsonc",
+		cacheDir: "node_modules/.vite/public",
 		// Copied into the built assets as they are, such as `_headers`.
 		publicDir: "src/public/files",
 		optimizeDeps: {},
@@ -39,14 +48,14 @@ export type Site = keyof typeof sites;
 /**
  * The Vite config that builds one site's Worker: from its source directory, `src/<site>/`, whose
  * `routes/` folder holds its routes, so neither build has the other's routes or server functions.
- * Each has its own Wrangler config, output folder, `dist/<site>/`, and dependency cache, since two
- * dev servers sharing one each delete files the other needs.
+ * Each has its own Wrangler config, output folder, `dist/<site>/`, and dependency cache.
  */
 export function siteConfig(site: Site) {
-	const { wranglerConfig, publicDir, optimizeDeps, plugins } = sites[site];
+	const { wranglerConfig, cacheDir, publicDir, optimizeDeps, plugins } =
+		sites[site];
 	return defineConfig({
 		resolve: { tsconfigPaths: true },
-		cacheDir: `node_modules/.vite/${site}`,
+		cacheDir,
 		build: { outDir: `dist/${site}` },
 		publicDir,
 		optimizeDeps,
