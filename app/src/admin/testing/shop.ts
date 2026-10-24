@@ -13,7 +13,7 @@ import { fakeTmdb } from "./tmdb";
 /** The time every test runs at unless it says otherwise: a Thursday afternoon in Bristol. */
 export const testNow = new Date("2026-10-15T14:30:00+01:00");
 
-/** The shop's shared Staff sign-in, which every test shop has. */
+/** The Staff sign-in every test shop has. */
 export const staffEmail = "counter@example.com";
 
 export type RequestOptions = {
