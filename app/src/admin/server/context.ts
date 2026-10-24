@@ -21,8 +21,8 @@ export type Env = {
 	/** The Application Audience (AUD) tag of the admin's Access application. */
 	CF_ACCESS_AUD?: string;
 	/**
-	 * Development only: the Staff file's email to sign in as on the dev server, where Cloudflare
-	 * Access isn't in front. Ignored by every build.
+	 * Development only: one of the Staff file's emails, to sign in as on the dev server, where
+	 * Cloudflare Access isn't in front. Ignored by every build.
 	 */
 	LOCAL_STAFF_EMAIL?: string;
 	/** The API Read Access Token the TMDB lookup searches TMDB with: a Worker secret. */

@@ -30,8 +30,8 @@ function SignedOut() {
 						</p>
 						{import.meta.env.DEV ? (
 							<p>
-								On the dev server, set LOCAL_STAFF_EMAIL in app/.dev.vars to the
-								email in the Staff file, then restart it.
+								On the dev server, set LOCAL_STAFF_EMAIL in app/.dev.vars to one
+								of the Staff file's emails, then restart it.
 							</p>
 						) : null}
 						<div className="flex justify-center pt-1">

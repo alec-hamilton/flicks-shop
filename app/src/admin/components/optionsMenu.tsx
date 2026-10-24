@@ -16,7 +16,8 @@ import { smoothFontCookie } from "#/admin/lib/smoothFont";
 
 /**
  * The nav's last button, opening a menu of what's neither a page nor part of one: the catalogue
- * spreadsheet's download, and the smooth font for Staff who'd rather not read the pixel font.
+ * spreadsheet's download, the smooth font for Staff who'd rather not read the pixel font, and
+ * signing out, for Staff handing the counter over or closing up.
  */
 export function OptionsMenu() {
 	const [open, setOpen] = useState(false);
@@ -59,6 +60,12 @@ export function OptionsMenu() {
 				>
 					Smooth font
 				</DropdownMenuCheckboxItem>
+				<DropdownMenuSeparator />
+				{/* Access ends the sign-in itself and shows its own page saying so, and the next Staff
+				    member opens the admin again to sign in. The dev server has no Access to sign out of. */}
+				<DropdownMenuItem asChild>
+					<a href="/cdn-cgi/access/logout">Sign out</a>
+				</DropdownMenuItem>
 			</DropdownMenuContent>
 		</DropdownMenu>
 	);

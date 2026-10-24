@@ -274,8 +274,9 @@
     text-underline-offset: 3px;
   }
 
-  /* A link drawn as a button is coloured as buttons are, not as links. */
-  .win95 a[data-slot='button'] {
+  /* A link drawn as a button or a menu item is coloured as they are, not as links. */
+  .win95 a[data-slot='button'],
+  .win95 a[data-slot='dropdown-menu-item'] {
     color: inherit;
     text-decoration-line: none;
   }
