@@ -1,0 +1,8 @@
+{
+	// The public website's own program (ADR-0011), apart from the admin's, the root tsconfig.json:
+	// only src/public and what it imports. Its exclude is empty, or it inherits the root's, which
+	// leaves out src/public.
+	"extends": "../../tsconfig.json",
+	"include": ["**/*.ts", "**/*.tsx"],
+	"exclude": []
+}

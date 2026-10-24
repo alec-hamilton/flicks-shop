@@ -1,5 +1,6 @@
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
+	// The admin's Worker, one of two (ADR-0011): wrangler.public.jsonc is the public website's.
 	"name": "flicks-shop",
 	"compatibility_date": "2025-09-02",
 	"compatibility_flags": ["nodejs_compat"],
@@ -20,8 +21,6 @@
 			"binding": "SHOP_STAFF_DB",
 			"id": "871734800fa74b22ae98dcae0a687642"
 		}
-		// catalogue_reader's config, flicks-shop-catalogue (4647f50d11214bbd8e78ce52e0b5f63d), also
-		// with caching off, is bound when the public website moves in.
 	],
 	// The admin's Access application, whose tokens the staffFn middleware checks. app/.dev.vars
 	// blanks both, so the dev server, with no Access in front, signs in locally.

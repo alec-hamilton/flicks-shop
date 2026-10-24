@@ -112,6 +112,24 @@ describe("the zones", () => {
 			"#/server/catalogue",
 		],
 		[
+			"public code",
+			"the admin's test helpers",
+			"src/public/server/catalogue.ts",
+			"#/admin/testing/shop",
+		],
+		[
+			"a public test",
+			"admin code but its test helpers",
+			"src/public/server/catalogue.test.ts",
+			"#/admin/server/staff/titles",
+		],
+		[
+			"a public test",
+			"the shop_staff connection",
+			"src/public/server/catalogue.test.ts",
+			"#/admin/server/staff/connection.server",
+		],
+		[
 			"an admin route",
 			"public code",
 			"src/admin/routes/index.tsx",
@@ -190,6 +208,12 @@ describe("the zones", () => {
 			"shared code, relatively",
 			"src/public/server/catalogue.ts",
 			"../../shared/format",
+		],
+		[
+			"a public test",
+			"the admin's test helpers, which build its shop",
+			"src/public/server/catalogue.test.ts",
+			"#/admin/testing/shop",
 		],
 		[
 			"admin code",

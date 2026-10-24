@@ -1,5 +1,8 @@
 {
   "include": ["**/*.ts", "**/*.tsx"],
+  // The public website is a program of its own, src/public/tsconfig.json: each site registers its
+  // own router, request context and Worker bindings, which clash in one program.
+  "exclude": ["node_modules", "dist", "src/public"],
   "compilerOptions": {
     "target": "ES2022",
     "jsx": "react-jsx",

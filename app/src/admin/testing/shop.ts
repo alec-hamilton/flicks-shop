@@ -6,8 +6,8 @@ import type { Env, ServerContext } from "#/admin/server/context";
 import type { DB } from "#/admin/server/database.gen";
 import type { TmdbClient } from "#/admin/server/tmdb";
 import { accessToken, fakeAccess } from "./access";
-import { databaseUrl, query, templateDatabase } from "./postgres";
-import { duringRequest } from "./request";
+import { type AppRole, databaseUrl, query, templateDatabase } from "./postgres";
+import { duringRequest, type VisitorContext } from "./request";
 import { fakeTmdb } from "./tmdb";
 
 /** The time every test runs at unless it says otherwise: a Thursday afternoon in Bristol. */
@@ -137,8 +137,8 @@ export type TestShop = {
 	 * adds unless given one, a DVD unless given another Format, the Title's next DVD Copy label
 	 * unless given one, in stock unless given another Copy state, not Hidden unless said to be, for
 	 * rent unless said not to be, bought on 1 Jan 2026 unless given another day, and with no screen
-	 * ratio unless given one. A Release it adds rents for £3 for 7 days, then £1 a day overdue,
-	 * unless given other terms.
+	 * ratio, purchase price or supplier invoice reference unless given one. A Release it adds rents
+	 * for £3 for 7 days, then £1 a day overdue, unless given other terms.
 	 */
 	copy(options?: {
 		title?: TestTitle;
@@ -152,6 +152,8 @@ export type TestShop = {
 		boughtDate?: string | null;
 		/** Such as "1.85". */
 		screenRatio?: string | null;
+		boughtPricePence?: number | null;
+		supplierInvoiceReference?: string | null;
 		terms?: Partial<Insertable<DB["release"]>>;
 	}): Promise<TestCopy>;
 	/** Changes the terms of the Copy's Release, as Staff will on its Title's page. */
@@ -196,13 +198,19 @@ export type TestShop = {
 	 * through Access as the shop's Staff sign-in, at `testNow`.
 	 */
 	call<T>(call: () => Promise<T>, options?: RequestOptions): Promise<T>;
+	/**
+	 * Runs `call`, a public server function, as an anonymous visitor to the public website: with no
+	 * Access token, on a `catalogue_reader` connection to the shop's database, as the public Worker
+	 * gives it, at `testNow`.
+	 */
+	callAsVisitor<T>(call: () => Promise<T>): Promise<T>;
 };
 
 let databases = 0;
 
 /** A database of the current test's own, cloned from the migrated template, dropped when it finishes. */
 export async function testDatabase(): Promise<{
-	url: (role?: "postgres" | "shop_staff") => string;
+	url: (role?: "postgres" | AppRole) => string;
 }> {
 	const { port } = inject("postgres");
 	const name = `test_${process.pid}_${++databases}_${randomUUID().slice(0, 8)}`;
@@ -487,6 +495,8 @@ export async function testShop(): Promise<TestShop> {
 			forRent = true,
 			boughtDate = "2026-01-01",
 			screenRatio = null,
+			boughtPricePence = null,
+			supplierInvoiceReference = null,
 			terms = {},
 		} = {}) {
 			const { titleNumber } = title ?? (await shop.title());
@@ -512,8 +522,8 @@ export async function testShop(): Promise<TestShop> {
 					release_id: release.id,
 					copy_state_code: state,
 					bought_date: boughtDate,
-					bought_price_pence: null,
-					supplier_invoice_reference: null,
+					bought_price_pence: boughtPricePence,
+					supplier_invoice_reference: supplierInvoiceReference,
 					screen_ratio: screenRatio,
 					for_rent: forRent,
 					for_sale: false,
@@ -640,6 +650,18 @@ export async function testShop(): Promise<TestShop> {
 				},
 				call,
 			);
+		},
+
+		async callAsVisitor(call) {
+			const context: VisitorContext = {
+				env: {
+					CATALOGUE_DB: {
+						connectionString: database.url("catalogue_reader"),
+					},
+				},
+				now: () => testNow,
+			};
+			return duringRequest({ context }, call);
 		},
 	};
 

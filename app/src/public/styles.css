@@ -1,0 +1,5 @@
+/*
+ * The public website's look, which is out of scope for now: a plain layout, with none of the
+ * admin's Windows 95 styling. Tailwind scans only the public website's own code.
+ */
+@import "tailwindcss" source(".");

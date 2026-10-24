@@ -26,8 +26,17 @@ const postgresImage = "public.ecr.aws/supabase/postgres:17.6.1.106";
  */
 export const templateDatabase = "shop_template";
 
-/** The password the throwaway server gives shop_staff, so tests connect as Staff server code does. */
-const shopStaffPassword = "shop_staff";
+/**
+ * The passwords the throwaway server gives the app's roles, so tests connect as Staff server code
+ * and public server code do.
+ */
+const appRolePasswords = {
+	shop_staff: "shop_staff",
+	catalogue_reader: "catalogue_reader",
+};
+
+/** A role the app connects as (ADR-0005). */
+export type AppRole = keyof typeof appRolePasswords;
 
 /** A throwaway Supabase Postgres in Docker, reached on 127.0.0.1 at `port`. */
 export type ThrowawayPostgres = {
@@ -35,13 +44,23 @@ export type ThrowawayPostgres = {
 	port: number;
 };
 
-/** The URL of a database on the throwaway server, as `postgres` or as the app's `shop_staff` role. */
+// Here, beside it, rather than in globalSetup.ts, which provides it, so every program with a test
+// shop in it reads it: the public website's too.
+declare module "vitest" {
+	// biome-ignore lint/style/useConsistentTypeDefinitions: only an interface merges with the one it augments
+	export interface ProvidedContext {
+		/** The throwaway Supabase Postgres every test's database is cloned on. */
+		postgres: { port: number };
+	}
+}
+
+/** The URL of a database on the throwaway server, as `postgres` or as one of the app's roles. */
 export function databaseUrl(
 	port: number,
 	database: string,
-	role: "postgres" | "shop_staff" = "postgres",
+	role: "postgres" | AppRole = "postgres",
 ): string {
-	const password = role === "postgres" ? "postgres" : shopStaffPassword;
+	const password = role === "postgres" ? "postgres" : appRolePasswords[role];
 	return `postgresql://${role}:${password}@127.0.0.1:${port}/${database}`;
 }
 
@@ -86,8 +105,8 @@ export async function stopThrowawayPostgres(
 }
 
 /**
- * Creates the template database, applies every migration to it and gives shop_staff a password.
- * Leaves nothing connected to it, so it can be cloned.
+ * Creates the template database, applies every migration to it and gives the app's roles their
+ * passwords. Leaves nothing connected to it, so it can be cloned.
  */
 async function buildTemplate(port: number): Promise<void> {
 	await query(
@@ -100,11 +119,13 @@ async function buildTemplate(port: number): Promise<void> {
 		"create schema extensions; grant usage on schema extensions to anon, authenticated, service_role",
 	);
 	await applyMigrations(databaseUrl(port, templateDatabase));
-	// Roles belong to the server, not a database, so every clone's shop_staff can sign in with it.
-	await query(
-		databaseUrl(port, "postgres"),
-		`alter role shop_staff password '${shopStaffPassword}'`,
-	);
+	// Roles belong to the server, not a database, so every clone's roles can sign in with them.
+	for (const [role, password] of Object.entries(appRolePasswords)) {
+		await query(
+			databaseUrl(port, "postgres"),
+			`alter role ${role} password '${password}'`,
+		);
+	}
 }
 
 /**
