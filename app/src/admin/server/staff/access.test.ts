@@ -1,50 +1,43 @@
 import { describe, expect, test, vi } from "vitest";
 import { accessToken } from "#/admin/testing/access";
+import { isPublic, serverFunctionsIn } from "#/admin/testing/serverFunctions";
 import { staffEmail, testNow, testShop } from "#/admin/testing/shop";
 import { moveToBackCatalogueTerms } from "./backCatalogueMove.server";
 import { currentStaff } from "./currentStaff";
 
-/** A server function, as Start compiles one for the server. */
-type ServerFunction = (options: { data?: unknown }) => Promise<unknown>;
-
 /**
- * The source of every module in the app, by path, but tests, test helpers and the Worker's entry,
- * which imports the Workers runtime's own module and defines no server function.
+ * The source of every module in the app, by path, but tests, test helpers and the Workers'
+ * entries, which import the Workers runtime's own module and define no server function.
  */
 const sources = import.meta.glob<string>(
 	[
 		"/src/**/*.{ts,tsx}",
 		"!/src/**/*.test.ts",
 		"!/src/admin/testing/**",
-		"!/src/admin/server.ts",
+		"!/src/*/server.ts",
 	],
 	{ query: "?raw", import: "default", eager: true },
 );
 
 /**
- * Every server function the app exports, found by importing each of its modules, so a Staff
- * function added later is covered without listing it here. All of them are Staff functions:
- * the public website's come later.
+ * Every server function the app exports, found by importing each of its modules, so a function
+ * added later is covered without listing it here: the public website's, in src/public/, and
+ * everywhere else Staff functions.
  */
-async function findServerFunctions(): Promise<[string, ServerFunction][]> {
-	const found: [string, ServerFunction][] = [];
-	for (const file of Object.keys(sources)) {
-		const module: Record<string, unknown> = await import(
-			/* @vite-ignore */ file
-		);
-		for (const [name, value] of Object.entries(module)) {
-			if (
-				typeof value === "function" &&
-				Symbol.for("TSS_SERVER_FUNCTION") in value
-			) {
-				found.push([`${name} in ${file}`, value as ServerFunction]);
-			}
-		}
-	}
-	return found;
-}
+const serverFunctions = serverFunctionsIn(
+	Object.fromEntries(
+		await Promise.all(
+			Object.keys(sources).map(async (file) => [
+				file,
+				await import(/* @vite-ignore */ file),
+			]),
+		),
+	),
+);
 
-const staffFunctions = await findServerFunctions();
+const staffFunctions = serverFunctions.filter((found) => !isPublic(found));
+
+const publicFunctions = serverFunctions.filter(isPublic);
 
 /** The status of the response a call was refused with, or what it settled with otherwise. */
 async function outcome(call: Promise<unknown>): Promise<unknown> {
@@ -59,8 +52,14 @@ const unauthenticated = 401;
 const forbidden = 403;
 
 test("finds the Staff functions", () => {
-	expect(staffFunctions.map(([name]) => name)).toContain(
+	expect(staffFunctions.map(({ label }) => label)).toContain(
 		"findMember in /src/admin/server/staff/members.ts",
+	);
+});
+
+test("finds the public functions", () => {
+	expect(publicFunctions.map(({ label }) => label)).toContain(
+		"titlePage in /src/public/server/titles.ts",
 	);
 });
 
@@ -70,19 +69,36 @@ test("finds no server function in the weekly move to back-catalogue terms, so on
 	);
 });
 
-test("can find every server function, since each is exported", () => {
-	const declared = Object.entries(sources).flatMap(([file, source]) =>
-		[
-			...source.matchAll(
-				/^(export\s+)?const\s+(\w+)\s*=\s*(?:staffFn|createServerFn)\b/gm,
-			),
-		].map(([, exported, name]) => ({ name: `${name} in ${file}`, exported })),
-	);
+/** Every server function or factory the app's modules declare, and what it's built from. */
+const declared = Object.entries(sources).flatMap(([file, source]) =>
+	[
+		...source.matchAll(
+			/^(export\s+)?const\s+(\w+)\s*=\s*(staffFn|publicFn|createServerFn)\b/gm,
+		),
+	].map(([, exported, name, builtFrom]) => ({
+		label: `${name} in ${file}`,
+		file,
+		exported,
+		builtFrom,
+	})),
+);
 
+test("can find every server function, since each is exported", () => {
 	expect(declared.filter(({ exported }) => !exported)).toEqual([]);
 });
 
-describe.each(staffFunctions)("%s", (_, staffFunction) => {
+test("finds every public function built from publicFn, so it reads with catalogue_reader alone", () => {
+	expect(
+		declared.filter(
+			({ label, file, builtFrom }) =>
+				file.startsWith("/src/public/") &&
+				builtFrom !== "publicFn" &&
+				label !== "publicFn in /src/public/server/publicFn.ts",
+		),
+	).toEqual([]);
+});
+
+describe.each(staffFunctions)("$label", ({ serverFunction: staffFunction }) => {
 	const call = () => staffFunction({ data: undefined });
 
 	test("is refused without an Access token", async () => {
@@ -163,6 +179,24 @@ describe.each(staffFunctions)("%s", (_, staffFunction) => {
 			unauthenticated,
 			forbidden,
 		]);
+	});
+});
+
+describe.each(publicFunctions)("$label", ({
+	serverFunction: publicFunction,
+}) => {
+	test("answers a visitor, who has no Access token", async () => {
+		const shop = await testShop();
+
+		expect(
+			await outcome(
+				shop.callAsVisitor(() => publicFunction({ data: undefined })),
+			),
+		).not.toBeOneOf([unauthenticated, forbidden]);
+	});
+
+	test("is GET, so an edge cache can serve it later", () => {
+		expect(publicFunction.method).toBe("GET");
 	});
 });
 

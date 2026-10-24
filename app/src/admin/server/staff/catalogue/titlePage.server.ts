@@ -1,4 +1,5 @@
 import type { TmdbMatch, TmdbMediaType } from "#/admin/lib/titleDetails";
+import { byRole, type RoleCredits } from "#/shared/credits";
 import type { ShopStaffDatabase } from "../connection.server";
 import { dayInBristolOf } from "../days";
 import { type TitleRelease, titleReleases } from "../releases.server";
@@ -41,13 +42,7 @@ export type TitlePage = {
 	releases: TitleRelease[];
 };
 
-/** Those credited on a Title in one Role. */
-export type RoleCredits = {
-	/** The Role's description, such as Director or Star, or null for a Role with none. */
-	role: string | null;
-	/** In billing order. */
-	people: { personId: number; name: string }[];
-};
+export type { RoleCredits } from "#/shared/credits";
 
 /**
  * The page of the Title with this Title number, or null if no Title has it. New Copies added from
@@ -156,25 +151,4 @@ export async function titlePage(
 		),
 		releases: await titleReleases(db, titleNumber, now),
 	};
-}
-
-/** A Title's credits, in order, gathered by Role. */
-function byRole(
-	credits: {
-		roleId: number;
-		role: string | null;
-		personId: number;
-		name: string;
-	}[],
-): RoleCredits[] {
-	const roles: (RoleCredits & { roleId: number })[] = [];
-	for (const { roleId, role, personId, name } of credits) {
-		const last = roles.at(-1);
-		if (last?.roleId === roleId) {
-			last.people.push({ personId, name });
-		} else {
-			roles.push({ roleId, role, people: [{ personId, name }] });
-		}
-	}
-	return roles.map(({ role, people }) => ({ role, people }));
 }

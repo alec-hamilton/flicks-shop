@@ -5,8 +5,17 @@ import type { ServerContext } from "#/admin/server/context";
 export type TestRequest = {
 	/** The Cf-Access-Jwt-Assertion header Cloudflare Access adds. None if not given. */
 	accessToken?: string;
-	/** What the Worker gives the request. */
-	context: ServerContext;
+	/** What the Worker gives the request: the admin's, or the public website's for a visitor. */
+	context: ServerContext | VisitorContext;
+};
+
+/**
+ * What the public Worker gives a visitor's request, as `src/public/server/context.ts` has it,
+ * which admin code can't import.
+ */
+export type VisitorContext = {
+	env: { CATALOGUE_DB: { connectionString: string } };
+	now: () => Date;
 };
 
 /**

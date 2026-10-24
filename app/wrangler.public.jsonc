@@ -1,0 +1,25 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	// The public website's Worker (ADR-0011): only the public routes, and only the catalogue_reader
+	// connection. vite.public.config.ts builds it.
+	"name": "flicks-shop-public",
+	"compatibility_date": "2025-09-02",
+	"compatibility_flags": ["nodejs_compat"],
+	"main": "src/public/server.ts",
+	// No address yet. Its custom domain, the bare 20thcenturyflicks.co.uk, is set at the DNS switch
+	// after cutover, since setting it would take the domain from the live site.
+	"workers_dev": false,
+	"preview_urls": false,
+	"hyperdrive": [
+		{
+			// The catalogue_reader connection to production, flicks-shop-catalogue, with query
+			// caching on, so repeated reads are answered without reaching Postgres. In development,
+			// CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_CATALOGUE_DB in app/.env connects
+			// straight to the dev target instead.
+			"binding": "CATALOGUE_DB",
+			"id": "4647f50d11214bbd8e78ce52e0b5f63d"
+		}
+	],
+	// No secrets, so the dev server loads nothing from app/.dev.vars, which holds the admin's.
+	"secrets": { "required": [] }
+}

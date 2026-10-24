@@ -28,19 +28,3 @@ export type Env = {
 	/** The API Read Access Token the TMDB lookup searches TMDB with: a Worker secret. */
 	TMDB_READ_ACCESS_TOKEN?: string;
 };
-
-// Start reads the request context's type through both packages' Register, and augmenting one
-// doesn't reach the other: server functions read react-start's, the Worker's entry react-router's.
-declare module "@tanstack/react-start" {
-	// biome-ignore lint/style/useConsistentTypeDefinitions: only an interface merges with the one it augments
-	interface Register {
-		server: { requestContext: ServerContext };
-	}
-}
-
-declare module "@tanstack/react-router" {
-	// biome-ignore lint/style/useConsistentTypeDefinitions: only an interface merges with the one it augments
-	interface Register {
-		server: { requestContext: ServerContext };
-	}
-}

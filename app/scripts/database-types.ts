@@ -1,6 +1,7 @@
-// Regenerates src/admin/server/database.gen.ts, the Kysely types for `public` and `shop`, from a
-// throwaway Supabase Postgres built from the migrations. Run it after adding a migration:
-// the app's tests fail until the types match the schema.
+// Regenerates each site's Kysely types, src/admin/server/database.gen.ts for `public` and `shop`
+// and src/public/server/database.gen.ts for `public`, from a throwaway Supabase Postgres built from
+// the migrations. Run it after adding a migration: the app's tests fail until the types match the
+// schema.
 
 import { generateDatabaseTypes } from "../src/admin/testing/databaseTypes.ts";
 import {

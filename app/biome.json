@@ -11,10 +11,10 @@
 			"**/src/**/*",
 			"**/.vscode/**/*",
 			"**/index.html",
-			"**/vite.config.ts",
+			"**/vite.*.ts",
 			"!**/routeTree.gen.ts",
 			"!**/src/admin/styles.css",
-			"!**/src/admin/server/database.gen.ts"
+			"!**/database.gen.ts"
 		]
 	},
 	"formatter": {
@@ -59,6 +59,11 @@
 	"javascript": {
 		"formatter": {
 			"quoteStyle": "double"
+		}
+	},
+	"css": {
+		"parser": {
+			"tailwindDirectives": true
 		}
 	},
 	"overrides": [
@@ -139,6 +144,40 @@
 											"**/admin/**"
 										],
 										"message": "Public code, in src/public/, may import only public code and shared code, in src/shared/ (ADR-0011)."
+									},
+									{
+										"group": [
+											"**/staff/connection.server*",
+											"./staff/connection.server*"
+										],
+										"message": "Only Staff server code, in src/admin/server/staff/, may import the shop_staff connection (ADR-0005)."
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"includes": ["**/src/public/**/*.test.ts"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"patterns": [
+									{
+										"group": [
+											"#/**",
+											"!#/public/**",
+											"!#/shared/**",
+											"**/admin",
+											"**/admin/**",
+											"!#/admin/testing/**"
+										],
+										"message": "Public tests, in src/public/, may import only public code, shared code and the admin's test helpers, in src/admin/testing/, which build their shops (ADR-0011)."
 									},
 									{
 										"group": [
