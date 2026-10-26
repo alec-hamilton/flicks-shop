@@ -73,6 +73,10 @@ const calls: Record<string, unknown[]> = {
 		{ titleNumber: canaryTitle.mergedTitleNumber },
 	],
 	"personPage in /src/public/server/people.ts": [{ personId: canaryPersonId }],
+	"searchCatalogue in /src/public/server/search.ts": [
+		{ query: "third man" },
+		{ query: "made-up person" },
+	],
 };
 
 /**

@@ -1,4 +1,5 @@
 import { type RawBuilder, sql } from "kysely";
+import { likeLiteral } from "#/shared/like";
 
 /** The words of a search as typed, each without punctuation at either end, so "Smith," is "Smith". */
 export function searchWords(query: string): string[] {
@@ -13,7 +14,5 @@ export function contains(
 	text: RawBuilder<string>,
 	word: string,
 ): RawBuilder<boolean> {
-	// Taken literally, wildcards and all.
-	const literal = word.replace(/[\\%_]/g, "\\$&");
-	return sql<boolean>`${text} like ('%' || shop.searchable(${literal}) || '%')`;
+	return sql<boolean>`${text} like ('%' || shop.searchable(${likeLiteral(word)}) || '%')`;
 }

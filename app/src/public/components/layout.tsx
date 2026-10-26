@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Search } from "./search";
 
 /**
  * The old site's pages, at their old addresses. Plain links, as the router can't check a link to a
@@ -50,6 +51,7 @@ export function Layout({ children }: { children: ReactNode }) {
 							</ul>
 						</div>
 					))}
+					<Search />
 				</nav>
 			</header>
 			<main className="mx-auto w-full max-w-5xl grow p-4">{children}</main>
