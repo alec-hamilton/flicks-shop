@@ -88,7 +88,7 @@ describe("searching the catalogue", () => {
 		expect(await titlesFound(shop, "liberty")).toEqual([1001]);
 	});
 
-	test("lists at most 5 Titles, the most alike first", async () => {
+	test("lists at most 5 Titles, those with the search in them first, the most alike first in each", async () => {
 		const shop = await testShop();
 		await visibleTitles(shop, [
 			{ title_number: 1001, name: "THE KANE MUTINY" },
@@ -101,19 +101,18 @@ describe("searching the catalogue", () => {
 		]);
 
 		expect(await titlesFound(shop, "kane")).toEqual([
-			1003, 1006, 1005, 1004, 1002,
+			1003, 1006, 1005, 1001, 1004,
 		]);
 	});
 
-	test("lists a Title with the search in it before one as alike without", async () => {
+	test("lists a Title with the search in it before one more alike without", async () => {
 		const shop = await testShop();
-		// Alike as can be, as trigrams take no account of order or punctuation.
 		await visibleTitles(shop, [
-			{ title_number: 1001, name: "KANE, CITIZEN" },
-			{ title_number: 1002, name: "CITIZEN KANE" },
+			{ title_number: 1001, name: "KANAL" },
+			{ title_number: 1002, name: "THE KANE MUTINY" },
 		]);
 
-		expect(await titlesFound(shop, "citizen kane")).toEqual([1002, 1001]);
+		expect(await titlesFound(shop, "kane")).toEqual([1002, 1001]);
 	});
 
 	test("lists only Titles that are publicly visible, one whose every Copy is Out among them", async () => {
@@ -161,7 +160,7 @@ describe("searching the catalogue", () => {
 		});
 	});
 
-	test("lists at most 5 People, the most alike first, whichever names they have", async () => {
+	test("lists at most 5 People, those with the search in their name first, the most alike first in each, whichever names they have", async () => {
 		const shop = await testShop();
 		const title = await shop.title({ name: "ZULU" });
 		await shop.copy({ title });
@@ -184,9 +183,9 @@ describe("searching the catalogue", () => {
 		expect(found.people.map(({ name }) => name)).toEqual([
 			"CAINE",
 			"CAINES",
-			"CAIN",
 			"HOWARD CAINE",
 			"MICHAEL CAINE",
+			"MICHAEL CAINEY",
 		]);
 	});
 

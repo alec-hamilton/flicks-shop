@@ -586,13 +586,13 @@ const personSearchName = sql<string>`lower(coalesce(${sql.ref("person.forenames"
 /**
  * The publicly visible Titles that a search finds by their name or second title, and the People
  * credited on them that it finds by their name: those alike enough to it, by trigram similarity, so
- * a small misspelling still finds them, and those with it in them. The most alike first, then those
- * with it in them, as many of each as a search lists.
+ * a small misspelling still finds them, and those with it in them. Those with it in them first,
+ * then the rest, the most alike first in each, as many of each as a search lists.
  *
  * Each is found among a few nearest the search rather than by comparing it with every name, read
  * from the names' trigram indexes in order of trigram distance, so each walk stops at the last it
  * needs: for each name, as many as a search lists of all of them, and of those with the search in
- * them. Between them they hold every one that ranks among the most alike.
+ * them. Between them they hold every one a search lists.
  */
 export async function searchCatalogue(
 	db: CatalogueDatabase,
@@ -638,7 +638,16 @@ export async function searchCatalogue(
 				searchFinds(titleSecondTitle, query),
 			]),
 		)
-		// Found by both, a Title ranks by the one more alike.
+		// Those with the search in them first, by how alike it is to the name or second title it's in,
+		// the more alike if both. Then the rest, by the more alike of the two the search finds.
+		.orderBy(
+			(eb) =>
+				eb.fn("greatest", [
+					containingSimilarity(titleName, query),
+					containingSimilarity(titleSecondTitle, query),
+				]),
+			(order) => order.desc().nullsLast(),
+		)
 		.orderBy(
 			(eb) =>
 				eb.fn("greatest", [
@@ -646,11 +655,6 @@ export async function searchCatalogue(
 					foundSimilarity(titleSecondTitle, query),
 				]),
 			"desc",
-		)
-		.orderBy(
-			(eb) =>
-				eb.or([contains(titleName, query), contains(titleSecondTitle, query)]),
-			(order) => order.desc().nullsLast(),
 		)
 		.orderBy("title.title_number")
 		.limit(mostFound)
@@ -664,10 +668,8 @@ export async function searchCatalogue(
 			nearest(db, creditedPeople, personSearchName, query),
 		)
 		.where(searchFinds(personSearchName, query))
+		.orderBy(contains(personSearchName, query), "desc")
 		.orderBy(trigramSimilarity(personSearchName, query), "desc")
-		.orderBy(contains(personSearchName, query), (order) =>
-			order.desc().nullsLast(),
-		)
 		.orderBy("person.id")
 		.limit(mostFound)
 		.execute();
@@ -737,6 +739,18 @@ function searchFinds(
 		eb(trigramSimilarity(name, query), ">=", leastSimilarity),
 		contains(name, query),
 	]);
+}
+
+/** How alike a name, lower-cased, is to a search when it has the search in it, or null when not. */
+function containingSimilarity(
+	name: Expression<string | null>,
+	query: string,
+): Expression<number | null> {
+	return expressionBuilder()
+		.case()
+		.when(contains(name, query))
+		.then(trigramSimilarity(name, query))
+		.end();
 }
 
 /** How alike a name, lower-cased, is to a search when the search finds it, or null when it doesn't. */
