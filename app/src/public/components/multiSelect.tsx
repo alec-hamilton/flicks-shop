@@ -33,8 +33,12 @@ export function MultiSelect<Key extends string | number>({
 	noun: string;
 	/** The keys of those picked, in the order shown. */
 	picked: Key[];
-	/** Each by its key, with its name as visitors read it, in the order the list shows them. */
-	choices: { key: Key; name: string }[];
+	/**
+	 * Each by its key, with its name as visitors read it, in the order the list shows them, and how
+	 * many results picking it would give, if counted: one that would give none is left out of the
+	 * list, unless it's picked.
+	 */
+	choices: { key: Key; name: string; count?: number }[];
 	/** The most that can be picked, if any. */
 	max?: number;
 	onChange: (picked: Key[]) => void;
@@ -94,11 +98,14 @@ export function MultiSelect<Key extends string | number>({
 						) : null}
 						<CommandList>
 							<CommandEmpty>
-								No {noun} has “{multiSelect.search.value}” in its name.
+								No {noun} found for “{multiSelect.search.value}”.
 							</CommandEmpty>
-							<CommandGroup>
+							<CommandGroup key={multiSelect.listKey}>
 								{choices.map((choice) => {
 									const isPicked = multiSelect.isPicked(choice.key);
+									if (choice.count === 0 && !isPicked) {
+										return null;
+									}
 									return (
 										<CommandItem
 											key={choice.key}
@@ -110,7 +117,12 @@ export function MultiSelect<Key extends string | number>({
 											<span aria-hidden="true" className="w-4 shrink-0">
 												{isPicked ? "✓" : null}
 											</span>
-											{choice.name}
+											{choice.name}{" "}
+											{choice.count !== undefined && !isPicked ? (
+												<span className="text-gray-600">
+													({choice.count.toLocaleString("en-GB")})
+												</span>
+											) : null}
 											{isPicked ? (
 												<span className="sr-only">, picked</span>
 											) : null}

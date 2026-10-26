@@ -120,7 +120,7 @@ export function MultiSelect<Key extends string | number>({
 							<CommandEmpty>
 								No {noun} has “{multiSelect.search.value}” in its name.
 							</CommandEmpty>
-							<CommandGroup>
+							<CommandGroup key={multiSelect.listKey}>
 								{choices.map((choice) => {
 									const isPicked = multiSelect.isPicked(choice.key);
 									return (

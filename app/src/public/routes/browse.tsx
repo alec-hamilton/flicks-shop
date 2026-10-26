@@ -90,7 +90,11 @@ function BrowsePage() {
 					label="Categories"
 					noun="Category"
 					picked={browse.categoryIds}
-					choices={categories.map(({ id, name }) => ({ key: id, name }))}
+					choices={categories.map(({ id, name, titleCount }) => ({
+						key: id,
+						name,
+						count: titleCount,
+					}))}
 					max={maxCategories}
 					onChange={(categoryIds) => browseTo({ categoryIds })}
 				/>
@@ -111,11 +115,17 @@ function BrowsePage() {
 						!languages.some(({ code }) => code === browse.languageCode) ? (
 							<option value={browse.languageCode}>Unknown Language</option>
 						) : null}
-						{languages.map(({ code, name }) => (
-							<option key={code} value={code}>
-								{name}
-							</option>
-						))}
+						{/* Each with how many it would give, and left out if none, unless it's chosen. */}
+						{languages
+							.filter(
+								({ code, titleCount }) =>
+									titleCount > 0 || code === browse.languageCode,
+							)
+							.map(({ code, name, titleCount }) => (
+								<option key={code} value={code}>
+									{`${name} (${titleCount.toLocaleString("en-GB")})`}
+								</option>
+							))}
 					</select>
 				</label>
 				<label className="flex flex-col">

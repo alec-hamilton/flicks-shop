@@ -82,6 +82,12 @@ export function useMultiSelect<Key extends string | number>({
 		},
 		/** For the list's cmdk root. */
 		filter: nameMatch,
+		/**
+		 * For the list's group of choices: a key that changes when the search empties, so the list
+		 * goes back to its own order, as cmdk moves the best matches up while searching and leaves
+		 * them there.
+		 */
+		listKey: search === "" ? "all" : "matching",
 		/** For the list's search. */
 		search: {
 			ref: searchRef,

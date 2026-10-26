@@ -139,7 +139,7 @@ describe("browsing", () => {
 });
 
 describe("browse's filters", () => {
-	test("offer, by name, the Categories and Languages of the publicly visible Titles", async () => {
+	test("offer, by name, the Categories and Languages of the publicly visible Titles, each with how many it has", async () => {
 		const shop = await testShop();
 		await shop.language("GER", "German");
 		await shop.language("ENG", "English");
@@ -173,12 +173,94 @@ describe("browse's filters", () => {
 		).toEqual(
 			expect.objectContaining({
 				categories: [
-					{ id: comedy.id, name: "Comedy" },
-					{ id: horror.id, name: "Horror" },
+					{ id: comedy.id, name: "Comedy", titleCount: 1 },
+					{ id: horror.id, name: "Horror", titleCount: 1 },
 				],
 				languages: [
-					{ code: "ENG", name: "English" },
-					{ code: "GER", name: "German" },
+					{ code: "ENG", name: "English", titleCount: 1 },
+					{ code: "GER", name: "German", titleCount: 1 },
+				],
+			}),
+		);
+	});
+
+	/**
+	 * Publicly visible Titles in Horror, Comedy, Cult and Western, spoken in German, English and
+	 * French, and one that isn't publicly visible.
+	 */
+	async function filteredShop() {
+		const shop = await testShop();
+		await shop.language("GER", "German");
+		await shop.language("ENG", "English");
+		await shop.language("FRE", "French");
+		const titles: [number, TestTitleLinks][] = [
+			[1001, { mainLanguage: "GER", categories: ["Horror", "Comedy"] }],
+			[1002, { mainLanguage: "GER", categories: ["Horror"] }],
+			[
+				1003,
+				{
+					mainLanguage: "ENG",
+					otherLanguages: ["GER"],
+					categories: ["Horror", "Cult"],
+				},
+			],
+			[1004, { mainLanguage: "ENG", categories: ["Horror", "Comedy"] }],
+			[1005, { mainLanguage: "FRE", categories: ["Western"] }],
+		];
+		for (const [titleNumber, links] of titles) {
+			await shop.copy({
+				title: await shop.title(
+					{ title_number: titleNumber, name: String(titleNumber) },
+					links,
+				),
+			});
+		}
+		await shop.title({}, { mainLanguage: "GER", categories: ["Western"] });
+		return shop;
+	}
+
+	test("count, for each Category, the Titles that would match with it chosen too, in the Language chosen", async () => {
+		const shop = await filteredShop();
+		const horror = await shop.category("Horror");
+		const comedy = await shop.category("Comedy");
+		const cult = await shop.category("Cult");
+		const western = await shop.category("Western");
+
+		expect(
+			await shop.callAsVisitor(() =>
+				browsePage({
+					data: browsing({ categoryIds: [horror.id], languageCode: "GER" }),
+				}),
+			),
+		).toEqual(
+			expect.objectContaining({
+				titleCount: 3,
+				categories: [
+					{ id: comedy.id, name: "Comedy", titleCount: 1 },
+					{ id: cult.id, name: "Cult", titleCount: 1 },
+					{ id: horror.id, name: "Horror", titleCount: 3 },
+					{ id: western.id, name: "Western", titleCount: 0 },
+				],
+			}),
+		);
+	});
+
+	test("count, for each Language, the Titles that would match were it the one chosen", async () => {
+		const shop = await filteredShop();
+		const horror = await shop.category("Horror");
+
+		expect(
+			await shop.callAsVisitor(() =>
+				browsePage({
+					data: browsing({ categoryIds: [horror.id], languageCode: "GER" }),
+				}),
+			),
+		).toEqual(
+			expect.objectContaining({
+				languages: [
+					{ code: "ENG", name: "English", titleCount: 2 },
+					{ code: "FRE", name: "French", titleCount: 0 },
+					{ code: "GER", name: "German", titleCount: 3 },
 				],
 			}),
 		);
