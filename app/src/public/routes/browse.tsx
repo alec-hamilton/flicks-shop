@@ -1,4 +1,6 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { startTransition, useOptimistic } from "react";
+import { MultiSelect } from "../components/multiSelect";
 import { Poster } from "../components/poster";
 import { Stars } from "../components/stars";
 import {
@@ -64,49 +66,36 @@ export const Route = createFileRoute("/browse")({
 
 function BrowsePage() {
 	const { categories, languages, titleCount, titles } = Route.useLoaderData();
-	const browse = Route.useLoaderDeps();
 	const navigate = Route.useNavigate();
+	// What the visitor chose, which the controls show while its page loads, so a change made before
+	// then, such as a second Category picked, builds on it.
+	const [browse, choose] = useOptimistic(Route.useLoaderDeps());
 	const last = lastPage(browse, titleCount);
 	const filtered =
 		browse.categoryIds.length > 0 || browse.languageCode !== null;
 
 	function browseTo(changes: Partial<Browse>) {
-		void navigate({ search: browseParams(changedBrowse(browse, changes)) });
+		const chosen = changedBrowse(browse, changes);
+		startTransition(async () => {
+			choose(chosen);
+			await navigate({ search: browseParams(chosen) });
+		});
 	}
 
 	return (
 		<>
 			<h1 className="text-3xl font-bold">Browse</h1>
+			<div className="mt-4 max-w-xl">
+				<MultiSelect
+					label="Categories"
+					noun="Category"
+					picked={browse.categoryIds}
+					choices={categories.map(({ id, name }) => ({ key: id, name }))}
+					max={maxCategories}
+					onChange={(categoryIds) => browseTo({ categoryIds })}
+				/>
+			</div>
 			<div className="mt-4 flex flex-wrap items-end gap-4">
-				<label className="flex flex-col">
-					Category
-					<select
-						className="border p-1"
-						value=""
-						disabled={browse.categoryIds.length >= maxCategories}
-						onChange={(event) =>
-							browseTo({
-								categoryIds: [
-									...browse.categoryIds,
-									Number(event.target.value),
-								],
-							})
-						}
-					>
-						<option value="">
-							{browse.categoryIds.length >= maxCategories
-								? `Up to ${maxCategories} at once`
-								: "Add a Category"}
-						</option>
-						{categories
-							.filter(({ id }) => !browse.categoryIds.includes(id))
-							.map(({ id, name }) => (
-								<option key={id} value={id}>
-									{name}
-								</option>
-							))}
-					</select>
-				</label>
 				<label className="flex flex-col">
 					Language
 					<select
@@ -169,41 +158,13 @@ function BrowsePage() {
 				</label>
 			</div>
 			{filtered ? (
-				<ul className="mt-2 flex flex-wrap items-center gap-2">
-					{browse.categoryIds.map((categoryId) => {
-						// A Category with no publicly visible Title isn't offered, so has no name here.
-						const name =
-							categories.find(({ id }) => id === categoryId)?.name ??
-							"Unknown Category";
-						return (
-							<li key={categoryId}>
-								<button
-									type="button"
-									className="border px-2"
-									aria-label={`Remove ${name}`}
-									onClick={() =>
-										browseTo({
-											categoryIds: browse.categoryIds.filter(
-												(id) => id !== categoryId,
-											),
-										})
-									}
-								>
-									{name} <span aria-hidden="true">×</span>
-								</button>
-							</li>
-						);
-					})}
-					<li>
-						<button
-							type="button"
-							className="underline"
-							onClick={() => browseTo({ categoryIds: [], languageCode: null })}
-						>
-							Clear filters
-						</button>
-					</li>
-				</ul>
+				<button
+					type="button"
+					className="mt-2 underline"
+					onClick={() => browseTo({ categoryIds: [], languageCode: null })}
+				>
+					Clear filters
+				</button>
 			) : null}
 			<p className="mt-4">
 				{titleCount.toLocaleString("en-GB")}{" "}

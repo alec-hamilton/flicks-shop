@@ -36,7 +36,8 @@ const sites = {
 		cacheDir: "node_modules/.vite/public",
 		// Copied into the built assets as they are, such as `_headers`.
 		publicDir: "src/public/files",
-		optimizeDeps: {},
+		// Optimised from the start, as the admin's are, rather than when browse first needs them.
+		optimizeDeps: { include: ["cmdk", "cn", "radix-ui"] },
 		// No devtools: the public website shows none.
 		plugins: () => [],
 	},
