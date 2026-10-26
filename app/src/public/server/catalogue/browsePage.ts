@@ -106,18 +106,16 @@ function titlesMatching(
 		);
 }
 
-/** The page of publicly visible Titles that the visitor browses. */
-export async function browsePage(
+/**
+ * The publicly visible Titles that match the filters, as browse lists them, in the order of the
+ * sort: as many as `limit`, after skipping `offset` of them.
+ */
+export async function browsedTitles(
 	db: CatalogueDatabase,
-	browse: Browse,
-): Promise<BrowsePage> {
-	const matching = titlesMatching(db, browse);
-	const { titleCount } = await matching
-		.select((eb) =>
-			eb.cast<number>(eb.fn.countAll(), "integer").as("titleCount"),
-		)
-		.executeTakeFirstOrThrow();
-	const titles = await matching
+	browse: Pick<Browse, "categoryIds" | "languageCode" | "sort">,
+	{ limit, offset }: { limit: number; offset: number },
+): Promise<BrowsedTitle[]> {
+	const titles = await titlesMatching(db, browse)
 		.select((eb) => [
 			"title.title_number",
 			"title.name",
@@ -137,9 +135,34 @@ export async function browsePage(
 		)
 		.orderBy(bySortTitle)
 		.orderBy("title.title_number")
-		.limit(browse.pageSize)
-		.offset((browse.page - 1) * browse.pageSize)
+		.limit(limit)
+		.offset(offset)
 		.execute();
+	return titles.map((title) => ({
+		titleNumber: title.title_number,
+		name: title.name,
+		yearMade: title.year_made,
+		posterPath: title.tmdb_poster_path,
+		starRating: title.rating,
+		runningTimeMinutes: title.running_time_minutes,
+	}));
+}
+
+/** The page of publicly visible Titles that the visitor browses. */
+export async function browsePage(
+	db: CatalogueDatabase,
+	browse: Browse,
+): Promise<BrowsePage> {
+	const matching = titlesMatching(db, browse);
+	const { titleCount } = await matching
+		.select((eb) =>
+			eb.cast<number>(eb.fn.countAll(), "integer").as("titleCount"),
+		)
+		.executeTakeFirstOrThrow();
+	const titles = await browsedTitles(db, browse, {
+		limit: browse.pageSize,
+		offset: (browse.page - 1) * browse.pageSize,
+	});
 	const visibleTitleNumbers = db
 		.selectFrom("title_visibility")
 		.select("title_visibility.title_number")
@@ -218,13 +241,6 @@ export async function browsePage(
 			titleCount: languageCounts.get(language.code) ?? 0,
 		})),
 		titleCount,
-		titles: titles.map((title) => ({
-			titleNumber: title.title_number,
-			name: title.name,
-			yearMade: title.year_made,
-			posterPath: title.tmdb_poster_path,
-			starRating: title.rating,
-			runningTimeMinutes: title.running_time_minutes,
-		})),
+		titles,
 	};
 }

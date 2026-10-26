@@ -68,6 +68,7 @@ const calls: Record<string, unknown[]> = {
 		defaultBrowse,
 		{ ...defaultBrowse, languageCode: "ENG", sort: "runtime_asc" },
 	],
+	"homePage in /src/public/server/home.ts": [undefined],
 	"titlePage in /src/public/server/titles.ts": [
 		{ titleNumber: canaryTitle.titleNumber },
 		{ titleNumber: canaryTitle.mergedTitleNumber },
@@ -82,7 +83,8 @@ const calls: Record<string, unknown[]> = {
 /**
  * A shop whose private data all carries the markers: a Member, their Rentals, notes and Balance
  * entries, Staff, and its Copies' labels, purchase prices and supplier invoice references. Its one
- * Title is publicly visible, with everything a Title has, and has a merged Title number.
+ * Title is publicly visible, with everything a Title has, and has a merged Title number. It has
+ * news, with a button, and a Featured item.
  */
 async function canaryShop(): Promise<TestShop> {
 	const shop = await testShop();
@@ -145,6 +147,11 @@ async function canaryShop(): Promise<TestShop> {
 		note: markers.balanceEntryNote,
 	});
 	await shop.staff(markers.staffEmail, { name: markers.staffName });
+	await shop.newsItem({
+		button_title: "Book a seat",
+		button_link: "https://20thcenturyflicks.as.me",
+	});
+	await shop.featuredItem();
 	return shop;
 }
 
