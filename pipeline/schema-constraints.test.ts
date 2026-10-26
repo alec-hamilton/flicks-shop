@@ -158,6 +158,33 @@ describe("clean schema constraints", () => {
     });
   });
 
+  describe("Featured Titles", () => {
+    /** The Third Man (1234) featured first, then Brief Encounter (5678). */
+    const thirdManThenBriefEncounter = [
+      ...titles([1234, "THE THIRD MAN"], [5678, "BRIEF ENCOUNTER"]),
+      "insert into public.featured_title (title_number, position) values (1234, 1), (5678, 2)",
+    ];
+
+    it("should allow Featured Titles reordered in one statement", async () => {
+      expect(
+        await attempt([
+          ...thirdManThenBriefEncounter,
+          "update public.featured_title set position = 3 - position",
+        ])
+      ).toBeNull();
+    });
+
+    it.each([
+      ["two Featured Titles in the same place", "update public.featured_title set position = 1"],
+      [
+        "a Title featured twice",
+        "insert into public.featured_title (title_number, position) values (1234, 3)",
+      ],
+    ])("should refuse %s", async (_, change) => {
+      expect(await attempt([...thirdManThenBriefEncounter, change])).toBe("23505");
+    });
+  });
+
   describe("a Title's Countries", () => {
     /** Britain (GB), Austria (AT) and Italy (IT). */
     const countries = `insert into public.country (code, description)

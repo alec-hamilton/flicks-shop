@@ -1,14 +1,23 @@
 import { describe, expect, test } from "vitest";
-import { type TestShop, testShop } from "#/admin/testing/shop";
+import { type TestShop, type TestTitle, testShop } from "#/admin/testing/shop";
+import { titlePage } from "./titles";
 import {
+	clearFeaturedTitles,
 	featuredItems,
+	featuredTitles,
+	featureTitle,
+	moveFeaturedTitle,
 	newsItems,
 	postFeaturedItem,
 	postNewsItem,
 } from "./website";
 
 /** As much of the public website's home page as Staff post, typed by the public website's program. */
-type HomePage = { news: unknown; featuredItem: unknown };
+type HomePage = {
+	news: unknown;
+	featuredItem: unknown;
+	featuredTitles: { titleNumber: number }[];
+};
 
 /**
  * The public website's home page function. Found by Vite, as the access test finds the public
@@ -233,4 +242,218 @@ test("the Website page lists every Featured item newest first, by when it was po
 		["Film noir season", { date: "2025-03-25", time: "06:39" }],
 		["Undated", null],
 	]);
+});
+
+/** The Title numbers of the Featured Titles the home page shows, in order. */
+async function homePageFeaturedTitles(shop: TestShop): Promise<number[]> {
+	return (await visitorsHomePage(shop)).featuredTitles.map(
+		({ titleNumber }) => titleNumber,
+	);
+}
+
+/** Adds a publicly visible Title, with a Copy in stock, with this Title number and these fields. */
+async function visibleTitle(
+	shop: TestShop,
+	titleNumber: number,
+	fields: { name?: string; year_made?: number } = {},
+): Promise<TestTitle> {
+	const title = await shop.title({ title_number: titleNumber, ...fields });
+	await shop.copy({ title });
+	return title;
+}
+
+/** Features each Title, in turn, from its page. */
+async function feature(shop: TestShop, ...titles: TestTitle[]): Promise<void> {
+	for (const { titleNumber } of titles) {
+		await shop.call(() =>
+			featureTitle({ data: { titleNumber, featured: true } }),
+		);
+	}
+}
+
+describe("featuring a Title from its page", () => {
+	test("adds it to the end of the Featured Titles, which the home page shows in order", async () => {
+		const shop = await testShop();
+		const thirdMan = await visibleTitle(shop, 1234, {
+			name: "The Third Man",
+			year_made: 1949,
+		});
+		const briefEncounter = await visibleTitle(shop, 2345, {
+			name: "Brief Encounter",
+			year_made: 1945,
+		});
+		await visibleTitle(shop, 3456);
+
+		await feature(shop, thirdMan, briefEncounter);
+
+		expect(await shop.call(() => featuredTitles())).toEqual([
+			{
+				titleNumber: 1234,
+				name: "The Third Man",
+				yearMade: 1949,
+				publiclyVisible: true,
+			},
+			{
+				titleNumber: 2345,
+				name: "Brief Encounter",
+				yearMade: 1945,
+				publiclyVisible: true,
+			},
+		]);
+		expect(await homePageFeaturedTitles(shop)).toEqual([1234, 2345]);
+	});
+
+	test("shows on its page, until it's taken off", async () => {
+		const shop = await testShop();
+		const title = await visibleTitle(shop, 1234);
+		/** Whether the Title's page says it's featured. */
+		const featuredOnItsPage = async () =>
+			(await shop.call(() => titlePage({ data: { titleNumber: 1234 } })))
+				?.featured;
+		expect(await featuredOnItsPage()).toBe(false);
+
+		await feature(shop, title);
+
+		expect(await featuredOnItsPage()).toBe(true);
+		expect(
+			await shop.call(() =>
+				featureTitle({ data: { titleNumber: 1234, featured: false } }),
+			),
+		).toEqual({ featured: false });
+		expect(await featuredOnItsPage()).toBe(false);
+	});
+
+	test("leaves a Title already featured in its place, so it's never on the list twice", async () => {
+		const shop = await testShop();
+		const first = await visibleTitle(shop, 1234);
+		const second = await visibleTitle(shop, 2345);
+
+		await feature(shop, first, second, first);
+
+		expect(
+			(await shop.call(() => featuredTitles())).map(
+				({ titleNumber }) => titleNumber,
+			),
+		).toEqual([1234, 2345]);
+		expect(await homePageFeaturedTitles(shop)).toEqual([1234, 2345]);
+	});
+
+	test("taken off, takes it off the home page, those after it keeping their order, and featured again, adds it to the end", async () => {
+		const shop = await testShop();
+		const first = await visibleTitle(shop, 1234);
+		await feature(
+			shop,
+			first,
+			await visibleTitle(shop, 2345),
+			await visibleTitle(shop, 3456),
+		);
+
+		await shop.call(() =>
+			featureTitle({ data: { titleNumber: 1234, featured: false } }),
+		);
+
+		expect(await homePageFeaturedTitles(shop)).toEqual([2345, 3456]);
+		await feature(shop, first);
+		expect(await homePageFeaturedTitles(shop)).toEqual([2345, 3456, 1234]);
+	});
+});
+
+test("a Featured Title that isn't publicly visible stays on the list, marked hidden from the website, and is back on the home page in its place once it is", async () => {
+	const shop = await testShop();
+	const first = await visibleTitle(shop, 1234);
+	// Its one Copy is hidden, so it isn't publicly visible.
+	const hidden = await shop.title({ title_number: 2345 });
+	await shop.copy({ title: hidden, hidden: true });
+	const last = await visibleTitle(shop, 3456);
+
+	await feature(shop, first, hidden, last);
+
+	expect(
+		(await shop.call(() => featuredTitles())).map(
+			({ titleNumber, publiclyVisible }) => [titleNumber, publiclyVisible],
+		),
+	).toEqual([
+		[1234, true],
+		[2345, false],
+		[3456, true],
+	]);
+	expect(await homePageFeaturedTitles(shop)).toEqual([1234, 3456]);
+	// The shop gets a Copy of it again.
+	await shop.copy({ title: hidden });
+	expect(await homePageFeaturedTitles(shop)).toEqual([1234, 2345, 3456]);
+});
+
+describe("moving a Featured Title", () => {
+	/** A shop featuring Titles 1234, 2345 and 3456, in that order. */
+	async function featuringThree(): Promise<TestShop> {
+		const shop = await testShop();
+		await feature(
+			shop,
+			await visibleTitle(shop, 1234),
+			await visibleTitle(shop, 2345),
+			await visibleTitle(shop, 3456),
+		);
+		return shop;
+	}
+
+	test.each([
+		["up", 2345, [2345, 1234, 3456]],
+		["down", 2345, [1234, 3456, 2345]],
+	] as const)("%s swaps it with the one there", async (direction, titleNumber, order) => {
+		const shop = await featuringThree();
+
+		expect(
+			await shop.call(() =>
+				moveFeaturedTitle({ data: { titleNumber, direction } }),
+			),
+		).toEqual({ moved: true });
+
+		expect(await homePageFeaturedTitles(shop)).toEqual(order);
+	});
+
+	test.each([
+		["up from the start", "up", 1234],
+		["down from the end", "down", 3456],
+		["when it isn't featured", "up", 4567],
+	] as const)("%s leaves the list as it was", async (_, direction, titleNumber) => {
+		const shop = await featuringThree();
+
+		expect(
+			await shop.call(() =>
+				moveFeaturedTitle({ data: { titleNumber, direction } }),
+			),
+		).toEqual({ moved: false });
+
+		expect(await homePageFeaturedTitles(shop)).toEqual([1234, 2345, 3456]);
+	});
+
+	test("swaps it with its neighbour once one between them is taken off", async () => {
+		const shop = await featuringThree();
+		await shop.call(() =>
+			featureTitle({ data: { titleNumber: 2345, featured: false } }),
+		);
+
+		await shop.call(() =>
+			moveFeaturedTitle({ data: { titleNumber: 3456, direction: "up" } }),
+		);
+
+		expect(await homePageFeaturedTitles(shop)).toEqual([3456, 1234]);
+	});
+});
+
+test("clearing the Featured Titles takes every one off the list and the home page", async () => {
+	const shop = await testShop();
+	await feature(
+		shop,
+		await visibleTitle(shop, 1234),
+		await visibleTitle(shop, 2345),
+	);
+
+	expect(await shop.call(() => clearFeaturedTitles())).toEqual({ cleared: 2 });
+
+	expect(await shop.call(() => featuredTitles())).toEqual([]);
+	expect(await homePageFeaturedTitles(shop)).toEqual([]);
+	// Featured again, a Title starts the list afresh.
+	await feature(shop, await visibleTitle(shop, 3456));
+	expect(await homePageFeaturedTitles(shop)).toEqual([3456]);
 });

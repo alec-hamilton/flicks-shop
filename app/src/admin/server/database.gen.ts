@@ -95,6 +95,14 @@ export interface FeaturedItem {
   updated_at: Timestamp | null;
 }
 
+export interface FeaturedTitle {
+  /**
+   * Its place in the list, 1 first.
+   */
+  position: number;
+  title_number: number;
+}
+
 export interface Format {
   code: string;
   description: string | null;
@@ -462,6 +470,7 @@ export interface DB {
   country: Country;
   credit: Credit;
   featured_item: FeaturedItem;
+  featured_title: FeaturedTitle;
   format: Format;
   language: Language;
   news_item: NewsItem;

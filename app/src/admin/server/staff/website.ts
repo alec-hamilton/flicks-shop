@@ -32,3 +32,30 @@ export const postFeaturedItem = staffFn({ method: "POST" })
 	.handler(({ data, context }) =>
 		websiteServer.postFeaturedItem(context.db, data.text, context.now()),
 	);
+
+/** Every Featured Title, in Staff's order, each saying whether the home page shows it. */
+export const featuredTitles = staffFn({ method: "GET" }).handler(
+	({ context }) => websiteServer.featuredTitles(context.db),
+);
+
+/**
+ * Features the Title with this Title number, from its page, adding it to the end of the Featured
+ * Titles, or takes it off them.
+ */
+export const featureTitle = staffFn({ method: "POST" })
+	.validator(z.object({ titleNumber: z.int32(), featured: z.boolean() }))
+	.handler(({ data, context }) => websiteServer.featureTitle(context.db, data));
+
+/** Moves the Featured Title with this Title number a place up or down the list. */
+export const moveFeaturedTitle = staffFn({ method: "POST" })
+	.validator(
+		z.object({ titleNumber: z.int32(), direction: z.enum(["up", "down"]) }),
+	)
+	.handler(({ data, context }) =>
+		websiteServer.moveFeaturedTitle(context.db, data),
+	);
+
+/** Takes every Title off the Featured Titles, so the home page shows none. */
+export const clearFeaturedTitles = staffFn({ method: "POST" }).handler(
+	({ context }) => websiteServer.clearFeaturedTitles(context.db),
+);

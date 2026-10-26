@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type Insertable, Kysely, PostgresDialect } from "kysely";
+import { type Insertable, Kysely, PostgresDialect, sql } from "kysely";
 import pg from "pg";
 import { inject, onTestFinished } from "vitest";
 import type { Env, ServerContext } from "#/admin/server/context";
@@ -202,6 +202,8 @@ export type TestShop = {
 	featuredItem(
 		fields?: Partial<Insertable<DB["featured_item"]>>,
 	): Promise<void>;
+	/** Adds the Title to the end of the Featured Titles. */
+	featuredTitle(title: TestTitle): Promise<void>;
 	/**
 	 * Runs `call`, typically a Staff server function, during a request: by default signed in
 	 * through Access as the shop's Staff sign-in, at `testNow`.
@@ -661,6 +663,18 @@ export async function testShop(): Promise<TestShop> {
 					updated_at: null,
 					...fields,
 				})
+				.execute();
+		},
+
+		async featuredTitle({ titleNumber }) {
+			await db
+				.insertInto("featured_title")
+				.values((eb) => ({
+					title_number: titleNumber,
+					position: eb
+						.selectFrom("featured_title")
+						.select(sql<number>`coalesce(max(position), 0) + 1`.as("last")),
+				}))
 				.execute();
 		},
 

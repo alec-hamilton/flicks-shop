@@ -241,6 +241,7 @@ describe("adding a Title", () => {
 			posterPath: null,
 			credits: [],
 			releases: [],
+			featured: false,
 		});
 	});
 

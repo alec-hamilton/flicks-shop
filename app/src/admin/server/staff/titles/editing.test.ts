@@ -86,6 +86,7 @@ describe("editing a Title", () => {
 			posterPath: null,
 			credits: [],
 			releases: [],
+			featured: false,
 		});
 	});
 
