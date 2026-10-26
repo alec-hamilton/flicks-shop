@@ -8,6 +8,7 @@ import { formatDay, formatDays, formatPence } from "#/shared/format";
 import { parseTitleNumber } from "#/shared/titleNumber";
 import { Poster } from "../components/poster";
 import { Stars } from "../components/stars";
+import { type Browse, browseParams, defaultBrowse } from "../lib/browse";
 import type { ReleaseOnPage, RunningTime, Stock } from "../server/catalogue";
 import { titlePage } from "../server/titles";
 
@@ -92,13 +93,29 @@ function TitlePage() {
 					{title.categories.length > 0 ? (
 						<>
 							<dt>Categories</dt>
-							<dd>{title.categories.map(({ name }) => name).join(", ")}</dd>
+							<dd>
+								<BrowseLinks
+									links={title.categories.map(({ id, name }) => ({
+										key: id,
+										name,
+										browse: { ...defaultBrowse, categoryIds: [id] },
+									}))}
+								/>
+							</dd>
 						</>
 					) : null}
 					{title.languages.length > 0 ? (
 						<>
 							<dt>Language</dt>
-							<dd>{title.languages.map(({ name }) => name).join(", ")}</dd>
+							<dd>
+								<BrowseLinks
+									links={title.languages.map(({ code, name }) => ({
+										key: code,
+										name,
+										browse: { ...defaultBrowse, languageCode: code },
+									}))}
+								/>
+							</dd>
 						</>
 					) : null}
 					{title.countries.length > 0 ? (
@@ -135,6 +152,25 @@ function TitlePage() {
 			</div>
 		</article>
 	);
+}
+
+/**
+ * Links to browse with a filter, separated by commas: the only links to browse that crawlers can
+ * follow, one for each Category or Language (ADR-0011).
+ */
+function BrowseLinks({
+	links,
+}: {
+	links: { key: number | string; name: string; browse: Browse }[];
+}) {
+	return links.map(({ key, name, browse }, index) => (
+		<span key={key}>
+			{index > 0 ? ", " : null}
+			<Link to="/browse" search={browseParams(browse)} className="underline">
+				{name}
+			</Link>
+		</span>
+	));
 }
 
 /** The Releases a visitor can rent, each with its terms and whether a Copy is On the shelf now. */

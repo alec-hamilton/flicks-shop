@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { serverFunctionsIn } from "#/admin/testing/serverFunctions";
 import { type TestShop, testShop } from "#/admin/testing/shop";
+import { defaultBrowse } from "./lib/browse";
 
 /**
  * Every module of the public website, by path, but its tests and the Worker's entry, which imports
@@ -63,6 +64,10 @@ const canaryPersonId = 4321;
  * it has an entry. Each call should answer with something, so its response has the chance to leak.
  */
 const calls: Record<string, unknown[]> = {
+	"browsePage in /src/public/server/browse.ts": [
+		defaultBrowse,
+		{ ...defaultBrowse, languageCode: "ENG", sort: "runtime_asc" },
+	],
 	"titlePage in /src/public/server/titles.ts": [
 		{ titleNumber: canaryTitle.titleNumber },
 		{ titleNumber: canaryTitle.mergedTitleNumber },
