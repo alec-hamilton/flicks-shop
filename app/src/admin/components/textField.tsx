@@ -38,7 +38,7 @@ export function TextField({
 	/** How many lines the box shows, for an address or a review: one, as a text box, unless given. */
 	lines?: number;
 	type?: "text" | "tel" | "date";
-	inputMode?: "numeric" | "decimal" | "email";
+	inputMode?: "numeric" | "decimal" | "email" | "url";
 	className?: string;
 	/** Beside the box, such as buttons that fill it in: give the box a width to leave them room. */
 	aside?: ReactNode;

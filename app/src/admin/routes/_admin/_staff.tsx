@@ -27,6 +27,7 @@ import folderIcon from "#/admin/icons/directory_closed.png";
 import homeIcon from "#/admin/icons/home.png";
 import magnifyingGlassIcon from "#/admin/icons/magnifying_glass.png";
 import mediaPlayerIcon from "#/admin/icons/media_player.png";
+import worldIcon from "#/admin/icons/world.png";
 import { cn } from "#/admin/lib/utils";
 import { currentStaff } from "#/admin/server/staff/currentStaff";
 import { listCounts } from "#/admin/server/staff/lists";
@@ -131,6 +132,9 @@ function StaffLayout() {
 					>
 						Missing
 					</NavItem>
+					<NavItem to="/website" icon={worldIcon} current={under("/website")}>
+						Website
+					</NavItem>
 					<div className="ml-auto">
 						<OptionsMenu />
 					</div>
@@ -172,6 +176,7 @@ function NavItem({
 		| "/out"
 		| "/overdue"
 		| "/missing"
+		| "/website"
 		| "/takings/{-$year}/{-$month}/{-$day}";
 	/** The page's icon, a 16-pixel image. */
 	icon: string;

@@ -640,7 +640,6 @@ export async function testShop(): Promise<TestShop> {
 			await db
 				.insertInto("news_item")
 				.values({
-					id: n,
 					title: `Made-up news ${n}`,
 					content: `Made-up news story ${n}`,
 					button_title: null,
@@ -657,7 +656,6 @@ export async function testShop(): Promise<TestShop> {
 			await db
 				.insertInto("featured_item")
 				.values({
-					id: n,
 					description: `Made-up featured item ${n}`,
 					created_at: new Date("2026-10-01T18:00:00+01:00"),
 					updated_at: null,

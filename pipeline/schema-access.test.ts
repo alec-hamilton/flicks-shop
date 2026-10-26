@@ -427,8 +427,10 @@ describe("database access", () => {
         [`select * from ${table} limit 1`, null],
         [update, null],
       ]);
-      // Past the grants and row level security, an insert of default values breaks a constraint.
-      expect(await attemptAs(shopStaff, insert)).toMatch(/^23/);
+      // Past the grants and row level security, an insert of default values breaks a constraint,
+      // class 23, or, where every column has a default or takes null, goes in and is rolled back.
+      const inserted = await attemptAs(shopStaff, insert);
+      expect([null, "23"]).toContain(inserted?.slice(0, 2) ?? null);
     });
 
     it.each(deletableByShopStaff)("should be able to delete from %s", async (table) => {
