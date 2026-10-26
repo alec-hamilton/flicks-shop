@@ -9,10 +9,16 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as IndexRouteImport } from './routes/index'
 import { Route as BrowseRouteImport } from './routes/browse'
 import { Route as MovieTitleNumberRouteImport } from './routes/movie.$titleNumber'
 import { Route as PersonPersonIdRouteImport } from './routes/person.$personId'
 
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const BrowseRoute = BrowseRouteImport.update({
   id: '/browse',
   path: '/browse',
@@ -30,30 +36,34 @@ const PersonPersonIdRoute = PersonPersonIdRouteImport.update({
 } as any)
 
 export interface FileRoutesByFullPath {
+  '/': typeof IndexRoute
   '/browse': typeof BrowseRoute
   '/movie/$titleNumber': typeof MovieTitleNumberRoute
   '/person/$personId': typeof PersonPersonIdRoute
 }
 export interface FileRoutesByTo {
+  '/': typeof IndexRoute
   '/browse': typeof BrowseRoute
   '/movie/$titleNumber': typeof MovieTitleNumberRoute
   '/person/$personId': typeof PersonPersonIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
+  '/': typeof IndexRoute
   '/browse': typeof BrowseRoute
   '/movie/$titleNumber': typeof MovieTitleNumberRoute
   '/person/$personId': typeof PersonPersonIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/browse' | '/movie/$titleNumber' | '/person/$personId'
+  fullPaths: '/' | '/browse' | '/movie/$titleNumber' | '/person/$personId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/browse' | '/movie/$titleNumber' | '/person/$personId'
-  id: '__root__' | '/browse' | '/movie/$titleNumber' | '/person/$personId'
+  to: '/' | '/browse' | '/movie/$titleNumber' | '/person/$personId'
+  id: '__root__' | '/' | '/browse' | '/movie/$titleNumber' | '/person/$personId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
+  IndexRoute: typeof IndexRoute
   BrowseRoute: typeof BrowseRoute
   MovieTitleNumberRoute: typeof MovieTitleNumberRoute
   PersonPersonIdRoute: typeof PersonPersonIdRoute
@@ -61,6 +71,13 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/browse': {
       id: '/browse'
       path: '/browse'
@@ -86,6 +103,7 @@ declare module '@tanstack/react-router' {
 }
 
 const rootRouteChildren: RootRouteChildren = {
+  IndexRoute: IndexRoute,
   BrowseRoute: BrowseRoute,
   MovieTitleNumberRoute: MovieTitleNumberRoute,
   PersonPersonIdRoute: PersonPersonIdRoute,

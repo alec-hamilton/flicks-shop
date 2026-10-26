@@ -194,6 +194,15 @@ export type TestShop = {
 		fields?: Partial<Insertable<DB["shop.staff"]>>,
 	): Promise<void>;
 	/**
+	 * Adds a News item, with made-up text and no button unless given them, created on 1 Oct 2026
+	 * unless given another time.
+	 */
+	newsItem(fields?: Partial<Insertable<DB["news_item"]>>): Promise<void>;
+	/** Adds a Featured item, with made-up text unless given some, created on 1 Oct 2026 unless given another time. */
+	featuredItem(
+		fields?: Partial<Insertable<DB["featured_item"]>>,
+	): Promise<void>;
+	/**
 	 * Runs `call`, typically a Staff server function, during a request: by default signed in
 	 * through Access as the shop's Staff sign-in, at `testNow`.
 	 */
@@ -623,6 +632,37 @@ export async function testShop(): Promise<TestShop> {
 			await db
 				.insertInto("shop.staff")
 				.values({ email, name: null, active: true, ...fields })
+				.execute();
+		},
+
+		async newsItem(fields = {}) {
+			const n = next();
+			await db
+				.insertInto("news_item")
+				.values({
+					id: n,
+					title: `Made-up news ${n}`,
+					content: `Made-up news story ${n}`,
+					button_title: null,
+					button_link: null,
+					created_at: new Date("2026-10-01T18:00:00+01:00"),
+					updated_at: null,
+					...fields,
+				})
+				.execute();
+		},
+
+		async featuredItem(fields = {}) {
+			const n = next();
+			await db
+				.insertInto("featured_item")
+				.values({
+					id: n,
+					description: `Made-up featured item ${n}`,
+					created_at: new Date("2026-10-01T18:00:00+01:00"),
+					updated_at: null,
+					...fields,
+				})
 				.execute();
 		},
 

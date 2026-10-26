@@ -4,6 +4,11 @@ export {
 	browsePage,
 } from "./catalogue/browsePage";
 export {
+	type HomePage,
+	homePage,
+	type NewsItem,
+} from "./catalogue/homePage";
+export {
 	type CreditedTitle,
 	type PersonPage,
 	personPage,

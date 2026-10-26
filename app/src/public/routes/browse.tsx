@@ -1,8 +1,7 @@
-import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { createFileRoute, notFound } from "@tanstack/react-router";
 import { startTransition, useOptimistic } from "react";
 import { MultiSelect } from "../components/multiSelect";
-import { Poster } from "../components/poster";
-import { Stars } from "../components/stars";
+import { TitleList } from "../components/titleList";
 import {
 	type Browse,
 	type BrowseSort,
@@ -187,33 +186,7 @@ function BrowsePage() {
 				</p>
 			) : (
 				<>
-					<ul className="mt-4 divide-y">
-						{titles.map((title) => (
-							<li key={title.titleNumber}>
-								<Link
-									to="/movie/$titleNumber"
-									params={{ titleNumber: String(title.titleNumber) }}
-									className="flex items-center gap-4 py-2"
-								>
-									<Poster
-										name={title.name}
-										posterPath={title.posterPath}
-										width={92}
-									/>
-									<div>
-										<p className="underline">{title.name}</p>
-										{title.yearMade ? <p>{title.yearMade}</p> : null}
-										{title.starRating ? (
-											<Stars stars={title.starRating} />
-										) : null}
-										{title.runningTimeMinutes ? (
-											<p>{title.runningTimeMinutes} minutes</p>
-										) : null}
-									</div>
-								</Link>
-							</li>
-						))}
-					</ul>
+					<TitleList titles={titles} />
 					<nav
 						aria-label="Pages"
 						className="mt-4 flex items-center justify-center gap-4"
