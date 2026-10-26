@@ -76,7 +76,10 @@ function CommandGroup({
 	return (
 		<CommandPrimitive.Group
 			data-slot="command-group"
-			className={cn("overflow-hidden p-1", className)}
+			className={cn(
+				"overflow-hidden p-1 **:[[cmdk-group-heading]]:px-2 **:[[cmdk-group-heading]]:py-1 **:[[cmdk-group-heading]]:font-bold",
+				className,
+			)}
 			{...props}
 		/>
 	);
