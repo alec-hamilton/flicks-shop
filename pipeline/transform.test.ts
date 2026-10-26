@@ -5985,6 +5985,40 @@ describe("transform", () => {
         expect.objectContaining({ source: "website.featured", target: "public.featured_item", read: 2, written: 2, balanced: true })
       );
     });
+    it("should number a new News item and Featured item after every website one", async () => {
+      await loadStagingFixture(
+        db,
+        {},
+        {
+          news: [websiteNews({ id: 3 }), websiteNews({ id: 1 })],
+          featured: [websiteFeatured(7, "Our picks"), websiteFeatured(2, null)],
+        }
+      );
+      expect((await runTransform()).exitCode).toBe(0);
+
+      // What load copies to the target, so items Staff post there are numbered after them too.
+      const { rows: sequences } = await db.query(
+        `select sequencename, last_value from pg_sequences
+          where schemaname = 'public' and sequencename in ('news_item_id_seq', 'featured_item_id_seq')
+          order by sequencename`
+      );
+      expect(sequences).toEqual([
+        { sequencename: "featured_item_id_seq", last_value: "7" },
+        { sequencename: "news_item_id_seq", last_value: "3" },
+      ]);
+      const { rows: news } = await db.query(
+        `insert into public.news_item (title, content, created_at)
+         values ('Halloween double bill', 'Two tiny screenings on the 31st.', now())
+         returning id`
+      );
+      expect(news).toEqual([{ id: 4 }]);
+      const { rows: featured } = await db.query(
+        `insert into public.featured_item (description, created_at)
+         values ('Spooky season', now())
+         returning id`
+      );
+      expect(featured).toEqual([{ id: "8" }]);
+    });
     it("should give Languages the website's ISO 639-1 codes, matched by name ignoring case and spacing, and report those left without one", async () => {
       await loadStagingFixture(
         db,

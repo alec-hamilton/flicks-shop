@@ -69,6 +69,16 @@ select id, description, created_at, updated_at
   from website.featured
  order by id;
 
+-- News and Featured items Staff post after cutover are numbered after every website one. Marked
+-- as used up to the highest, so load copies it to the target too.
+select setval(pg_get_serial_sequence('public.news_item', 'id'), max(id))
+  from website.news
+having max(id) is not null;
+
+select setval(pg_get_serial_sequence('public.featured_item', 'id'), max(id))
+  from website.featured
+having max(id) is not null;
+
 -- ISO codes: website.languages -> public.language.iso_639_1_code, so TMDB's original languages
 -- can map onto the shop's Languages. A website Language gives its code to the shop's Language of
 -- the same name, ignoring case and surrounding spacing. Where the website has two of one name

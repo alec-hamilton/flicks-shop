@@ -83,9 +83,15 @@ export interface Credit {
 }
 
 export interface FeaturedItem {
+  /**
+   * When it was posted. The website shows the newest by it.
+   */
   created_at: Timestamp | null;
   description: string | null;
-  id: Int8;
+  /**
+   * The internal key: the website's ID for a Featured item imported from the old website. Others are numbered after them. Not shown to Staff.
+   */
+  id: Generated<Int8>;
   updated_at: Timestamp | null;
 }
 
@@ -110,8 +116,14 @@ export interface NewsItem {
   button_link: string | null;
   button_title: string | null;
   content: string;
+  /**
+   * When it was posted. The website shows the newest by it.
+   */
   created_at: Timestamp | null;
-  id: number;
+  /**
+   * The internal key: the website's ID for a News item imported from the old website. Others are numbered after them. Not shown to Staff.
+   */
+  id: Generated<number>;
   title: string;
   updated_at: Timestamp | null;
 }
