@@ -188,10 +188,11 @@ class VisitRefused extends Error {
 /**
  * Records a visit, at `now`, all of it or none of it: each return, with its Overdue fee; each
  * Never returned ending, with its charge; each Rental Out from now, with the price and Due date
- * Staff agreed and its Release's overdue rate as it is now, and its price charged to the Member's
- * Balance; each change to the Member's notes; then the adjustment, the payment and the note about
- * the Member. If any return, ending, line or note change is refused, nothing is recorded, and each
- * refused one says why. Null, recording nothing, if no Member has the Member number.
+ * Staff agreed and its Release's overdue rate as it is now, its price charged to the Member's
+ * Balance, and one added to its Title's all-time rental count; each change to the Member's notes;
+ * then the adjustment, the payment and the note about the Member. If any return, ending, line or
+ * note change is refused, nothing is recorded, and each refused one says why. Null, recording
+ * nothing, if no Member has the Member number.
  */
 export async function confirmVisit(
 	db: ShopStaffDatabase,
@@ -398,8 +399,9 @@ function rentalOut(
 
 /**
  * Rents a Copy out to a Member at `now`, at the price and Due date Staff agreed, charging the
- * price to their Balance, unless it's refused. Its overdue rate is its Release's, or that of
- * back-catalogue terms if it has none. In a transaction, which a refusal rolls back.
+ * price to their Balance and adding one to its Title's all-time rental count, unless it's refused.
+ * Its overdue rate is its Release's, or that of back-catalogue terms if it has none. In a
+ * transaction, which a refusal rolls back.
  */
 async function rentOut(
 	trx: ShopStaffDatabase,
@@ -436,6 +438,13 @@ async function rentOut(
 		})
 		.returning("id")
 		.executeTakeFirstOrThrow();
+	await trx
+		.updateTable("title")
+		.set((eb) => ({
+			all_time_rental_count: eb("all_time_rental_count", "+", 1),
+		}))
+		.where("title_number", "=", copy.title_number)
+		.execute();
 	await chargeForRental(
 		trx,
 		{ memberId, id: rental.id },
