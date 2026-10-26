@@ -1,5 +1,10 @@
 import type { CatalogueDatabase } from "../connection";
-import { type BrowsedTitle, browsedTitles } from "./browsePage";
+import {
+	type BrowsedTitle,
+	browsedTitle,
+	browsedTitleColumns,
+	browsedTitles,
+} from "./browsePage";
 
 /** What the home page shows: each section null or empty when it has nothing to show. */
 export type HomePage = {
@@ -7,6 +12,8 @@ export type HomePage = {
 	news: NewsItem | null;
 	/** The newest Featured item's text, or null if there's none or its text is empty. */
 	featuredItem: string | null;
+	/** The publicly visible Featured Titles, in Staff's order, as browse lists them. */
+	featuredTitles: BrowsedTitle[];
 	/** The Titles new to rent, newest first, as browse lists them. */
 	newToRent: BrowsedTitle[];
 };
@@ -22,7 +29,7 @@ export type NewsItem = {
 	button: { title: string; link: string } | null;
 };
 
-/** The home page: the shop's news, its Featured item and the Titles new to rent. */
+/** The home page: the shop's news, its Featured item and Titles, and the Titles new to rent. */
 export async function homePage(db: CatalogueDatabase): Promise<HomePage> {
 	// Each newest by when it was created, as Staff change them by adding one.
 	const news = await db
@@ -44,6 +51,19 @@ export async function homePage(db: CatalogueDatabase): Promise<HomePage> {
 		.orderBy("featured_item.id", "desc")
 		.limit(1)
 		.executeTakeFirst();
+	// Those that aren't publicly visible stay on Staff's list, but not on the home page.
+	const featuredTitles = await db
+		.selectFrom("featured_title")
+		.innerJoin("title", "title.title_number", "featured_title.title_number")
+		.innerJoin(
+			"title_visibility",
+			"title_visibility.title_number",
+			"title.title_number",
+		)
+		.where("title_visibility.publicly_visible", "=", true)
+		.select(browsedTitleColumns)
+		.orderBy("featured_title.position")
+		.execute();
 	// Empty text counts as none, as the old website's admin could save it and its home page hid it.
 	return {
 		news: news
@@ -57,6 +77,7 @@ export async function homePage(db: CatalogueDatabase): Promise<HomePage> {
 				}
 			: null,
 		featuredItem: featuredItem?.description || null,
+		featuredTitles: featuredTitles.map(browsedTitle),
 		// Browse's newest first, unfiltered: by the latest bought date of the Copies that make each
 		// Title publicly visible.
 		newToRent: await browsedTitles(

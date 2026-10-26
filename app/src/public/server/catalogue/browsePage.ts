@@ -1,6 +1,6 @@
 import type { Browse, BrowseSort } from "../../lib/browse";
 import type { CatalogueDatabase } from "../connection";
-import { bySortTitle } from "./names";
+import { bySortTitle, titleColumns } from "./names";
 
 /** A page of browse's results, and what a visitor can filter them by. */
 export type BrowsePage = {
@@ -35,6 +35,47 @@ export type BrowsedTitle = {
 	 */
 	runningTimeMinutes: number | null;
 };
+
+/**
+ * A Title's shortest running time of its Releases a visitor can rent, or null when none has one,
+ * for queries that select from `title`.
+ */
+const runningTimeMinutes = titleColumns
+	.selectFrom("release_stock")
+	.innerJoin("release", "release.id", "release_stock.release_id")
+	.select((eb) => eb.fn.min("release.running_time_minutes").as("minutes"))
+	// On a column of the view's grouping, so it reads only this Title's Copies.
+	.whereRef("release_stock.title_number", "=", "title.title_number")
+	.as("running_time_minutes");
+
+/** What lists of Titles select for each, for queries that select from `title`. */
+export const browsedTitleColumns = [
+	"title.title_number",
+	"title.name",
+	"title.year_made",
+	"title.tmdb_poster_path",
+	"title.rating",
+	runningTimeMinutes,
+] as const;
+
+/** A Title as browse lists it, from what `browsedTitleColumns` selects. */
+export function browsedTitle(title: {
+	title_number: number;
+	name: string;
+	year_made: number | null;
+	tmdb_poster_path: string | null;
+	rating: number | null;
+	running_time_minutes: number | null;
+}): BrowsedTitle {
+	return {
+		titleNumber: title.title_number,
+		name: title.name,
+		yearMade: title.year_made,
+		posterPath: title.tmdb_poster_path,
+		starRating: title.rating,
+		runningTimeMinutes: title.running_time_minutes,
+	};
+}
 
 /**
  * What each of browse's sorts orders Titles by first, and which way: those with nothing to order by
@@ -116,20 +157,7 @@ export async function browsedTitles(
 	{ limit, offset }: { limit: number; offset: number },
 ): Promise<BrowsedTitle[]> {
 	const titles = await titlesMatching(db, browse)
-		.select((eb) => [
-			"title.title_number",
-			"title.name",
-			"title.year_made",
-			"title.tmdb_poster_path",
-			"title.rating",
-			eb
-				.selectFrom("release_stock")
-				.innerJoin("release", "release.id", "release_stock.release_id")
-				.select((eb) => eb.fn.min("release.running_time_minutes").as("minutes"))
-				// On a column of the view's grouping, so it reads only this Title's Copies.
-				.whereRef("release_stock.title_number", "=", "title.title_number")
-				.as("running_time_minutes"),
-		])
+		.select(browsedTitleColumns)
 		.orderBy(sortedBy[browse.sort][0], (order) =>
 			order[sortedBy[browse.sort][1]]().nullsLast(),
 		)
@@ -138,14 +166,7 @@ export async function browsedTitles(
 		.limit(limit)
 		.offset(offset)
 		.execute();
-	return titles.map((title) => ({
-		titleNumber: title.title_number,
-		name: title.name,
-		yearMade: title.year_made,
-		posterPath: title.tmdb_poster_path,
-		starRating: title.rating,
-		runningTimeMinutes: title.running_time_minutes,
-	}));
+	return titles.map(browsedTitle);
 }
 
 /** The page of publicly visible Titles that the visitor browses. */

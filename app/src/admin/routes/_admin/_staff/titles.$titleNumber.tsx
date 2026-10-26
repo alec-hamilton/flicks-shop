@@ -1,11 +1,19 @@
-import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import {
+	createFileRoute,
+	Link,
+	notFound,
+	useRouter,
+} from "@tanstack/react-router";
+import { type ReactNode, useState } from "react";
+import { toast } from "sonner";
 import { TitleReleases } from "#/admin/components/releases";
 import { Stars } from "#/admin/components/stars";
 import { TitleFindRow } from "#/admin/components/titleFindRow";
 import { Badge } from "#/admin/components/ui/badge";
 import { Button } from "#/admin/components/ui/button";
 import { PictureFrame } from "#/admin/components/ui/picture-frame";
+import { Toggle } from "#/admin/components/ui/toggle";
+import { useStaffFn } from "#/admin/components/useStaffFn";
 import { choiceName, formatDay, formatStars } from "#/admin/lib/format";
 import {
 	tmdbMatchName,
@@ -19,6 +27,7 @@ import type {
 } from "#/admin/server/staff/catalogue.server";
 import { newReleaseChoices } from "#/admin/server/staff/releases";
 import { titlePage } from "#/admin/server/staff/titles";
+import { featureTitle } from "#/admin/server/staff/website";
 import { parseTitleNumber } from "#/shared/titleNumber";
 
 /**
@@ -81,14 +90,20 @@ function TitlePage() {
 								</>
 							) : null}
 						</h1>
-						<Button asChild variant="outline">
-							<Link
-								to="/titles/$titleNumber/edit"
-								params={{ titleNumber: String(title.titleNumber) }}
-							>
-								Edit Title
-							</Link>
-						</Button>
+						<div className="flex flex-wrap gap-2">
+							<FeaturedToggle
+								titleNumber={title.titleNumber}
+								featured={title.featured}
+							/>
+							<Button asChild variant="outline">
+								<Link
+									to="/titles/$titleNumber/edit"
+									params={{ titleNumber: String(title.titleNumber) }}
+								>
+									Edit Title
+								</Link>
+							</Button>
+						</div>
 					</div>
 					<Summary title={title} />
 					<Particulars title={title} />
@@ -119,6 +134,57 @@ function TitlePage() {
 				newReleaseChoices={newReleaseChoices}
 			/>
 		</article>
+	);
+}
+
+/**
+ * Down while the Title is one of the Featured Titles: pressed, it adds the Title to the end of
+ * them, and pressed again, takes it off. The Website page reorders them.
+ */
+function FeaturedToggle({
+	titleNumber,
+	featured,
+}: {
+	titleNumber: number;
+	featured: boolean;
+}) {
+	const router = useRouter();
+	const feature = useStaffFn(
+		featureTitle,
+		"Couldn't change the Featured Titles",
+	);
+	const [saving, setSaving] = useState(false);
+	return (
+		<Toggle
+			pressed={featured}
+			disabled={saving}
+			onPressedChange={async (pressed) => {
+				setSaving(true);
+				try {
+					const outcome = await feature({
+						data: { titleNumber, featured: pressed },
+					});
+					if (outcome) {
+						// Hyperdrive caches the website's reads for a minute.
+						toast.success(
+							outcome.featured
+								? "Added to the Featured Titles"
+								: "Taken off the Featured Titles",
+							{
+								description: outcome.featured
+									? "The home page shows it within a minute, while it's publicly visible."
+									: "The home page drops it within a minute.",
+							},
+						);
+						await router.invalidate();
+					}
+				} finally {
+					setSaving(false);
+				}
+			}}
+		>
+			Featured
+		</Toggle>
 	);
 }
 

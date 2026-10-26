@@ -53,6 +53,8 @@ const expectedAccess: Record<string, "read" | "none"> = {
   "public.country": "read",
   "public.credit": "read",
   "public.featured_item": "read",
+  // Title numbers in Staff's order, which the home page shows.
+  "public.featured_title": "read",
   "public.format": "read",
   "public.language": "read",
   "public.news_item": "read",

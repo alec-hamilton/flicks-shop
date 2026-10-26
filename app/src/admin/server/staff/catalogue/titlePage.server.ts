@@ -40,6 +40,8 @@ export type TitlePage = {
 	credits: RoleCredits[];
 	/** Its Releases, by their Formats' descriptions, each with its Copies. */
 	releases: TitleRelease[];
+	/** Whether it's one of the Featured Titles the home page shows while it's publicly visible. */
+	featured: boolean;
 };
 
 export type { RoleCredits } from "#/shared/credits";
@@ -71,6 +73,19 @@ export async function titlePage(
 			"title.tmdb_media_type",
 			"title.tmdb_id",
 			"title.tmdb_poster_path",
+			(eb) =>
+				eb
+					.exists(
+						eb
+							.selectFrom("featured_title")
+							.select("featured_title.title_number")
+							.whereRef(
+								"featured_title.title_number",
+								"=",
+								"title.title_number",
+							),
+					)
+					.as("featured"),
 		])
 		.where("title.title_number", "=", titleNumber)
 		.executeTakeFirst();
@@ -150,5 +165,6 @@ export async function titlePage(
 				.execute(),
 		),
 		releases: await titleReleases(db, titleNumber, now),
+		featured: title.featured === true,
 	};
 }

@@ -4,8 +4,9 @@ import { homePage } from "../server/home";
 
 /**
  * The home page, at its old address: the old site's welcome, then the shop's news, its Featured
- * item, the Titles new to rent and its cinemas. A section with nothing to show is left out, so the
- * page works with no News item or Featured item, which the old site's didn't.
+ * item above its Featured Titles, the Titles new to rent and its cinemas. A section with nothing to
+ * show is left out, so the page works with no News item or Featured item, which the old site's
+ * didn't.
  */
 export const Route = createFileRoute("/")({
 	loader: () => homePage(),
@@ -24,7 +25,8 @@ export const Route = createFileRoute("/")({
 });
 
 function HomePage() {
-	const { news, featuredItem, newToRent } = Route.useLoaderData();
+	const { news, featuredItem, featuredTitles, newToRent } =
+		Route.useLoaderData();
 
 	return (
 		<>
@@ -58,10 +60,15 @@ function HomePage() {
 					) : null}
 				</section>
 			) : null}
-			{featuredItem !== null ? (
-				<section className="mt-8 space-y-4">
+			{featuredItem !== null || featuredTitles.length > 0 ? (
+				<section className="mt-8">
 					<h2 className="text-2xl font-bold">Featured films</h2>
-					<p>{featuredItem}</p>
+					{featuredItem !== null ? (
+						<p className="mt-4">{featuredItem}</p>
+					) : null}
+					{featuredTitles.length > 0 ? (
+						<TitleList titles={featuredTitles} />
+					) : null}
 				</section>
 			) : null}
 			{newToRent.length > 0 ? (

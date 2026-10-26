@@ -83,8 +83,8 @@ const calls: Record<string, unknown[]> = {
 /**
  * A shop whose private data all carries the markers: a Member, their Rentals, notes and Balance
  * entries, Staff, and its Copies' labels, purchase prices and supplier invoice references. Its one
- * Title is publicly visible, with everything a Title has, and has a merged Title number. It has
- * news, with a button, and a Featured item.
+ * Title is publicly visible, with everything a Title has, has a merged Title number, and is a
+ * Featured Title. It has news, with a button, and a Featured item.
  */
 async function canaryShop(): Promise<TestShop> {
 	const shop = await testShop();
@@ -152,6 +152,7 @@ async function canaryShop(): Promise<TestShop> {
 		button_link: "https://20thcenturyflicks.as.me",
 	});
 	await shop.featuredItem();
+	await shop.featuredTitle(title);
 	return shop;
 }
 

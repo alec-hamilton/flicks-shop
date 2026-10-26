@@ -6019,6 +6019,17 @@ describe("transform", () => {
       );
       expect(featured).toEqual([{ id: "8" }]);
     });
+    it("should leave Featured Titles empty, for Staff to pick in the admin", async () => {
+      await loadStagingFixture(
+        db,
+        { certification: legacyCertifications, title: [legacyTitle({ titleid: 1234 })] },
+        { featured: [websiteFeatured(2, "Our picks")] }
+      );
+
+      expect((await runTransform()).exitCode).toBe(0);
+      const { rows } = await db.query("select * from public.featured_title");
+      expect(rows).toEqual([]);
+    });
     it("should give Languages the website's ISO 639-1 codes, matched by name ignoring case and spacing, and report those left without one", async () => {
       await loadStagingFixture(
         db,

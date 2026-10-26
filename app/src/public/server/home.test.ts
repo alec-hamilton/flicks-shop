@@ -108,6 +108,45 @@ describe("the home page's Featured item", () => {
 	});
 });
 
+// Staff arrange the Featured Titles, and their order and visibility are tested through the Staff
+// functions that do (`#/admin/server/staff/website.test.ts`).
+describe("the home page's Featured Titles", () => {
+	test("show each Title's poster, name, year, Star rating and running time", async () => {
+		const shop = await testShop();
+		const title = await shop.title({
+			title_number: 1234,
+			name: "The Third Man",
+			year_made: 1949,
+			rating: 5,
+			tmdb_poster_path: "/third-man.jpg",
+		});
+		await shop.copy({ title, terms: { running_time_minutes: 104 } });
+		await shop.featuredTitle(title);
+
+		const { featuredTitles } = await shop.callAsVisitor(() => homePage());
+
+		expect(featuredTitles).toEqual([
+			{
+				titleNumber: 1234,
+				name: "The Third Man",
+				yearMade: 1949,
+				posterPath: "/third-man.jpg",
+				starRating: 5,
+				runningTimeMinutes: 104,
+			},
+		]);
+	});
+
+	test("are left out when there's none", async () => {
+		const shop = await testShop();
+		await shop.copy();
+
+		const { featuredTitles } = await shop.callAsVisitor(() => homePage());
+
+		expect(featuredTitles).toEqual([]);
+	});
+});
+
 describe("the home page's New to rent", () => {
 	test("shows each Title's poster, name, year, Star rating and running time", async () => {
 		const shop = await testShop();
