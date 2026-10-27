@@ -1,5 +1,153 @@
 /*
- * The public website's look, which is out of scope for now: a plain layout, with none of the
- * admin's Windows 95 styling. Tailwind scans only the public website's own code.
+ * The public website's look: the old site's, dark, blue and fuchsia, in Tailwind 4 theme values
+ * translated from its Tailwind 3 theme, with nothing of the admin's Windows 95 styling. Dark
+ * whatever the visitor's system setting. Tailwind scans only the public website's own code.
  */
 @import "tailwindcss" source(".");
+
+/*
+ * Roboto Mono, for all text, and Bladerunner, for the logo, as the old site served them: from the
+ * site itself, referenced here so the build fingerprints them. Roboto Mono is a variable font, so
+ * one file per script holds every weight, regular and bold included. The latin file covers
+ * English; the latin-ext one loads only on a page with a name that needs it.
+ */
+@font-face {
+	font-family: "Roboto Mono";
+	src: url("./fonts/roboto-mono-latin.woff2") format("woff2");
+	font-weight: 100 700;
+	font-style: normal;
+	font-display: swap;
+	unicode-range:
+		U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+		U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF,
+		U+FFFD;
+}
+
+@font-face {
+	font-family: "Roboto Mono";
+	src: url("./fonts/roboto-mono-latin-ext.woff2") format("woff2");
+	font-weight: 100 700;
+	font-style: normal;
+	font-display: swap;
+	unicode-range:
+		U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308,
+		U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0,
+		U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* The old site's one weight, which a bold logo, such as the footer's, thickens as it did. */
+@font-face {
+	font-family: "Bladerunner";
+	src: url("./fonts/bladerunner.woff2") format("woff2");
+	font-weight: 500;
+	font-style: normal;
+	font-display: swap;
+}
+
+/*
+ * Body text gives at least 4.5:1 (WCAG AA) on the shades it sits on: the background 5.99, layer1
+ * 5.48, layer2 4.57 and the hover shades 4.59. The old site's blue, at 47% lightness, gave 4.39 on
+ * layer2, so it is raised to 48%. Body text stays off layer3, where it gives only 3.96: a
+ * highlighted option or a chip sits on the hover shade, layer1 or layer2 instead. Headings and
+ * fuchsia read on every shade, layer3 included (at least 6.78 and 5.03).
+ */
+@theme {
+	--color-background: hsl(0 0% 6%);
+	/* The page's panel, the footer's boxes, the header's boxed links and dialogs. */
+	--color-layer1: hsl(0 0% 10%);
+	/* Section panels, inside the page's, and inputs. */
+	--color-layer2: hsl(0 0% 16%);
+	--color-layer3: hsl(0 0% 20%);
+	--color-heading: hsl(194 69% 67%);
+	/* Body text and every border. */
+	--color-foreground: hsl(195 53% 48%);
+	/*
+	 * Under the pointer or chosen: a boxed link, a menu item or a highlighted option. Solid, so they
+	 * look and read the same on any panel: the text's blue at 20% over the background, as the old
+	 * header's links turned, and a fuchsia button's own fuchsia at 20% over layer1.
+	 */
+	--color-hover: color-mix(
+		in srgb,
+		var(--color-foreground) 20%,
+		var(--color-background)
+	);
+	--color-hover-fuchsia: color-mix(
+		in srgb,
+		var(--color-fuchsia-400) 20%,
+		var(--color-layer1)
+	);
+	/* Tailwind 3's, the old site's, which Tailwind 4 redrew. */
+	--color-fuchsia-400: #e879f9;
+	--color-fuchsia-700: #a21caf;
+	--color-focus: #6fc9e5;
+	--shadow-button: 3px 3px #e879f999;
+
+	--font-mono:
+		"Roboto Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	--font-logo: "Bladerunner", sans-serif;
+	--default-font-family: var(--font-mono);
+
+	/* The old site's 456px, where the header, the footer and the page's margin widen. */
+	--breakpoint-xs: 28.5rem;
+	/* The page's panel, 1280px at most: the header and footer run the window's full width. */
+	--container-page: 80rem;
+}
+
+@layer base {
+	:root {
+		color-scheme: dark;
+	}
+
+	*,
+	::after,
+	::before,
+	::backdrop,
+	::file-selector-button {
+		border-color: var(--color-foreground);
+	}
+
+	body {
+		background-color: var(--color-background);
+		color: var(--color-foreground);
+	}
+
+	h1 {
+		@apply text-2xl font-bold text-heading;
+	}
+
+	h2 {
+		@apply text-xl font-bold text-heading;
+	}
+
+	h3 {
+		@apply text-lg font-bold text-heading;
+	}
+
+	h4 {
+		@apply text-sm font-bold text-heading;
+	}
+
+	/* Unless a class gives it a colour of its own. */
+	a {
+		@apply hover:text-fuchsia-400;
+	}
+
+	button:not(:disabled),
+	[role="button"]:not(:disabled) {
+		cursor: pointer;
+	}
+
+	/* Tailwind's placeholders are half-faded, which reads at under 4.5:1. */
+	::placeholder {
+		color: var(--color-foreground);
+	}
+
+	/*
+	 * The old site's focus ring, drawn as an outline rather than its box-shadow, so it sits beside a
+	 * button's offset shadow rather than replacing it, and shows in forced colours.
+	 */
+	:focus-visible {
+		outline: 3px solid var(--color-focus);
+		outline-offset: 0;
+	}
+}
