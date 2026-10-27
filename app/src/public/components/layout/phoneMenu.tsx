@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Fragment, useEffect, useId, useRef } from "react";
-import { BurgerIcon, CloseIcon, SearchIcon } from "../icons";
+import { BiMenu, BiSearch, BiX } from "react-icons/bi";
 import { Search } from "../search";
 import { box } from "./box";
 import { useClosesOnEscape, useClosesOnNavigation } from "./menuClosing";
@@ -51,7 +51,7 @@ export function PhoneMenu({
 						inert={open}
 						className={`${box} w-[42px] justify-center xs:w-[62px]`}
 					>
-						<SearchIcon />
+						<BiSearch aria-hidden className="size-6" />
 					</button>
 				</Search>
 				{/* Above the menu, so it closes it. */}
@@ -65,9 +65,9 @@ export function PhoneMenu({
 					className={`${box} z-50 w-[42px] justify-center xs:w-[62px]`}
 				>
 					{open ? (
-						<CloseIcon className="size-8" />
+						<BiX aria-hidden className="size-8" />
 					) : (
-						<BurgerIcon className="size-8" />
+						<BiMenu aria-hidden className="size-8" />
 					)}
 				</button>
 			</div>

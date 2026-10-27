@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { ChevronIcon } from "../icons";
+import { BiChevronDown } from "react-icons/bi";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -31,7 +31,7 @@ export function HeaderMenu({ name, links }: { name: string; links: Page[] }) {
 					>
 						<span className="flex items-center self-stretch px-4">{name}</span>
 						<span className="flex items-center self-stretch border-l px-1">
-							<ChevronIcon />
+							<BiChevronDown aria-hidden className="size-6" />
 						</span>
 					</button>
 				</DropdownMenuTrigger>

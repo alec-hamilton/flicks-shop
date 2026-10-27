@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import type * as React from "react";
-import { CloseIcon } from "../icons";
+import { BiX } from "react-icons/bi";
 
 // Radix's dialog in the public website's look, the old site's: a tall bordered panel on layer1 over
 // the darkened page, with the header's boxed close button at its top right.
@@ -43,7 +43,7 @@ function DialogContent({
 					data-slot="dialog-close"
 					className="absolute top-6 right-6 border bg-layer1 hover:bg-hover sm:top-8 sm:right-8"
 				>
-					<CloseIcon className="size-8" />
+					<BiX aria-hidden className="size-8" />
 					<span className="sr-only">Close</span>
 				</DialogPrimitive.Close>
 			</DialogPrimitive.Content>

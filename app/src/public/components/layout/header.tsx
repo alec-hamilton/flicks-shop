@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
+import { BiSearch } from "react-icons/bi";
 import { smallFuchsiaButton } from "../fuchsiaButton";
-import { SearchIcon } from "../icons";
 import { Search } from "../search";
 import { box } from "./box";
 import { HeaderMenu } from "./headerMenu";
@@ -59,7 +59,7 @@ export function Header({
 						"ml-auto hidden items-center gap-4 bg-layer1 px-4 font-bold lg:flex",
 					)}
 				>
-					<SearchIcon />
+					<BiSearch aria-hidden className="size-6" />
 					Search
 				</button>
 			</Search>

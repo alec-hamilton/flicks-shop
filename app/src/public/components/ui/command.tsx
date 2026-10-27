@@ -1,7 +1,7 @@
 import { Command as CommandPrimitive } from "cmdk";
 import { cn } from "cn";
+import { SearchIcon } from "lucide-react";
 import type * as React from "react";
-import { SearchIcon } from "../icons";
 
 // cmdk's list in the public website's look, the old site's: its box, bordered on layer2 with the
 // search glyph, and the highlighted item on the hover shade, where its text keeps 4.5:1.

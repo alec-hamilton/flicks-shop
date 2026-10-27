@@ -1,7 +1,11 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import {
+	RiBlueskyLine,
+	RiFacebookCircleLine,
+	RiInstagramLine,
+} from "react-icons/ri";
 import { contactDetails } from "../../lib/shop";
-import { BlueskyIcon, FacebookIcon, InstagramIcon } from "../icons";
 import { ShopAddress } from "../shopAddress";
 import { box } from "./box";
 import { about, type Page, usefulLinks } from "./pages";
@@ -56,19 +60,19 @@ export function Footer() {
 						href="https://bsky.app/profile/20thcflicks.bsky.social"
 						name="Bluesky"
 					>
-						<BlueskyIcon />
+						<RiBlueskyLine aria-hidden className="size-6" />
 					</SocialLink>
 					<SocialLink
 						href="https://www.facebook.com/20thcflicks/"
 						name="Facebook"
 					>
-						<FacebookIcon />
+						<RiFacebookCircleLine aria-hidden className="size-6" />
 					</SocialLink>
 					<SocialLink
 						href="https://www.instagram.com/20thcenturyflicks/"
 						name="Instagram"
 					>
-						<InstagramIcon />
+						<RiInstagramLine aria-hidden className="size-6" />
 					</SocialLink>
 				</ul>
 			</div>

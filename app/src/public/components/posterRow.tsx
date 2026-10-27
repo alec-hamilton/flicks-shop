@@ -1,8 +1,8 @@
 import { cn } from "cn";
+import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { type RowArrows, rowArrows } from "../lib/rowArrows";
 import { smallFuchsiaButton } from "./fuchsiaButton";
-import { ArrowLeftIcon, ArrowRightIcon } from "./icons";
 import { type CardTitle, cardColumns, PosterCard } from "./posterCard";
 import { SectionPanel } from "./sectionPanel";
 

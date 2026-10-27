@@ -1,6 +1,6 @@
 import { cn } from "cn";
+import { CheckIcon, ChevronDownIcon, CircleXIcon } from "lucide-react";
 import { useMultiSelect } from "#/shared/useMultiSelect";
-import { CheckIcon, ChevronIcon, XCircleIcon } from "./icons";
 import {
 	Command,
 	CommandEmpty,
@@ -75,7 +75,7 @@ export function MultiSelect<Key extends string | number>({
 								onClick={() => multiSelect.remove(key)}
 							>
 								{multiSelect.name(key)}
-								<XCircleIcon className="size-4 shrink-0" />
+								<CircleXIcon className="size-4 shrink-0" />
 							</button>
 						))}
 						<PopoverTrigger asChild>
@@ -92,7 +92,7 @@ export function MultiSelect<Key extends string | number>({
 								<span className="truncate">
 									{picked.length === 0 ? `Any ${noun}` : null}
 								</span>
-								<ChevronIcon className="size-5 shrink-0" />
+								<ChevronDownIcon className="size-5 shrink-0" />
 							</button>
 						</PopoverTrigger>
 					</div>
