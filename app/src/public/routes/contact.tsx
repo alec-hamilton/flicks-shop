@@ -3,12 +3,10 @@ import { ShopAddress } from "../components/shopAddress";
 import { contactDetails } from "../lib/shop";
 
 /**
- * The contact page, at its old address, with the old site's text, laid out as its page was: each
- * way to reach the shop on a line of its own, its name on the left and its link on the right, with
- * a faint rule under each. Built in advance, as a file.
+ * The contact page, at its old address: each way to reach the shop on a line of its own, its name
+ * on the left and its link on the right, with a faint rule under each. Built in advance, as a file.
  */
 export const Route = createFileRoute("/contact")({
-	// The old site's title and description.
 	head: () => ({
 		meta: [
 			{ title: "Contact 20th Century Flicks" },

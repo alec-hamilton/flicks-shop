@@ -2,11 +2,10 @@ import { createFileRoute } from "@tanstack/react-router";
 import { SectionPanel } from "../components/sectionPanel";
 
 /**
- * The FAQs page, at its old address, with the old site's questions and answers, each in its panel
- * as on the old page. Built in advance, as a file.
+ * The FAQs page, at its old address: the questions and answers, each in its panel. Built in
+ * advance, as a file.
  */
 export const Route = createFileRoute("/about/faqs")({
-	// The old site's title and description.
 	head: () => ({
 		meta: [
 			{ title: "Answers to Your Questions - 20th Century Flicks FAQs" },
@@ -20,7 +19,6 @@ export const Route = createFileRoute("/about/faqs")({
 	component: FaqsPage,
 });
 
-/** The old site's questions, each with its answer. */
 const faqs = [
 	{
 		question: "Are you a Video Shop?",

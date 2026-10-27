@@ -7,13 +7,13 @@ import shopIllustrationFile from "../images/shop-illustration.webp";
 import videodromeFile from "../images/videodrome.webp";
 
 /**
- * One of the old site's images, with the alt text the old site gave it and its size in pixels, so
- * it takes its place before it loads. Each was exported once as WebP, at twice its widest use or
- * the file's own width if that is less, and compressed. The widest uses are just under 640px wide,
- * where a page's image goes under its text: a page header's image is then about 573px wide, and a
- * cinema's photo, on the Cinemas page or the home page, about 539px. So the inside of the shop and
- * Jim'll Paint It's illustration are 1146px wide and the Kino and the Videodrome 1078px, each from
- * the shop's uncropped original; the Betty Blue still is the old site's file at its full 599px.
+ * One of the site's images, with its alt text and its size in pixels, so it takes its place before
+ * it loads. Each was exported once as WebP, at twice its widest use or the file's own width if that
+ * is less, and compressed. The widest uses are just under 640px wide, where a page's image goes
+ * under its text: a page header's image is then about 573px wide, and a cinema's photo, on the
+ * Cinemas page or the home page, about 539px. So the inside of the shop and Jim'll Paint It's
+ * illustration are 1146px wide and the Kino and the Videodrome 1078px, each from the shop's
+ * uncropped original, and the Betty Blue still is its file's full 599px.
  */
 export type SiteImage = {
 	src: string;
@@ -46,7 +46,7 @@ export const videodrome: SiteImage = {
 	height: 719,
 };
 
-/** The Videodrome beside the home page's Our cinemas, where the old site described it its own way. */
+/** The Videodrome beside the home page's Our cinemas, described there its own way. */
 export const videodromeOnHome: SiteImage = {
 	...videodrome,
 	alt: "Cinema auditorium in the style of VHS",
@@ -69,8 +69,8 @@ const shopIllustration: SiteImage = {
 };
 
 /**
- * One of the old site's images, bordered as it was, at its own shape and as wide as it fits, up
- * to its own width. Other attributes, such as `loading`, pass through.
+ * One of the site's images, bordered, at its own shape and as wide as it fits, up to its own width.
+ * Other attributes, such as `loading`, pass through.
  */
 export function Photo({
 	image,

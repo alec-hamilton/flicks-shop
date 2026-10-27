@@ -1,15 +1,15 @@
 /*
- * The public website's look: the old site's, dark, blue and fuchsia, in Tailwind 4 theme values
- * translated from its Tailwind 3 theme, with nothing of the admin's Windows 95 styling. Dark
- * whatever the visitor's system setting. Tailwind scans only the public website's own code.
+ * The public website's look: dark, blue and fuchsia, in Tailwind 4 theme values, with nothing of
+ * the admin's Windows 95 styling. Dark whatever the visitor's system setting. Tailwind scans only
+ * the public website's own code.
  */
 @import "tailwindcss" source(".");
 
 /*
- * Roboto Mono, for all text, and Bladerunner, for the logo, as the old site served them: from the
- * site itself, referenced here so the build fingerprints them. Roboto Mono is a variable font, so
- * one file per script holds every weight, regular and bold included. The latin file covers
- * English; the latin-ext one loads only on a page with a name that needs it.
+ * Roboto Mono, for all text, and Bladerunner, for the logo, served from the site itself and
+ * referenced here so the build fingerprints them. Roboto Mono is a variable font, so one file per
+ * script holds every weight, regular and bold included. The latin file covers English; the
+ * latin-ext one loads only on a page with a name that needs it.
  */
 @font-face {
 	font-family: "Roboto Mono";
@@ -35,7 +35,7 @@
 		U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
-/* The old site's one weight, which a bold logo, such as the footer's, thickens as it did. */
+/* Bladerunner's one weight, which the browser thickens for a bold logo, such as the footer's. */
 @font-face {
 	font-family: "Bladerunner";
 	src: url("./fonts/bladerunner.woff2") format("woff2");
@@ -46,11 +46,11 @@
 
 /*
  * Body text gives at least 4.5:1 (WCAG AA) on the shades it sits on: the background 5.99, layer1
- * 5.48, layer2 4.57 and hover 4.59. The old site's blue, at 47% lightness, gave 4.39 on layer2, so
- * it is raised to 48%. Body text stays off layer3, where it gives only 3.96, and off hover-fuchsia,
- * 3.88: a highlighted option or a chip sits on hover, layer1 or layer2 instead, and hover-fuchsia
- * carries only fuchsia. Headings and fuchsia read on every shade, layer3 and hover-fuchsia
- * included (at least 6.64 and 5.03).
+ * 5.48, layer2 4.57 and hover 4.59. Its blue is at 48% lightness, since 47% gave only 4.39 on
+ * layer2. Body text stays off layer3, where it gives only 3.96, and off hover-fuchsia, 3.88: a
+ * highlighted option or a chip sits on hover, layer1 or layer2 instead, and hover-fuchsia carries
+ * only fuchsia. Headings and fuchsia read on every shade, layer3 and hover-fuchsia included (at
+ * least 6.64 and 5.03).
  */
 @theme {
 	--color-background: hsl(0 0% 6%);
@@ -64,8 +64,8 @@
 	--color-foreground: hsl(195 53% 48%);
 	/*
 	 * Under the pointer or chosen: a boxed link, a menu item or a highlighted option. Solid, so they
-	 * look and read the same on any panel: the text's blue at 20% over the background, as the old
-	 * header's links turned, and a fuchsia button's own fuchsia at 20% over layer1.
+	 * look and read the same on any panel: the text's blue at 20% over the background, and a fuchsia
+	 * button's own fuchsia at 20% over layer1.
 	 */
 	--color-hover: color-mix(
 		in srgb,
@@ -77,7 +77,7 @@
 		var(--color-fuchsia-400) 20%,
 		var(--color-layer1)
 	);
-	/* Tailwind 3's, the old site's, which Tailwind 4 redrew. */
+	/* Tailwind 3's, which Tailwind 4 redrew. */
 	--color-fuchsia-400: #e879f9;
 	--color-fuchsia-700: #a21caf;
 	--color-focus: #6fc9e5;
@@ -88,7 +88,7 @@
 	--font-logo: "Bladerunner", sans-serif;
 	--default-font-family: var(--font-mono);
 
-	/* The old site's 456px, where the header, the footer and the page's margin widen. */
+	/* 456px, where the header, the footer and the page's margin widen. */
 	--breakpoint-xs: 28.5rem;
 	/* The page's panel, 1280px at most: the header and footer run the window's full width. */
 	--container-page: 80rem;
@@ -149,10 +149,10 @@
 }
 
 /*
- * The old site's focus ring, drawn as an outline rather than its box-shadow, so it sits beside a
- * button's offset shadow rather than replacing it, and shows in forced colours. Whatever has focus
- * takes it, and a box that is what visitors see as a control takes it for the control inside it,
- * as `focus-within:focus-ring`, say.
+ * The focus ring, drawn as an outline rather than a box-shadow, so it sits beside a button's offset
+ * shadow rather than replacing it, and shows in forced colours. Whatever has focus takes it, and a
+ * box that is what visitors see as a control takes it for the control inside it, as
+ * `focus-within:focus-ring`, say.
  */
 @utility focus-ring {
 	outline: 3px solid var(--color-focus);

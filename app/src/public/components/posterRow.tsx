@@ -111,8 +111,8 @@ export function PosterRow({
 }
 
 /**
- * One of a row's arrows, the old site's: a small fuchsia-bordered square. Disabled, it stays
- * focusable, so a keyboard user pressing it to the row's end keeps their place.
+ * One of a row's arrows: a small fuchsia-bordered square. Disabled, it stays focusable, so a
+ * keyboard user pressing it to the row's end keeps their place.
  */
 function RowArrow({
 	label,

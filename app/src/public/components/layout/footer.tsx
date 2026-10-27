@@ -13,8 +13,8 @@ import { about, type Page, usefulLinks } from "./pages";
 const { phone, email, address } = contactDetails;
 
 /**
- * The old site's footer: boxes of useful links, the About pages and the shop's contact details, and
- * under them a bar with the logo, the bug-report link and buttons for the shop's social media.
+ * The footer: boxes of useful links, the About pages and the shop's contact details, and under them
+ * a bar with the logo, the bug-report link and buttons for the shop's social media.
  */
 export function Footer() {
 	return (

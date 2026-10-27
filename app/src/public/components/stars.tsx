@@ -5,7 +5,7 @@ const starEmpty = "star-empty";
 /**
  * The two star shapes every Star rating draws, defined once per page, which the root document
  * renders: a page of 48 ratings then carries two star paths rather than 240. They are Material
- * Design's star and star border, as the old site's were.
+ * Design's star and star border.
  */
 export function StarSymbols() {
 	return (

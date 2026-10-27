@@ -6,7 +6,7 @@ import { box } from "./box";
 import { useClosesOnEscape, useClosesOnNavigation } from "./menuClosing";
 import { navigation } from "./pages";
 
-/** The width at which the header shows its menus and the phone menu goes, the old site's. */
+/** The width at which the header shows its menus and the phone menu goes. */
 const wideWindow = "(min-width: 64rem)";
 
 /**

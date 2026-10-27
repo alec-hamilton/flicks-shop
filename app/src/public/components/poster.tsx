@@ -16,8 +16,8 @@ function tmdbPosterSrcSet(posterPath: string): string {
 }
 
 /**
- * A Title's poster from TMDB's image server, at a width it serves, or where it has none the old
- * site's "movie not found" picture in the same space, so a missing poster looks deliberate.
+ * A Title's poster from TMDB's image server, at a width it serves, or where it has none a "movie
+ * not found" picture in the same space, so a missing poster looks deliberate.
  */
 export function Poster({
 	name,

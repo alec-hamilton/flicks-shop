@@ -3,11 +3,11 @@ import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import { Select as SelectPrimitive } from "radix-ui";
 import type * as React from "react";
 
-// Radix's select in the public website's look, the old site's dropdown: a bordered box on layer2
-// with its chevron, opening a bordered list on layer2 under it, the option the keyboard or mouse is
-// on on the hover shade, where its text keeps 4.5:1, and the chosen one ticked. Radix draws the
-// list, where a browser's own select would open the system's menu, and gives it a select's keys.
-// Radix takes "" for nothing chosen, so no item's value can be "".
+// Radix's select in the public website's look: a bordered box on layer2 with its chevron, opening a
+// bordered list on layer2 under it, the option the keyboard or mouse is on on the hover shade,
+// where its text keeps 4.5:1, and the chosen one ticked. Radix draws the list, where a browser's
+// own select would open the system's menu, and gives it a select's keys. Radix takes "" for nothing
+// chosen, so no item's value can be "".
 
 function Select({
 	...props

@@ -2,7 +2,7 @@ import { cn } from "cn";
 import { Popover as PopoverPrimitive } from "radix-ui";
 import type * as React from "react";
 
-// Radix's popover in the public website's look, the old site's: a bordered panel on layer1.
+// Radix's popover in the public website's look: a bordered panel on layer1.
 
 function Popover({
 	...props

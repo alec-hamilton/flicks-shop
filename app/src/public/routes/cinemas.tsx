@@ -13,12 +13,10 @@ import { SectionPanel } from "../components/sectionPanel";
 import { cinemaBookingUrl, voucherUrl } from "../lib/shop";
 
 /**
- * The cinemas page, at its old address, with the old site's text, laid out as its page was: Jim'll
- * Paint It's illustration beside the opening, then each cinema in its panel, with its photo beside
- * it. Built in advance, as a file.
+ * The cinemas page, at its old address: Jim'll Paint It's illustration beside the opening, then
+ * each cinema in its panel, with its photo beside it. Built in advance, as a file.
  */
 export const Route = createFileRoute("/cinemas")({
-	// The old site's title and description.
 	head: () => ({
 		meta: [
 			{ title: "Cinemas at 20th Century Flicks - Book Your Film Experience" },

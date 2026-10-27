@@ -13,8 +13,8 @@ import type { Page } from "./pages";
 
 /**
  * One of the header's menus, Rentals or About: a button that shows its pages under it and hides
- * them again. It closes when a page opens, by one of its links or by Back, on Escape, and on a click
- * anywhere else. It leaves the page free to scroll and click while it's open, as the old one did.
+ * them again. It closes when a page opens, by one of its links or by Back, on Escape, and on a
+ * click anywhere else. It leaves the page free to scroll and click while it's open.
  */
 export function HeaderMenu({ name, links }: { name: string; links: Page[] }) {
 	const [open, setOpen] = useState(false);

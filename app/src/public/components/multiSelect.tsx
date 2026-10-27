@@ -18,9 +18,9 @@ import {
 
 /**
  * Some of a list's choices, such as the Categories browse filters by, which visitors pick from the
- * list or by typing a few letters of each, up to `max` of them, in the old site's look: a bordered
- * box on layer2 showing a bordered box for each one picked, whose × removes it, or Any Category,
- * say, while none are. It does what any multi-select does (`useMultiSelect`).
+ * list or by typing a few letters of each, up to `max` of them: a bordered box on layer2 showing a
+ * bordered box for each one picked, whose × removes it, or Any Category, say, while none are. It
+ * does what any multi-select does (`useMultiSelect`).
  */
 export function MultiSelect<Key extends string | number>({
 	label,
@@ -132,7 +132,7 @@ export function MultiSelect<Key extends string | number>({
 											onSelect={() => multiSelect.toggle(choice.key)}
 											className="cursor-pointer text-sm"
 										>
-											{/* The old site's tick box, filled while picked. */}
+											{/* A tick box, filled while picked. */}
 											<span
 												aria-hidden="true"
 												className={cn(

@@ -2,8 +2,8 @@ import { cn } from "cn";
 import type { ComponentProps } from "react";
 
 /**
- * A section of a page, in a lighter bordered panel inside the page's own, as the old site laid
- * out its sections. Its heading is among its children; how far apart sections sit is the page's.
+ * A section of a page, in a lighter bordered panel inside the page's own. Its heading is among its
+ * children; how far apart sections sit is the page's.
  */
 export function SectionPanel({
 	className,

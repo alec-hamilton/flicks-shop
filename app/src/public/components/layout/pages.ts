@@ -1,4 +1,4 @@
-/** The old site's pages, at their old addresses. */
+/** The site's pages, at their old addresses. */
 const pages = {
 	browse: { to: "/browse", name: "Browse" },
 	cinemas: { to: "/cinemas", name: "Cinemas" },
@@ -9,7 +9,7 @@ const pages = {
 	faqs: { to: "/about/faqs", name: "FAQs" },
 } as const;
 
-/** One of the old site's pages. */
+/** One of the site's pages. */
 export type Page = (typeof pages)[keyof typeof pages];
 
 /** The header's pages that are links of their own, not in a menu. */

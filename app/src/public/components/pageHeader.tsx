@@ -1,9 +1,8 @@
 import type { ReactNode } from "react";
 
 /**
- * A page's opening, as the old site's pages began: the heading, then the text and the buttons it
- * leads with across two-thirds of the width, with the image, if any, in the third beside them.
- * On phones the image goes under them.
+ * A page's opening: the heading, then the text and the buttons it leads with across two-thirds of
+ * the width, with the image, if any, in the third beside them. On phones the image goes under them.
  */
 export function PageHeader({
 	heading,

@@ -2,11 +2,11 @@ import { cn } from "cn";
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui";
 import type * as React from "react";
 
-// Radix's dropdown menu in the public website's look, the old site's header menus: a bordered
-// panel on the background under the button that opens it, the item the keyboard or mouse is on on
-// the hover shade, where its text keeps 4.5:1. Radix opens it on a click, closes it on a click
-// elsewhere, on Escape, handing the focus back to its button, and once an item is chosen, and
-// gives it a menu's keys.
+// Radix's dropdown menu in the public website's look, for the header's menus: a bordered panel on
+// the background under the button that opens it, the item the keyboard or mouse is on on the hover
+// shade, where its text keeps 4.5:1. Radix opens it on a click, closes it on a click elsewhere, on
+// Escape, handing the focus back to its button, and once an item is chosen, and gives it a menu's
+// keys.
 
 function DropdownMenu({
 	...props

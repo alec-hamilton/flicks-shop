@@ -21,7 +21,6 @@ export const Route = createFileRoute("/person/$personId")({
 		}
 		return person;
 	},
-	// The old site's title and description.
 	head: ({ loaderData: person }) =>
 		person
 			? {

@@ -12,9 +12,9 @@ import {
 export type Choice = { value: string; name: string };
 
 /**
- * One of a list's choices, such as the sort browse lists Titles in, as the old site's dropdown
- * under its label: a box showing the chosen one, opening the list in the site's look, which works
- * as a select does, with the arrow keys, typing to jump to a choice, Enter and Escape.
+ * One of a list's choices, such as the sort browse lists Titles in, as a dropdown under its label:
+ * a box showing the chosen one, opening the list in the site's look, which works as a select does,
+ * with the arrow keys, typing to jump to a choice, Enter and Escape.
  */
 export function Dropdown({
 	label,

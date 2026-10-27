@@ -3,8 +3,8 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 import type * as React from "react";
 import { BiX } from "react-icons/bi";
 
-// Radix's dialog in the public website's look, the old site's: a tall bordered panel on layer1 over
-// the darkened page, with the header's boxed close button at its top right.
+// Radix's dialog in the public website's look: a tall bordered panel on layer1 over the darkened
+// page, with the header's boxed close button at its top right.
 
 function Dialog({
 	...props
@@ -32,7 +32,7 @@ function DialogContent({
 			<DialogPrimitive.Content
 				data-slot="dialog-content"
 				className={cn(
-					// As tall as the old one even while it has little to show, and never taller than the window.
+					// Tall even while it has little to show, and never taller than the window.
 					"fixed top-1/2 left-1/2 z-50 flex max-h-[95dvh] min-h-[85dvh] w-[95%] -translate-1/2 flex-col gap-4 border bg-layer1 p-6 outline-hidden sm:max-w-2xl sm:p-8",
 					className,
 				)}

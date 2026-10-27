@@ -12,15 +12,13 @@ import { SectionPanel } from "../components/sectionPanel";
 import { topUpUrl } from "../lib/shop";
 
 /**
- * The rent-locally page, at its old address, with the old site's text, laid out as its page was:
- * the inside of the shop beside the opening, then the dropbox and prices in panels side by side.
- * Its prices also say what an Overdue fee comes to, which the old site's didn't, by back-catalogue
- * and new-Title terms' overdue rates. Built in advance, as a file, so a change to those rates or to
- * the most an Overdue fee comes to shows here at the next deploy. The old text's rental prices are
- * typed.
+ * The rent-locally page, at its old address: the inside of the shop beside the opening, then the
+ * dropbox and prices in panels side by side. Its prices also say what an Overdue fee comes to, by
+ * back-catalogue and new-Title terms' overdue rates. Built in advance, as a file, so a change to
+ * those rates or to the most an Overdue fee comes to shows here at the next deploy. Its rental
+ * prices are typed into the text.
  */
 export const Route = createFileRoute("/rentals/rent-locally")({
-	// The old site's title and description.
 	head: () => ({
 		meta: [
 			{ title: "Movie Rentals in Bristol at 20th Century Flicks" },

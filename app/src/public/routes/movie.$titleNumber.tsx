@@ -43,7 +43,6 @@ export const Route = createFileRoute("/movie/$titleNumber")({
 		}
 		return found.title;
 	},
-	// The old site's title and description.
 	head: ({ loaderData: title }) =>
 		title
 			? {
@@ -63,9 +62,9 @@ function TitlePage() {
 	const title = Route.useLoaderData();
 
 	return (
-		// The old site's layout: from md, the poster and its details in the left third and the text in
-		// the right two-thirds. The text comes first, so a phone shows the name and the stock before
-		// the poster, and a screen reader starts at the name.
+		// From md, the poster and its details in the left third and the text in the right two-thirds. The
+		// text comes first, so a phone shows the name and the stock before the poster, and a screen
+		// reader starts at the name.
 		<article className="grid gap-x-8 gap-y-6 md:grid-cols-3">
 			<div className="flex min-w-0 flex-col gap-4 md:col-span-2 md:col-start-2 md:row-start-1">
 				<header>
@@ -105,9 +104,9 @@ function TitlePage() {
 }
 
 /**
- * What the old site showed under the name: the stars, the Directors as large links, and the
- * Categories as bordered links, each with a quiet label, beside it or, on phones, over it. A Title
- * with no Director has no row for them.
+ * What shows under the name: the stars, the Directors as large links, and the Categories as
+ * bordered links, each with a quiet label, beside it or, on phones, over it. A Title with no
+ * Director has no row for them.
  */
 function Overview({ title }: { title: Title }) {
 	const { starRating, directors, categories } = title;
@@ -309,8 +308,8 @@ function Releases({ releases }: { releases: ReleaseOnPage[] }) {
 
 /**
  * How long a Title runs: one running time when its Releases agree, or one a line, each with the
- * Formats that run that long, as the old site showed them. A narrow panel wraps between Formats,
- * never inside one such as Blu-Ray.
+ * Formats that run that long. A narrow panel wraps between Formats, never inside one such as
+ * Blu-Ray.
  */
 function RunningTimes({ runningTimes }: { runningTimes: RunningTime[] }) {
 	return runningTimes.map(({ minutes, formats }) => (

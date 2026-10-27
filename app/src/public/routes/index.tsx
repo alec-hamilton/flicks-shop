@@ -8,15 +8,13 @@ import { cinemaBookingUrl, voucherUrl } from "../lib/shop";
 import { homePage } from "../server/home";
 
 /**
- * The home page, at its old address, laid out as the old site's: the welcome beside the Betty
- * Blue still, then the shop's news, its Featured item above a row of its Featured Titles, a row
- * of the Titles new to rent and its cinemas, each in a panel of its own. A section with nothing to
- * show is left out, so the page works with no News item or Featured item, which the old site's
- * didn't.
+ * The home page, at its old address: the welcome beside the Betty Blue still, then the shop's news,
+ * its Featured item above a row of its Featured Titles, a row of the Titles new to rent and its
+ * cinemas, each in a panel of its own. A section with nothing to show is left out, so the page
+ * works with no News item or Featured item.
  */
 export const Route = createFileRoute("/")({
 	loader: () => homePage(),
-	// The old site's title and description.
 	head: () => ({
 		meta: [
 			{ title: "20th Century Flicks - Tiny Cinemas & Movie Rentals" },
@@ -30,7 +28,6 @@ export const Route = createFileRoute("/")({
 	component: HomePage,
 });
 
-/** Each panel's margins above and below, which space the page's panels as the old site's. */
 const panelMargins = "my-4 md:my-6";
 
 function HomePage() {

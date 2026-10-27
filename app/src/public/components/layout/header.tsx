@@ -9,9 +9,9 @@ import { about, ownLinks, rentals } from "./pages";
 import { PhoneMenu } from "./phoneMenu";
 
 /**
- * The old site's header, kept at the top as the page scrolls: the logo box, then from 1024px wide
- * the boxed links, the Rentals and About menus and the Search button, and narrower than that a
- * search button and the phone menu's button.
+ * The header, kept at the top as the page scrolls: the logo box, then from 1024px wide the boxed
+ * links, the Rentals and About menus and the Search button, and narrower than that a search button
+ * and the phone menu's button.
  */
 export function Header({
 	phoneMenuOpen,

@@ -54,7 +54,6 @@ export const Route = createFileRoute("/browse")({
 		}
 		return page;
 	},
-	// The old site's title and description.
 	head: () => ({
 		meta: [
 			{ title: "Browse our Movie Collection - 20th Century Flicks" },
@@ -99,8 +98,8 @@ function BrowsePage() {
 		<>
 			<h1>Browse</h1>
 			{/*
-			 * The old site's row of boxes, from 768px, where there's room for what they show: below it,
-			 * each a row of its own, as wide as the page, where a long choice's name is cut short.
+			 * The boxes in a row from 768px, where there's room for what they show: below it, each a row of
+			 * its own, as wide as the page, where a long choice's name is cut short.
 			 */}
 			<div
 				className={cn(
@@ -145,7 +144,7 @@ function BrowsePage() {
 					}}
 					className={control}
 				/>
-				{/* The old site's lesser fuchsia button, the height of the boxes beside it. */}
+				{/* Clear filters, as tall as the boxes beside it. */}
 				{filtered ? (
 					<button
 						type="button"

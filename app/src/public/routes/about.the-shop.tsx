@@ -6,13 +6,11 @@ import { SectionPanel } from "../components/sectionPanel";
 import { ShopAddress } from "../components/shopAddress";
 
 /**
- * The shop's page, at its old address, with the old site's text: where it is, when it's open and
- * how to get in. Laid out as its page was: Jim'll Paint It's illustration beside the opening, then
- * the address and opening times in panels side by side, and access in a panel under them. Built in
- * advance, as a file.
+ * The shop's page, at its old address: where it is, when it's open and how to get in. Jim'll Paint
+ * It's illustration sits beside the opening, then the address and opening times in panels side by
+ * side, and access in a panel under them. Built in advance, as a file.
  */
 export const Route = createFileRoute("/about/the-shop")({
-	// The old site's title and description.
 	head: () => ({
 		meta: [
 			{ title: "Visit Our Movie Store - 20th Century Flicks in Bristol" },

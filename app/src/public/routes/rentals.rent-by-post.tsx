@@ -6,12 +6,10 @@ import { SectionPanel } from "../components/sectionPanel";
 import { postalTopUpUrl } from "../lib/shop";
 
 /**
- * The rent-by-post page, at its old address, with the old site's text, laid out as its page was:
- * Jim'll Paint It's illustration beside the opening, then the postal service and requests in panels
- * side by side. Built in advance, as a file.
+ * The rent-by-post page, at its old address: Jim'll Paint It's illustration beside the opening,
+ * then the postal service and requests in panels side by side. Built in advance, as a file.
  */
 export const Route = createFileRoute("/rentals/rent-by-post")({
-	// The old site's title and description.
 	head: () => ({
 		meta: [
 			{ title: "Movie Rentals by Post - 20th Century Flicks" },
