@@ -1,4 +1,6 @@
+import { cn } from "cn";
 import { useMultiSelect } from "#/shared/useMultiSelect";
+import { CheckIcon, ChevronIcon, XCircleIcon } from "./icons";
 import {
 	Command,
 	CommandEmpty,
@@ -16,9 +18,9 @@ import {
 
 /**
  * Some of a list's choices, such as the Categories browse filters by, which visitors pick from the
- * list or by typing a few letters of each, up to `max` of them: a box showing a button for each
- * one picked, which removes it, or Any Category, say, while none are. It does what any
- * multi-select does (`useMultiSelect`).
+ * list or by typing a few letters of each, up to `max` of them, in the old site's look: a bordered
+ * box on layer2 showing a bordered box for each one picked, whose × removes it, or Any Category,
+ * say, while none are. It does what any multi-select does (`useMultiSelect`).
  */
 export function MultiSelect<Key extends string | number>({
 	label,
@@ -27,6 +29,7 @@ export function MultiSelect<Key extends string | number>({
 	choices,
 	max,
 	onChange,
+	className,
 }: {
 	label: string;
 	/** What one choice is called, Category, as the box and search say. */
@@ -42,6 +45,8 @@ export function MultiSelect<Key extends string | number>({
 	/** The most that can be picked, if any. */
 	max?: number;
 	onChange: (picked: Key[]) => void;
+	/** For its label and box together. */
+	className?: string;
 }) {
 	const multiSelect = useMultiSelect({
 		noun,
@@ -52,30 +57,42 @@ export function MultiSelect<Key extends string | number>({
 	});
 
 	return (
-		<div className="flex flex-col">
-			<label htmlFor={multiSelect.trigger.id}>{label}</label>
+		<div className={cn("flex flex-col gap-1", className)}>
+			<label htmlFor={multiSelect.trigger.id} className="text-sm">
+				{label}
+			</label>
 			<Popover open={multiSelect.open} onOpenChange={multiSelect.onOpenChange}>
 				<PopoverAnchor asChild>
-					<div className="flex min-h-9 flex-wrap items-center gap-1 border p-1">
+					{/* The box takes its button's focus ring, as the box is what visitors see as the control. */}
+					<div className="flex min-h-10 flex-wrap items-center gap-1 border bg-layer2 p-1 has-[[data-slot=multi-select-trigger]:focus-visible]:outline-3 has-[[data-slot=multi-select-trigger]:focus-visible]:outline-focus has-[[data-slot=multi-select-trigger]:focus-visible]:outline-solid">
 						{picked.map((key) => (
 							<button
 								key={key}
 								type="button"
-								className="border px-2"
+								// On layer1, as chips on layer3 would read at under 4.5:1.
+								className="flex items-center gap-2 border bg-layer1 py-0.5 pr-1.5 pl-2.5 text-left text-xs font-semibold hover:bg-hover"
 								aria-label={`Remove ${multiSelect.name(key)}`}
 								onClick={() => multiSelect.remove(key)}
 							>
-								{multiSelect.name(key)} <span aria-hidden="true">×</span>
+								{multiSelect.name(key)}
+								<XCircleIcon className="size-4 shrink-0" />
 							</button>
 						))}
 						<PopoverTrigger asChild>
 							<button
 								{...multiSelect.trigger}
 								type="button"
-								className="flex min-w-40 flex-1 items-center justify-between gap-2 px-1 text-left"
+								data-slot="multi-select-trigger"
+								className={cn(
+									"flex h-8 flex-1 items-center justify-between gap-2 px-2 text-left text-sm outline-hidden",
+									// Room for Any Category, or else just its chevron beside the last one picked.
+									picked.length === 0 ? "min-w-24" : "min-w-9",
+								)}
 							>
-								<span>{picked.length === 0 ? `Any ${noun}` : null}</span>
-								<span aria-hidden="true">▾</span>
+								<span className="truncate">
+									{picked.length === 0 ? `Any ${noun}` : null}
+								</span>
+								<ChevronIcon className="size-5 shrink-0" />
 							</button>
 						</PopoverTrigger>
 					</div>
@@ -113,16 +130,24 @@ export function MultiSelect<Key extends string | number>({
 											keywords={[choice.name]}
 											disabled={multiSelect.full && !isPicked}
 											onSelect={() => multiSelect.toggle(choice.key)}
+											className="cursor-pointer text-sm"
 										>
-											<span aria-hidden="true" className="w-4 shrink-0">
-												{isPicked ? "✓" : null}
+											{/* The old site's tick box, filled while picked. */}
+											<span
+												aria-hidden="true"
+												className={cn(
+													"flex size-4 shrink-0 items-center justify-center border",
+													isPicked && "bg-foreground text-background",
+												)}
+											>
+												{isPicked ? <CheckIcon className="size-3.5" /> : null}
 											</span>
-											{choice.name}{" "}
-											{choice.count !== undefined && !isPicked ? (
-												<span className="text-gray-600">
-													({choice.count.toLocaleString("en-GB")})
-												</span>
-											) : null}
+											<span>
+												{choice.name}{" "}
+												{choice.count !== undefined && !isPicked
+													? `(${choice.count.toLocaleString("en-GB")})`
+													: null}
+											</span>
 											{isPicked ? (
 												<span className="sr-only">, picked</span>
 											) : null}

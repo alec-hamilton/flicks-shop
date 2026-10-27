@@ -89,6 +89,26 @@ export function ArrowRightIcon(props: IconProps) {
 	);
 }
 
+/** A picked choice's, in a dropdown or a multi-select's list. */
+export function CheckIcon(props: IconProps) {
+	return (
+		<LineGlyph {...props}>
+			<path d="M20 6 9 17l-5-5" />
+		</LineGlyph>
+	);
+}
+
+/** A picked Category's, removing it. */
+export function XCircleIcon(props: IconProps) {
+	return (
+		<LineGlyph {...props}>
+			<circle cx="12" cy="12" r="10" />
+			<path d="m15 9-6 6" />
+			<path d="m9 9 6 6" />
+		</LineGlyph>
+	);
+}
+
 export function BlueskyIcon(props: IconProps) {
 	return (
 		<Glyph {...props}>

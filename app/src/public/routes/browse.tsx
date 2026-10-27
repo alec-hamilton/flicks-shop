@@ -1,7 +1,11 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
+import { cn } from "cn";
 import { startTransition, useOptimistic } from "react";
+import { Dropdown } from "../components/dropdown";
+import { fuchsiaButton } from "../components/fuchsiaButton";
 import { MultiSelect } from "../components/multiSelect";
-import { TitleList } from "../components/titleList";
+import { PosterGrid } from "../components/posterGrid";
+import { SectionPanel } from "../components/sectionPanel";
 import {
 	type Browse,
 	type BrowseSort,
@@ -14,6 +18,7 @@ import {
 	maxCategories,
 	parseSort,
 } from "../lib/browse";
+import { chosenLanguage, languageChoices } from "../lib/languageChoices";
 import { browsePage } from "../server/browse";
 
 /** What each sort is called. */
@@ -85,10 +90,26 @@ function BrowsePage() {
 		browseTo(changedBrowse(browse, changes), { resetScroll: true });
 	}
 
+	const language = languageChoices(languages, browse.languageCode);
+	// Each control's label and box take a row of the controls' grid each, from 768px, so the boxes
+	// line up under their labels, Clear filters among them, however tall picked Categories make one.
+	const control = "md:row-span-2 md:grid md:grid-rows-subgrid";
+
 	return (
 		<>
-			<h1 className="text-3xl font-bold">Browse</h1>
-			<div className="mt-4 max-w-xl">
+			<h1>Browse</h1>
+			{/*
+			 * The old site's row of boxes, from 768px, where there's room for what they show: below it,
+			 * each a row of its own.
+			 */}
+			<div
+				className={cn(
+					"mt-4 grid gap-3 md:gap-x-2 md:gap-y-1",
+					filtered
+						? "md:grid-cols-[repeat(3,minmax(0,1fr))_auto]"
+						: "md:grid-cols-3",
+				)}
+			>
 				<MultiSelect
 					label="Categories"
 					noun="Category"
@@ -100,87 +121,68 @@ function BrowsePage() {
 					}))}
 					max={maxCategories}
 					onChange={(categoryIds) => change({ categoryIds })}
+					className={control}
 				/>
-			</div>
-			<div className="mt-4 flex flex-wrap items-end gap-4">
-				<label className="flex flex-col">
-					Language
-					<select
-						className="border p-1"
-						value={browse.languageCode ?? ""}
-						onChange={(event) =>
-							change({ languageCode: event.target.value || null })
+				<Dropdown
+					label="Language"
+					value={language.value}
+					choices={language.choices}
+					onChange={(value) => change({ languageCode: chosenLanguage(value) })}
+					className={control}
+				/>
+				<Dropdown
+					label="Sort by"
+					value={browse.sort}
+					choices={browseSorts.map((sort) => ({
+						value: sort,
+						name: sortNames[sort],
+					}))}
+					onChange={(value) => {
+						const sort = parseSort(value);
+						if (sort) {
+							change({ sort });
 						}
+					}}
+					className={control}
+				/>
+				{/* The old site's lesser fuchsia button, the height of the boxes beside it. */}
+				{filtered ? (
+					<button
+						type="button"
+						className="h-10 justify-self-start border border-fuchsia-400 bg-layer2 px-4 text-sm font-medium whitespace-nowrap text-fuchsia-400 hover:bg-hover-fuchsia md:col-start-4 md:row-start-2"
+						onClick={() => change({ categoryIds: [], languageCode: null })}
 					>
-						<option value="">Any Language</option>
-						{/* One with no publicly visible Title isn't offered, so has no name here. */}
-						{browse.languageCode !== null &&
-						!languages.some(({ code }) => code === browse.languageCode) ? (
-							<option value={browse.languageCode}>Unknown Language</option>
-						) : null}
-						{/* Each with how many it would give, and left out if none, unless it's chosen. */}
-						{languages
-							.filter(
-								({ code, titleCount }) =>
-									titleCount > 0 || code === browse.languageCode,
-							)
-							.map(({ code, name, titleCount }) => (
-								<option key={code} value={code}>
-									{`${name} (${titleCount.toLocaleString("en-GB")})`}
-								</option>
-							))}
-					</select>
-				</label>
-				<label className="flex flex-col">
-					Sort by
-					<select
-						className="border p-1"
-						value={browse.sort}
-						onChange={(event) => {
-							const sort = parseSort(event.target.value);
-							if (sort) {
-								change({ sort });
-							}
-						}}
-					>
-						{browseSorts.map((sort) => (
-							<option key={sort} value={sort}>
-								{sortNames[sort]}
-							</option>
-						))}
-					</select>
-				</label>
+						Clear filters
+					</button>
+				) : null}
 			</div>
-			{filtered ? (
-				<button
-					type="button"
-					className="mt-2 underline"
-					onClick={() => change({ categoryIds: [], languageCode: null })}
-				>
-					Clear filters
-				</button>
-			) : null}
-			<p className="mt-4">
-				Showing {titles.length.toLocaleString("en-GB")} of{" "}
-				{titleCount.toLocaleString("en-GB")}
-			</p>
 			{titleCount === 0 ? (
-				<p>
-					No movies match all of these filters. Try removing a Category, or
-					choosing Any Language.
-				</p>
+				<SectionPanel className="mt-4 md:mt-6">
+					<p>
+						No movies match all of these filters. Try removing a Category, or
+						choosing Any Language.
+					</p>
+				</SectionPanel>
 			) : (
 				<>
-					<TitleList titles={titles} />
+					<p className="mt-4 md:mt-6">
+						Showing {titles.length.toLocaleString("en-GB")} of{" "}
+						{titleCount.toLocaleString("en-GB")}
+					</p>
+					<PosterGrid titles={titles} className="mt-4" />
 					{/* Until the last batch is shown, or chosen. */}
 					{browse.page < lastBatch(titleCount) ? (
-						<button
-							type="button"
-							className="mt-4 border px-2"
-							onClick={() => browseTo(loadMore(browse), { resetScroll: false })}
-						>
-							Load more
-						</button>
+						<div className="mt-6 flex justify-center">
+							<button
+								type="button"
+								className={fuchsiaButton}
+								onClick={() =>
+									browseTo(loadMore(browse), { resetScroll: false })
+								}
+							>
+								Load more
+							</button>
+						</div>
 					) : null}
 				</>
 			)}
