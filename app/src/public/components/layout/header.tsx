@@ -30,7 +30,11 @@ export function Header({
 				<span className="hidden border-b px-1 text-xs xs:block">
 					Welcome to...
 				</span>
-				<span className="flex grow items-center justify-center px-4 py-2 font-logo whitespace-nowrap text-heading">
+				{/*
+				 * Narrower than 360px, as on a 320px phone, smaller, so the logo and the phone header's
+				 * two buttons still fit across the window.
+				 */}
+				<span className="flex grow items-center justify-center px-4 py-2 font-logo whitespace-nowrap text-heading max-[22.5rem]:px-2 max-[22.5rem]:text-sm/6">
 					20th Century Flicks
 				</span>
 			</Link>

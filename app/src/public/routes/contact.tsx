@@ -37,12 +37,32 @@ function ContactPage() {
 						<dt>{detail.name}</dt>
 						<dd className="text-end">
 							<a href={detail.href} className="underline">
-								{detail === address ? <ShopAddress /> : detail.text}
+								{detail === address ? (
+									<ShopAddress />
+								) : detail === email ? (
+									<EmailAddress />
+								) : (
+									detail.text
+								)}
 							</a>
 						</dd>
 					</div>
 				))}
 			</dl>
+		</>
+	);
+}
+
+/**
+ * The shop's email address, which may break after its @ where there's no room for it whole, as on
+ * a 320px phone, rather than run out of its panel.
+ */
+function EmailAddress() {
+	const [mailbox, domain] = email.text.split("@");
+	return (
+		<>
+			{mailbox}@<wbr />
+			{domain}
 		</>
 	);
 }
