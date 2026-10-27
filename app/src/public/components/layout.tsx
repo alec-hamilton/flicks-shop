@@ -31,7 +31,10 @@ const navigation = [
 
 const usefulLinks = [pages.browse, pages.cinemas, ...rentals];
 
-/** Every page: the site's header and navigation, the page, and its footer with the shop's details. */
+/**
+ * Every page: the site's header and navigation, the page in its bordered panel, and its footer
+ * with the shop's details.
+ */
 export function Layout({ children }: { children: ReactNode }) {
 	return (
 		<div className="flex min-h-dvh flex-col">
@@ -57,7 +60,11 @@ export function Layout({ children }: { children: ReactNode }) {
 					<Search />
 				</nav>
 			</header>
-			<main className="mx-auto w-full max-w-5xl grow p-4">{children}</main>
+			<main className="grow p-2 xs:p-4">
+				<div className="mx-auto max-w-page border bg-layer1 p-4 md:p-6">
+					{children}
+				</div>
+			</main>
 			<Footer />
 		</div>
 	);
