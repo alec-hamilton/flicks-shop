@@ -35,12 +35,18 @@ export const kino: SiteImage = {
 	height: 800,
 };
 
-/** The Videodrome, beside its section on the Cinemas page and the home page's Our cinemas. */
+/** The Videodrome, beside its section on the Cinemas page. */
 export const videodrome: SiteImage = {
 	src: videodromeFile,
 	alt: "Cinema auditorium in the theme of VHS",
 	width: 800,
 	height: 800,
+};
+
+/** The Videodrome beside the home page's Our cinemas, where the old site described it its own way. */
+export const videodromeOnHome: SiteImage = {
+	...videodrome,
+	alt: "Cinema auditorium in the style of VHS",
 };
 
 /** The inside of the shop, on Rent locally. */
