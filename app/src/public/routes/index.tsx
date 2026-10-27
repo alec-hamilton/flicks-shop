@@ -30,8 +30,8 @@ export const Route = createFileRoute("/")({
 	component: HomePage,
 });
 
-/** The space between the page's panels, as the old site's. */
-const between = "my-4 md:my-6";
+/** Each panel's margins above and below, which space the page's panels as the old site's. */
+const panelMargins = "my-4 md:my-6";
 
 function HomePage() {
 	const { news, featuredItem, featuredTitles, newToRent } =
@@ -52,7 +52,7 @@ function HomePage() {
 				</a>
 			</PageHeader>
 			{news ? (
-				<SectionPanel className={`${between} space-y-6`}>
+				<SectionPanel className={`${panelMargins} space-y-6`}>
 					<h2>News</h2>
 					<h3>{news.title}</h3>
 					<p>{news.content}</p>
@@ -69,14 +69,14 @@ function HomePage() {
 				<PosterRow
 					heading="Featured films"
 					titles={featuredTitles}
-					className={between}
+					className={panelMargins}
 				>
 					{featuredItem !== null ? (
 						<p className="pb-4 md:pb-6">{featuredItem}</p>
 					) : null}
 				</PosterRow>
 			) : featuredItem !== null ? (
-				<SectionPanel className={between}>
+				<SectionPanel className={panelMargins}>
 					<h2 className="pb-4 md:pb-6">Featured films</h2>
 					<p>{featuredItem}</p>
 				</SectionPanel>
@@ -85,7 +85,7 @@ function HomePage() {
 				<PosterRow
 					heading="New to rent"
 					titles={newToRent}
-					className={between}
+					className={panelMargins}
 				/>
 			) : null}
 			<SectionPanel className="mt-4 md:mt-6">

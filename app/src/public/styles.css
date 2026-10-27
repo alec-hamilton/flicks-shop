@@ -46,10 +46,11 @@
 
 /*
  * Body text gives at least 4.5:1 (WCAG AA) on the shades it sits on: the background 5.99, layer1
- * 5.48, layer2 4.57 and the hover shades 4.59. The old site's blue, at 47% lightness, gave 4.39 on
- * layer2, so it is raised to 48%. Body text stays off layer3, where it gives only 3.96: a
- * highlighted option or a chip sits on the hover shade, layer1 or layer2 instead. Headings and
- * fuchsia read on every shade, layer3 included (at least 6.78 and 5.03).
+ * 5.48, layer2 4.57 and hover 4.59. The old site's blue, at 47% lightness, gave 4.39 on layer2, so
+ * it is raised to 48%. Body text stays off layer3, where it gives only 3.96, and off hover-fuchsia,
+ * 3.88: a highlighted option or a chip sits on hover, layer1 or layer2 instead, and hover-fuchsia
+ * carries only fuchsia. Headings and fuchsia read on every shade, layer3 and hover-fuchsia
+ * included (at least 6.64 and 5.03).
  */
 @theme {
 	--color-background: hsl(0 0% 6%);
@@ -142,12 +143,18 @@
 		color: var(--color-foreground);
 	}
 
-	/*
-	 * The old site's focus ring, drawn as an outline rather than its box-shadow, so it sits beside a
-	 * button's offset shadow rather than replacing it, and shows in forced colours.
-	 */
 	:focus-visible {
-		outline: 3px solid var(--color-focus);
-		outline-offset: 0;
+		@apply focus-ring;
 	}
+}
+
+/*
+ * The old site's focus ring, drawn as an outline rather than its box-shadow, so it sits beside a
+ * button's offset shadow rather than replacing it, and shows in forced colours. Whatever has focus
+ * takes it, and a box that is what visitors see as a control takes it for the control inside it,
+ * as `focus-within:focus-ring`, say.
+ */
+@utility focus-ring {
+	outline: 3px solid var(--color-focus);
+	outline-offset: 0;
 }

@@ -14,7 +14,7 @@ export const browsePage = publicFn({ method: "GET" })
 			categoryIds: z.array(z.int32().min(1)).max(maxCategories),
 			languageCode: z.string().nullable(),
 			sort: z.enum(browseSorts),
-			page: z.int32().min(1),
+			batches: z.int32().min(1),
 		}),
 	)
 	.handler(({ data, context }) => catalogue.browsePage(context.db, data));

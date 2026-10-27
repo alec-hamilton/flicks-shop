@@ -59,7 +59,6 @@ export function PosterCard({
 			<Poster
 				name={title.name}
 				posterPath={title.posterPath}
-				width={342}
 				sizes={posterSizes}
 				loading={loading}
 				// The card's name says whose it is.

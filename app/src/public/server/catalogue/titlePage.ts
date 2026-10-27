@@ -1,6 +1,7 @@
 import type { NotNull } from "kysely";
 import { byRole, type RoleCredits } from "#/shared/credits";
 import { dayInBristol } from "#/shared/days";
+import { directorRole } from "#/shared/roles";
 import type { CatalogueDatabase } from "../connection";
 import { personName } from "./names";
 
@@ -65,9 +66,6 @@ export type Stock =
 	| { state: "onTheShelf"; onTheShelf: number; copies: number }
 	| { state: "dueBack"; dueDate: string }
 	| { state: "allOut" };
-
-/** The Director Role's ID: the old system's, which the clean catalogue keeps as its Roles' IDs. */
-const directorRole = 1;
 
 /**
  * What the Title page shows for a Title number: the publicly visible Title with it, or, for a

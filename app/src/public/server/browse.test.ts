@@ -409,11 +409,11 @@ describe("browse's batches", () => {
 	test.each<[number, number[]]>([
 		[1, range(1001, 1048)],
 		[2, range(1001, 1049)],
-	])("batch %i lists them from the first through its end, 48 to a batch, counting all of them", async (page, titleNumbers) => {
+	])("batch %i lists them from the first through its end, 48 to a batch, counting all of them", async (batches, titleNumbers) => {
 		const shop = await shopOf49();
 
 		const { titleCount, titles } = await shop.callAsVisitor(() =>
-			browsePage({ data: browsing({ page }) }),
+			browsePage({ data: browsing({ batches }) }),
 		);
 
 		expect(titleCount).toBe(49);
@@ -425,7 +425,7 @@ describe("browse's batches", () => {
 
 		expect(
 			await shop.callAsVisitor(() =>
-				browsePage({ data: browsing({ page: 3 }) }),
+				browsePage({ data: browsing({ batches: 3 }) }),
 			),
 		).toEqual(expect.objectContaining({ titleCount: 49, titles: [] }));
 	});

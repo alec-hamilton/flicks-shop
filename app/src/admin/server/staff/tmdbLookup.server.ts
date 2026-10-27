@@ -1,5 +1,6 @@
 import { sql, type Transaction } from "kysely";
 import type { TmdbMatch } from "#/admin/lib/titleDetails";
+import { directorRole } from "#/shared/roles";
 import type { DB } from "../database.gen";
 import {
 	type TmdbClient,
@@ -325,8 +326,7 @@ function eachOnce(names: string[]): string[] {
 	return once;
 }
 
-/** The Roles the TMDB lookup credits people in, by the old system's Role IDs. */
-const directorRole = 1;
+/** The Star Role's ID, the old system's: the TMDB lookup credits people as Stars and Directors. */
 const starRole = 2;
 
 /**

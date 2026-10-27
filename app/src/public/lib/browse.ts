@@ -31,8 +31,8 @@ export type Browse = {
 	/** A Language by code, which must be one of a Title's Languages, or null for any. */
 	languageCode: string | null;
 	sort: BrowseSort;
-	/** How many batches are shown, from 1. */
-	page: number;
+	/** How many batches are shown, from 1: the address calls it `page`. */
+	batches: number;
 };
 
 /** What browse shows with nothing chosen. */
@@ -40,16 +40,25 @@ export const defaultBrowse: Browse = {
 	categoryIds: [],
 	languageCode: null,
 	sort: "newest",
-	page: 1,
+	batches: 1,
 };
 
 /**
  * What a browse address's query parameters browse, read as nearly as they can be: Categories
  * de-duplicated, the first 5 kept and sorted, and the first of any other parameter that browse
- * knows, the default for none. A Category id or page is a whole number from 1, leading zeros and
- * all. Any other parameter is ignored, the old page size, `perPage`, among them.
+ * knows, the default for none. A Category id, page or page size is a whole number from 1, leading
+ * zeros and all. Any other parameter is ignored. The old site's page size, `perPage`, is read only
+ * to turn its page into the batches that reach the old page's first Title, so an old link never
+ * gives not found where its page had Titles.
  */
 export function browseFrom(params: Record<string, unknown>): Browse {
+	const page =
+		valuesOf(params.page)
+			.map(wholeNumberFrom1)
+			.find((page) => page !== null) ?? defaultBrowse.batches;
+	const oldPageSize = valuesOf(params.perPage)
+		.map(wholeNumberFrom1)
+		.find((size) => size !== null);
 	return {
 		categoryIds: [
 			...new Set(
@@ -67,10 +76,13 @@ export function browseFrom(params: Record<string, unknown>): Browse {
 			valuesOf(params.sort)
 				.map(parseSort)
 				.find((sort) => sort !== null) ?? defaultBrowse.sort,
-		page:
-			valuesOf(params.page)
-				.map(wholeNumberFrom1)
-				.find((page) => page !== null) ?? defaultBrowse.page,
+		batches:
+			oldPageSize === undefined
+				? page
+				: Math.min(
+						largestInteger,
+						Math.ceil(((page - 1) * oldPageSize + 1) / batchSize),
+					),
 	};
 }
 
@@ -87,6 +99,7 @@ export type BrowseParams = {
 	category?: string[];
 	language?: string;
 	sort?: BrowseSort;
+	/** How many batches are shown. */
 	page?: string;
 };
 
@@ -102,8 +115,8 @@ export function browseParams(browse: Browse): BrowseParams {
 	if (browse.sort !== defaultBrowse.sort) {
 		params.sort = browse.sort;
 	}
-	if (browse.page !== defaultBrowse.page) {
-		params.page = String(browse.page);
+	if (browse.batches !== defaultBrowse.batches) {
+		params.page = String(browse.batches);
 	}
 	return params;
 }
@@ -125,16 +138,16 @@ export function browseRedirect(searchStr: string): string | null {
  */
 export function changedBrowse(
 	browse: Browse,
-	changes: Partial<Omit<Browse, "page">>,
+	changes: Partial<Omit<Browse, "batches">>,
 ): Browse {
 	return browseFrom(
-		browseParams({ ...browse, ...changes, page: defaultBrowse.page }),
+		browseParams({ ...browse, ...changes, batches: defaultBrowse.batches }),
 	);
 }
 
 /** Browse with Load more pressed: the next batch shown too. */
 export function loadMore(browse: Browse): Browse {
-	return { ...browse, page: browse.page + 1 };
+	return { ...browse, batches: browse.batches + 1 };
 }
 
 /**
@@ -148,7 +161,7 @@ export function lastBatch(titleCount: number): number {
 /** The most Categories browse filters by at once. */
 export const maxCategories = 5;
 
-/** The largest number a Category id or page can be, as Postgres stores an integer. */
+/** The largest number a Category id, page or page size can be, as Postgres stores an integer. */
 const largestInteger = 2_147_483_647;
 
 /** A parameter's values, as the public router reads them: none, one, or several. */

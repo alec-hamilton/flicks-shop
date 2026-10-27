@@ -1,8 +1,8 @@
-/** A Language browse filters by, with how many Titles would match were it the one chosen. */
-type Language = { code: string; name: string; titleCount: number };
+import type { Choice } from "../components/dropdown";
+import type { BrowsePage } from "../server/catalogue";
 
-/** A choice in a dropdown: its value, as the dropdown holds it, and its name, as visitors read it. */
-export type Choice = { value: string; name: string };
+/** A Language browse filters by, with how many Titles would match were it the one chosen. */
+type Language = BrowsePage["languages"][number];
 
 /**
  * What any Language is held as, and what a Language's code is held after, so none is held as any,

@@ -83,7 +83,7 @@ export async function homePage(db: CatalogueDatabase): Promise<HomePage> {
 		newToRent: await browsedTitles(
 			db,
 			{ categoryIds: [], languageCode: null, sort: "newest" },
-			{ limit: newToRentCount, offset: 0 },
+			{ limit: newToRentCount },
 		),
 	};
 }

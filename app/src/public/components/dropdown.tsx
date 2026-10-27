@@ -8,6 +8,9 @@ import {
 	SelectValue,
 } from "./ui/select";
 
+/** A choice in a dropdown: its value, as the dropdown holds it, and its name, as visitors read it. */
+export type Choice = { value: string; name: string };
+
 /**
  * One of a list's choices, such as the sort browse lists Titles in, as the old site's dropdown
  * under its label: a box showing the chosen one, opening the list in the site's look, which works
@@ -24,7 +27,7 @@ export function Dropdown({
 	/** The chosen one's value, one of the choices'. */
 	value: string;
 	/** Each by its value, which can't be "", with its name as visitors read it, in the list's order. */
-	choices: { value: string; name: string }[];
+	choices: Choice[];
 	onChange: (value: string) => void;
 	/** For its label and box together. */
 	className?: string;

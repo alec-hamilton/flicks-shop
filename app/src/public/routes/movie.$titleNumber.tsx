@@ -97,7 +97,7 @@ function TitlePage() {
 			 * under the poster. Its children fill their space, the poster included.
 			 */}
 			<div className="grid grid-cols-2 self-start border *:w-full md:col-start-1 md:row-start-1 md:flex md:flex-col">
-				<Poster name={title.name} posterPath={title.posterPath} width={342} />
+				<Poster name={title.name} posterPath={title.posterPath} />
 				<Details title={title} />
 			</div>
 		</article>
@@ -117,20 +117,20 @@ function Overview({ title }: { title: Title }) {
 	return (
 		<dl className="flex flex-col gap-3 sm:grid sm:grid-cols-[max-content_minmax(0,1fr)] sm:gap-x-4">
 			{starRating ? (
-				<Fact label="Star rating">
+				<OverviewRow label="Star rating">
 					<Stars stars={starRating} />
-				</Fact>
+				</OverviewRow>
 			) : null}
 			{directors.length > 0 ? (
-				<Fact label="Directed by">
+				<OverviewRow label="Directed by">
 					<PeopleLinks
 						people={directors}
 						className="text-xl font-bold text-heading"
 					/>
-				</Fact>
+				</OverviewRow>
 			) : null}
 			{categories.length > 0 ? (
-				<Fact label="Categories">
+				<OverviewRow label="Categories">
 					<ul className="flex flex-wrap gap-2">
 						{categories.map(({ id, name }) => (
 							<li key={id}>
@@ -143,7 +143,7 @@ function Overview({ title }: { title: Title }) {
 							</li>
 						))}
 					</ul>
-				</Fact>
+				</OverviewRow>
 			) : null}
 		</dl>
 	);
@@ -153,7 +153,13 @@ function Overview({ title }: { title: Title }) {
  * A row of the overview: from sm the labels line up in a column of their own, spaced as the
  * overview spaces them.
  */
-function Fact({ label, children }: { label: string; children: ReactNode }) {
+function OverviewRow({
+	label,
+	children,
+}: {
+	label: string;
+	children: ReactNode;
+}) {
 	return (
 		<div className="flex flex-col max-sm:gap-1 sm:col-span-2 sm:grid sm:grid-cols-subgrid sm:items-baseline">
 			<dt className="text-sm">{label}</dt>
@@ -166,26 +172,26 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 function Details({ title }: { title: Title }) {
 	return (
 		<dl className="flex flex-col gap-y-4 p-4 max-md:border-l md:border-t">
-			<Detail label="Title number">{title.titleNumber}</Detail>
+			<DetailsRow label="Title number">{title.titleNumber}</DetailsRow>
 			{title.certificate ? (
-				<Detail label="Certificate">{title.certificate}</Detail>
+				<DetailsRow label="Certificate">{title.certificate}</DetailsRow>
 			) : null}
 			{title.runningTimes.length > 0 ? (
-				<Detail label="Running time">
+				<DetailsRow label="Running time">
 					<RunningTimes runningTimes={title.runningTimes} />
-				</Detail>
+				</DetailsRow>
 			) : null}
 			{title.countries.length > 0 ? (
-				<Detail label="Countries">
+				<DetailsRow label="Countries">
 					{title.countries.map((country) => (
 						<span key={country} className="block">
 							{country}
 						</span>
 					))}
-				</Detail>
+				</DetailsRow>
 			) : null}
 			{title.languages.length > 0 ? (
-				<Detail label="Language">
+				<DetailsRow label="Language">
 					{title.languages.map(({ code, name }) => (
 						<BrowseLink
 							key={code}
@@ -196,18 +202,24 @@ function Details({ title }: { title: Title }) {
 							{name}
 						</BrowseLink>
 					))}
-				</Detail>
+				</DetailsRow>
 			) : null}
-			<Detail label="Rented">
+			<DetailsRow label="Rented">
 				{title.allTimeRentalCount.toLocaleString("en-GB")}{" "}
 				{title.allTimeRentalCount === 1 ? "time" : "times"}
-			</Detail>
+			</DetailsRow>
 		</dl>
 	);
 }
 
 /** A row of the details panel. A value too wide to sit beside its label goes under it. */
-function Detail({ label, children }: { label: string; children: ReactNode }) {
+function DetailsRow({
+	label,
+	children,
+}: {
+	label: string;
+	children: ReactNode;
+}) {
 	return (
 		<div className="flex flex-wrap justify-between gap-x-2">
 			<dt className="text-sm font-bold text-heading">{label}</dt>
@@ -261,7 +273,7 @@ function BrowseLink({
  * The Releases a visitor can rent, a row each with its terms and whether a Copy is On the shelf
  * now, in a panel of its own near the top, so a visitor sees at once whether they can rent it today.
  * The columns line up from row to row; in a narrow panel, as on phones, the stock goes under the
- * terms.
+ * terms. The columns have no headings on screen, but a screen reader still hears what each holds.
  */
 function Releases({ releases }: { releases: ReleaseOnPage[] }) {
 	return (
@@ -273,14 +285,19 @@ function Releases({ releases }: { releases: ReleaseOnPage[] }) {
 						key={release.formatCode}
 						className="col-span-full grid grid-cols-subgrid border-t border-foreground/40 py-2 first:border-t-0"
 					>
-						<dt className="font-bold text-heading">{release.format}</dt>
+						<dt className="font-bold text-heading">
+							<span className="sr-only">Format: </span>
+							{release.format}
+						</dt>
 						<dd>
+							<span className="sr-only">Price and loan period: </span>
 							{release.rentalPricePence === null
 								? null
 								: `${formatPence(release.rentalPricePence)} for `}
 							{formatDays(release.loanPeriodDays)}
 						</dd>
 						<dd className="col-start-2 @lg:col-start-3">
+							<span className="sr-only">On the shelf: </span>
 							<StockText stock={release.stock} />
 						</dd>
 					</div>

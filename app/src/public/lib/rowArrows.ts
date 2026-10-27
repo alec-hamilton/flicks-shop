@@ -1,5 +1,5 @@
 /** Where a sideways row is scrolled to, in CSS pixels, as its scrolling element reports it. */
-export type RowScroll = {
+type RowScroll = {
 	scrollLeft: number;
 	clientWidth: number;
 	scrollWidth: number;

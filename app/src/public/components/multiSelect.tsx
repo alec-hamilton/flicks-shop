@@ -64,7 +64,7 @@ export function MultiSelect<Key extends string | number>({
 			<Popover open={multiSelect.open} onOpenChange={multiSelect.onOpenChange}>
 				<PopoverAnchor asChild>
 					{/* The box takes its button's focus ring, as the box is what visitors see as the control. */}
-					<div className="flex min-h-10 flex-wrap items-center gap-1 border bg-layer2 p-1 has-[[data-slot=multi-select-trigger]:focus-visible]:outline-3 has-[[data-slot=multi-select-trigger]:focus-visible]:outline-focus has-[[data-slot=multi-select-trigger]:focus-visible]:outline-solid">
+					<div className="flex min-h-10 flex-wrap items-center gap-1 border bg-layer2 p-1 has-[[data-slot=multi-select-trigger]:focus-visible]:focus-ring">
 						{picked.map((key) => (
 							<button
 								key={key}
