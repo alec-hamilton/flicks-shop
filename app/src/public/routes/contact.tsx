@@ -3,8 +3,9 @@ import { ShopAddress } from "../components/shopAddress";
 import { contactDetails } from "../lib/shop";
 
 /**
- * The contact page, at its old address, with the old site's text: each way to reach the shop.
- * Built in advance, as a file.
+ * The contact page, at its old address, with the old site's text, laid out as its page was: each
+ * way to reach the shop on a line of its own, its name on the left and its link on the right, with
+ * a faint rule under each. Built in advance, as a file.
  */
 export const Route = createFileRoute("/contact")({
 	// The old site's title and description.
@@ -26,12 +27,15 @@ const { phone, textMessage, email, address, what3words } = contactDetails;
 function ContactPage() {
 	return (
 		<>
-			<h1 className="text-3xl font-bold">Contact us</h1>
-			<dl className="mt-4 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2">
+			<h1>Contact us</h1>
+			<dl className="mt-6 flex flex-col gap-4 text-sm sm:text-base">
 				{[phone, textMessage, email, address, what3words].map((detail) => (
-					<div key={detail.name} className="contents">
+					<div
+						key={detail.name}
+						className="flex justify-between gap-4 border-foreground/40 border-b pb-4"
+					>
 						<dt>{detail.name}</dt>
-						<dd>
+						<dd className="text-end">
 							<a href={detail.href} className="underline">
 								{detail === address ? <ShopAddress /> : detail.text}
 							</a>
