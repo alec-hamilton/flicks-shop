@@ -1,5 +1,5 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactElement, type ReactNode, useEffect, useState } from "react";
 import { longestSearch, searchQuery } from "../lib/searchQuery";
 import type { FoundPerson, FoundTitle } from "../server/catalogue";
 import { searchCatalogue } from "../server/search";
@@ -17,11 +17,12 @@ import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "./ui/dialog";
 const pause = 200;
 
 /**
- * The header's search: a button that opens a dialog, where what the visitor types finds Titles and
- * People as they type, each a link to its page. Enter follows the one highlighted, and the dialog
- * closes once a page opens.
+ * The header's search: the button it's given opens a dialog, where what the visitor types finds
+ * Titles and People as they type, each a link to its page. Enter follows the one highlighted, and
+ * the dialog closes once a page opens. Given its button, so the header can draw one for wide
+ * windows and another for narrow ones, each taking the focus back when the dialog closes.
  */
-export function Search() {
+export function Search({ children }: { children: ReactElement }) {
 	const [open, setOpen] = useState(false);
 	const href = useRouterState({ select: (state) => state.location.href });
 
@@ -32,13 +33,9 @@ export function Search() {
 
 	return (
 		<Dialog open={open} onOpenChange={setOpen}>
-			<DialogTrigger asChild>
-				<button type="button" className="underline">
-					Search
-				</button>
-			</DialogTrigger>
+			<DialogTrigger asChild>{children}</DialogTrigger>
 			<DialogContent aria-describedby={undefined}>
-				<DialogTitle className="sr-only">Search</DialogTitle>
+				<DialogTitle>Search</DialogTitle>
 				<SearchBox />
 			</DialogContent>
 		</Dialog>
@@ -51,15 +48,15 @@ function SearchBox() {
 	const results = useCatalogueSearch(typed);
 
 	return (
-		// Found by the server, so cmdk filters none of them out.
-		<Command shouldFilter={false} label="Search" className="pr-8">
+		// Found by the server, so cmdk filters none of them out. What it finds scrolls in the dialog.
+		<Command shouldFilter={false} label="Search" className="min-h-0 flex-1">
 			<CommandInput
 				value={typed}
 				onValueChange={setTyped}
 				maxLength={longestSearch}
 				placeholder="Search for a movie or a person"
 			/>
-			<CommandList>
+			<CommandList className="mt-2 max-h-none min-h-0 flex-1">
 				{results.state === "failed" ? (
 					<CommandEmpty>
 						Search isn't working just now. Try again in a moment.
@@ -81,9 +78,7 @@ function SearchBox() {
 										{title.name}
 										{title.yearMade ? ` (${title.yearMade})` : null}
 										{title.secondTitle ? (
-											<span className="block text-sm text-gray-600">
-												{title.secondTitle}
-											</span>
+											<span className="block text-sm">{title.secondTitle}</span>
 										) : null}
 									</ResultItem>
 								))}
@@ -139,7 +134,7 @@ function ResultItem({
 			<Link
 				{...link}
 				tabIndex={-1}
-				className="block flex-1"
+				className="block flex-1 underline"
 				onClick={(event) => event.stopPropagation()}
 			>
 				{children}
