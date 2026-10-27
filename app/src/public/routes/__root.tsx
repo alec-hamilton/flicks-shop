@@ -53,8 +53,8 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 function NotFound() {
 	return (
 		<>
-			<h1 className="text-2xl font-bold">Page not found</h1>
-			<p>There's nothing at this address.</p>
+			<h1>Page not found</h1>
+			<p className="mt-4">There's nothing at this address.</p>
 		</>
 	);
 }
