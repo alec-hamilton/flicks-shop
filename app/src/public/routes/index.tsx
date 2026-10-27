@@ -1,5 +1,7 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { PageHeader } from "../components/pageHeader";
 import { TitleList } from "../components/titleList";
+import { cinemaBookingUrl, voucherUrl } from "../lib/shop";
 import { homePage } from "../server/home";
 
 /**
@@ -30,22 +32,17 @@ function HomePage() {
 
 	return (
 		<>
-			<h1 className="text-3xl font-bold">Welcome to 20th Century Flicks</h1>
-			<p className="mt-4">
-				We are the longest running video shop in this world. Serving Bristol and
-				beyond with movies since 1982.
-			</p>
-			<p className="mt-4 flex gap-4">
-				<a href="https://20thcenturyflicks.as.me" className="border px-2">
+			<PageHeader
+				heading="Welcome to 20th Century Flicks"
+				text="We are the longest running video shop in this world. Serving Bristol and beyond with movies since 1982."
+			>
+				<a href={cinemaBookingUrl} className="border px-2">
 					Book a cinema
 				</a>
-				<a
-					href="https://giftup.app/place-order/00268be0-ee11-4dff-acf0-4db8964134ab?platform=hosted"
-					className="border px-2"
-				>
+				<a href={voucherUrl} className="border px-2">
 					Buy a voucher
 				</a>
-			</p>
+			</PageHeader>
 			{news ? (
 				<section className="mt-8 space-y-4">
 					<h2 className="text-2xl font-bold">News</h2>
@@ -84,10 +81,9 @@ function HomePage() {
 					slots are for up to 2 hours and includes a movie of your choice.
 				</p>
 				<p>
-					{/* A plain link, as the router can't check a link to a page not built yet. */}
-					<a href="/cinemas" className="border px-2">
+					<Link to="/cinemas" className="border px-2">
 						Find out more
-					</a>
+					</Link>
 				</p>
 			</section>
 		</>
