@@ -114,7 +114,7 @@ describe("a Title's page", () => {
 		});
 	});
 
-	test("shows who's credited on it by Role, in the order the Roles are numbered, each in billing order", async () => {
+	test("gives its Directors apart, in billing order, and the others credited by Role, in the order the Roles are numbered, each in billing order", async () => {
 		const shop = await testShop();
 		const title = await shop.title({ title_number: 1234 });
 		await shop.copy({ title });
@@ -124,11 +124,16 @@ describe("a Title's page", () => {
 			surname: "COTTEN",
 		});
 		const reed = await shop.person({ forenames: "CAROL", surname: "REED" });
+		const korda = await shop.person({
+			forenames: "ALEXANDER",
+			surname: "KORDA",
+		});
 		const greene = await shop.person({
 			forenames: "GRAHAM",
 			surname: "GREENE",
 		});
 		await shop.credit(title, greene, { role_id: 8, billing_order: 1 });
+		await shop.credit(title, korda, { role_id: 1, billing_order: 2 });
 		await shop.credit(title, welles, { role_id: 2, billing_order: 2 });
 		await shop.credit(title, cotten, { role_id: 2, billing_order: 1 });
 		await shop.credit(title, reed, { role_id: 1, billing_order: 1 });
@@ -139,11 +144,11 @@ describe("a Title's page", () => {
 			),
 		).toEqual({
 			title: expect.objectContaining({
+				directors: [
+					{ personId: reed.id, name: "CAROL REED" },
+					{ personId: korda.id, name: "ALEXANDER KORDA" },
+				],
 				credits: [
-					{
-						role: "Directed by",
-						people: [{ personId: reed.id, name: "CAROL REED" }],
-					},
 					{
 						role: "Starring",
 						people: [
@@ -154,6 +159,30 @@ describe("a Title's page", () => {
 					{
 						role: "Screenplay",
 						people: [{ personId: greene.id, name: "GRAHAM GREENE" }],
+					},
+				],
+			}),
+		});
+	});
+
+	test("has no Directors for a Title with none credited", async () => {
+		const shop = await testShop();
+		const title = await shop.title({ title_number: 1234 });
+		await shop.copy({ title });
+		const welles = await shop.person({ forenames: "ORSON", surname: "WELLES" });
+		await shop.credit(title, welles, { role_id: 2 });
+
+		expect(
+			await shop.callAsVisitor(() =>
+				titlePage({ data: { titleNumber: 1234 } }),
+			),
+		).toEqual({
+			title: expect.objectContaining({
+				directors: [],
+				credits: [
+					{
+						role: "Starring",
+						people: [{ personId: welles.id, name: "ORSON WELLES" }],
 					},
 				],
 			}),
