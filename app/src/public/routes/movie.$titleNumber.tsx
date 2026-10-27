@@ -90,6 +90,14 @@ function TitlePage() {
 							</dd>
 						</>
 					) : null}
+					{title.directors.length > 0 ? (
+						<>
+							<dt>Directed by</dt>
+							<dd>
+								<PeopleLinks people={title.directors} />
+							</dd>
+						</>
+					) : null}
 					{title.categories.length > 0 ? (
 						<>
 							<dt>Categories</dt>
@@ -134,23 +142,34 @@ function TitlePage() {
 				{title.credits.map(({ role, people }) => (
 					<section key={role ?? "credited"}>
 						<h2 className="font-bold">{role ?? "Also credited"}</h2>
-						<ul className="flex flex-wrap gap-x-4">
-							{people.map(({ personId, name }) => (
-								<li key={personId}>
-									<Link
-										to="/person/$personId"
-										params={{ personId: String(personId) }}
-										className="underline"
-									>
-										{name}
-									</Link>
-								</li>
-							))}
-						</ul>
+						<PeopleLinks people={people} />
 					</section>
 				))}
 			</div>
 		</article>
+	);
+}
+
+/** Links to the pages of People credited in one Role, in billing order. */
+function PeopleLinks({
+	people,
+}: {
+	people: { personId: number; name: string }[];
+}) {
+	return (
+		<ul className="flex flex-wrap gap-x-4">
+			{people.map(({ personId, name }) => (
+				<li key={personId}>
+					<Link
+						to="/person/$personId"
+						params={{ personId: String(personId) }}
+						className="underline"
+					>
+						{name}
+					</Link>
+				</li>
+			))}
+		</ul>
 	);
 }
 
