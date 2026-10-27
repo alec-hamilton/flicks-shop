@@ -13,20 +13,10 @@ import { PhoneMenu } from "./phoneMenu";
  * links, the Rentals and About menus and the Search button, and narrower than that a search button
  * and the phone menu's button.
  */
-export function Header({
-	phoneMenuOpen,
-	setPhoneMenuOpen,
-}: {
-	phoneMenuOpen: boolean;
-	setPhoneMenuOpen: (open: boolean) => void;
-}) {
+export function Header() {
 	return (
 		<header className="sticky top-0 z-40 flex justify-between border-b-2 bg-background p-2 xs:p-4 lg:justify-start">
-			<Link
-				to="/"
-				inert={phoneMenuOpen}
-				className={cn(box, "flex-col items-stretch")}
-			>
+			<Link to="/" className={cn(box, "flex-col items-stretch")}>
 				<span className="hidden border-b px-1 text-xs xs:block">
 					Welcome to...
 				</span>
@@ -63,7 +53,7 @@ export function Header({
 					Search
 				</button>
 			</Search>
-			<PhoneMenu open={phoneMenuOpen} setOpen={setPhoneMenuOpen} />
+			<PhoneMenu />
 		</header>
 	);
 }
