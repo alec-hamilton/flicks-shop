@@ -11,8 +11,15 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as BrowseRouteImport } from './routes/browse'
+import { Route as CinemasRouteImport } from './routes/cinemas'
+import { Route as ContactRouteImport } from './routes/contact'
+import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
+import { Route as AboutFaqsRouteImport } from './routes/about.faqs'
+import { Route as AboutTheShopRouteImport } from './routes/about.the-shop'
 import { Route as MovieTitleNumberRouteImport } from './routes/movie.$titleNumber'
 import { Route as PersonPersonIdRouteImport } from './routes/person.$personId'
+import { Route as RentalsRentByPostRouteImport } from './routes/rentals.rent-by-post'
+import { Route as RentalsRentLocallyRouteImport } from './routes/rentals.rent-locally'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -22,6 +29,31 @@ const IndexRoute = IndexRouteImport.update({
 const BrowseRoute = BrowseRouteImport.update({
   id: '/browse',
   path: '/browse',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CinemasRoute = CinemasRouteImport.update({
+  id: '/cinemas',
+  path: '/cinemas',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ContactRoute = ContactRouteImport.update({
+  id: '/contact',
+  path: '/contact',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RobotsDottxtRoute = RobotsDottxtRouteImport.update({
+  id: '/robots.txt',
+  path: '/robots.txt',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AboutFaqsRoute = AboutFaqsRouteImport.update({
+  id: '/about/faqs',
+  path: '/about/faqs',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AboutTheShopRoute = AboutTheShopRouteImport.update({
+  id: '/about/the-shop',
+  path: '/about/the-shop',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MovieTitleNumberRoute = MovieTitleNumberRouteImport.update({
@@ -34,39 +66,111 @@ const PersonPersonIdRoute = PersonPersonIdRouteImport.update({
   path: '/person/$personId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RentalsRentByPostRoute = RentalsRentByPostRouteImport.update({
+  id: '/rentals/rent-by-post',
+  path: '/rentals/rent-by-post',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RentalsRentLocallyRoute = RentalsRentLocallyRouteImport.update({
+  id: '/rentals/rent-locally',
+  path: '/rentals/rent-locally',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/browse': typeof BrowseRoute
+  '/cinemas': typeof CinemasRoute
+  '/contact': typeof ContactRoute
+  '/robots.txt': typeof RobotsDottxtRoute
+  '/about/faqs': typeof AboutFaqsRoute
+  '/about/the-shop': typeof AboutTheShopRoute
   '/movie/$titleNumber': typeof MovieTitleNumberRoute
   '/person/$personId': typeof PersonPersonIdRoute
+  '/rentals/rent-by-post': typeof RentalsRentByPostRoute
+  '/rentals/rent-locally': typeof RentalsRentLocallyRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/browse': typeof BrowseRoute
+  '/cinemas': typeof CinemasRoute
+  '/contact': typeof ContactRoute
+  '/robots.txt': typeof RobotsDottxtRoute
+  '/about/faqs': typeof AboutFaqsRoute
+  '/about/the-shop': typeof AboutTheShopRoute
   '/movie/$titleNumber': typeof MovieTitleNumberRoute
   '/person/$personId': typeof PersonPersonIdRoute
+  '/rentals/rent-by-post': typeof RentalsRentByPostRoute
+  '/rentals/rent-locally': typeof RentalsRentLocallyRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/browse': typeof BrowseRoute
+  '/cinemas': typeof CinemasRoute
+  '/contact': typeof ContactRoute
+  '/robots.txt': typeof RobotsDottxtRoute
+  '/about/faqs': typeof AboutFaqsRoute
+  '/about/the-shop': typeof AboutTheShopRoute
   '/movie/$titleNumber': typeof MovieTitleNumberRoute
   '/person/$personId': typeof PersonPersonIdRoute
+  '/rentals/rent-by-post': typeof RentalsRentByPostRoute
+  '/rentals/rent-locally': typeof RentalsRentLocallyRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/browse' | '/movie/$titleNumber' | '/person/$personId'
+  fullPaths:
+    | '/'
+    | '/browse'
+    | '/cinemas'
+    | '/contact'
+    | '/robots.txt'
+    | '/about/faqs'
+    | '/about/the-shop'
+    | '/movie/$titleNumber'
+    | '/person/$personId'
+    | '/rentals/rent-by-post'
+    | '/rentals/rent-locally'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/browse' | '/movie/$titleNumber' | '/person/$personId'
-  id: '__root__' | '/' | '/browse' | '/movie/$titleNumber' | '/person/$personId'
+  to:
+    | '/'
+    | '/browse'
+    | '/cinemas'
+    | '/contact'
+    | '/robots.txt'
+    | '/about/faqs'
+    | '/about/the-shop'
+    | '/movie/$titleNumber'
+    | '/person/$personId'
+    | '/rentals/rent-by-post'
+    | '/rentals/rent-locally'
+  id:
+    | '__root__'
+    | '/'
+    | '/browse'
+    | '/cinemas'
+    | '/contact'
+    | '/robots.txt'
+    | '/about/faqs'
+    | '/about/the-shop'
+    | '/movie/$titleNumber'
+    | '/person/$personId'
+    | '/rentals/rent-by-post'
+    | '/rentals/rent-locally'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   BrowseRoute: typeof BrowseRoute
+  CinemasRoute: typeof CinemasRoute
+  ContactRoute: typeof ContactRoute
+  RobotsDottxtRoute: typeof RobotsDottxtRoute
+  AboutFaqsRoute: typeof AboutFaqsRoute
+  AboutTheShopRoute: typeof AboutTheShopRoute
   MovieTitleNumberRoute: typeof MovieTitleNumberRoute
   PersonPersonIdRoute: typeof PersonPersonIdRoute
+  RentalsRentByPostRoute: typeof RentalsRentByPostRoute
+  RentalsRentLocallyRoute: typeof RentalsRentLocallyRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -85,6 +189,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BrowseRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/cinemas': {
+      id: '/cinemas'
+      path: '/cinemas'
+      fullPath: '/cinemas'
+      preLoaderRoute: typeof CinemasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/contact': {
+      id: '/contact'
+      path: '/contact'
+      fullPath: '/contact'
+      preLoaderRoute: typeof ContactRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/robots.txt': {
+      id: '/robots.txt'
+      path: '/robots.txt'
+      fullPath: '/robots.txt'
+      preLoaderRoute: typeof RobotsDottxtRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/about/faqs': {
+      id: '/about/faqs'
+      path: '/about/faqs'
+      fullPath: '/about/faqs'
+      preLoaderRoute: typeof AboutFaqsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/about/the-shop': {
+      id: '/about/the-shop'
+      path: '/about/the-shop'
+      fullPath: '/about/the-shop'
+      preLoaderRoute: typeof AboutTheShopRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/movie/$titleNumber': {
       id: '/movie/$titleNumber'
       path: '/movie/$titleNumber'
@@ -99,14 +238,35 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PersonPersonIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/rentals/rent-by-post': {
+      id: '/rentals/rent-by-post'
+      path: '/rentals/rent-by-post'
+      fullPath: '/rentals/rent-by-post'
+      preLoaderRoute: typeof RentalsRentByPostRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/rentals/rent-locally': {
+      id: '/rentals/rent-locally'
+      path: '/rentals/rent-locally'
+      fullPath: '/rentals/rent-locally'
+      preLoaderRoute: typeof RentalsRentLocallyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   BrowseRoute: BrowseRoute,
+  CinemasRoute: CinemasRoute,
+  ContactRoute: ContactRoute,
+  RobotsDottxtRoute: RobotsDottxtRoute,
+  AboutFaqsRoute: AboutFaqsRoute,
+  AboutTheShopRoute: AboutTheShopRoute,
   MovieTitleNumberRoute: MovieTitleNumberRoute,
   PersonPersonIdRoute: PersonPersonIdRoute,
+  RentalsRentByPostRoute: RentalsRentByPostRoute,
+  RentalsRentLocallyRoute: RentalsRentLocallyRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

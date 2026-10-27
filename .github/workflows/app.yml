@@ -79,7 +79,12 @@ jobs:
       - run: npm test
       # Builds the admin's Worker into dist/admin/. `npm run build` builds both.
       - run: npx vite build
+      # Builds the public website's, which prerenders its static pages and robots.txt by running
+      # the built Worker. Wrangler won't start that without a connection string for its Hyperdrive
+      # binding, though none of them reads the catalogue, so it gets one that leads nowhere.
       # - run: npx vite build --config vite.public.config.ts
+      #   env:
+      #     CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_CATALOGUE_DB: postgresql://unused:unused@127.0.0.1:1/unused
       - name: Check no step changed a file
         run: |
           changes=$(git status --porcelain)

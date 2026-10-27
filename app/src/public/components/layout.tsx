@@ -1,19 +1,22 @@
+import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { contactDetails } from "../lib/shop";
 import { Search } from "./search";
+import { ShopAddress } from "./shopAddress";
 
-/**
- * The old site's pages, at their old addresses. Plain links, as the router can't check a link to a
- * page not built yet: until it is, it's not found.
- */
+/** The old site's pages, at their old addresses. */
 const pages = {
-	browse: { href: "/browse", name: "Browse" },
-	cinemas: { href: "/cinemas", name: "Cinemas" },
-	contact: { href: "/contact", name: "Contact" },
-	rentLocally: { href: "/rentals/rent-locally", name: "Rent locally" },
-	rentByPost: { href: "/rentals/rent-by-post", name: "Rent by post" },
-	theShop: { href: "/about/the-shop", name: "The shop" },
-	faqs: { href: "/about/faqs", name: "FAQs" },
-};
+	browse: { to: "/browse", name: "Browse" },
+	cinemas: { to: "/cinemas", name: "Cinemas" },
+	contact: { to: "/contact", name: "Contact" },
+	rentLocally: { to: "/rentals/rent-locally", name: "Rent locally" },
+	rentByPost: { to: "/rentals/rent-by-post", name: "Rent by post" },
+	theShop: { to: "/about/the-shop", name: "The shop" },
+	faqs: { to: "/about/faqs", name: "FAQs" },
+} as const;
+
+/** One of the old site's pages. */
+type Page = (typeof pages)[keyof typeof pages];
 
 const rentals = [pages.rentLocally, pages.rentByPost];
 
@@ -34,18 +37,18 @@ export function Layout({ children }: { children: ReactNode }) {
 		<div className="flex min-h-dvh flex-col">
 			<header className="border-b p-4">
 				<nav className="mx-auto flex max-w-5xl flex-wrap items-start gap-x-8 gap-y-2">
-					<a href="/" className="font-bold">
+					<Link to="/" className="font-bold">
 						20th Century Flicks
-					</a>
+					</Link>
 					{navigation.map(({ group, links }) => (
 						<div key={group ?? "pages"} className="flex gap-4">
 							{group ? <span>{group}:</span> : null}
 							<ul className="flex gap-4">
-								{links.map(({ href, name }) => (
-									<li key={href}>
-										<a href={href} className="underline">
+								{links.map(({ to, name }) => (
+									<li key={to}>
+										<Link to={to} className="underline">
 											{name}
-										</a>
+										</Link>
 									</li>
 								))}
 							</ul>
@@ -60,6 +63,8 @@ export function Layout({ children }: { children: ReactNode }) {
 	);
 }
 
+const { phone, email, address } = contactDetails;
+
 function Footer() {
 	return (
 		<footer className="border-t p-4 text-sm">
@@ -70,28 +75,18 @@ function Footer() {
 					<h2 className="font-bold">Contact</h2>
 					<ul>
 						<li>
-							<a href="tel:01179258432" className="underline">
-								0117 9258 432
+							<a href={phone.href} className="underline">
+								{phone.text}
 							</a>
 						</li>
 						<li>
-							<a
-								href="mailto:info@20thcenturyflicks.co.uk"
-								className="underline"
-							>
-								info@20thcenturyflicks.co.uk
+							<a href={email.href} className="underline">
+								{email.text}
 							</a>
 						</li>
 						<li>
-							<a
-								href="https://goo.gl/maps/tDJJiF6kBiU7gPNK6"
-								className="underline"
-							>
-								<address className="whitespace-pre-line not-italic">
-									{
-										"20th Century Flicks Ltd\n19 Christmas Steps\nBristol\nBS1 5BS"
-									}
-								</address>
+							<a href={address.href} className="underline">
+								<ShopAddress />
 							</a>
 						</li>
 					</ul>
@@ -135,22 +130,16 @@ function Footer() {
 	);
 }
 
-function FooterLinks({
-	heading,
-	links,
-}: {
-	heading: string;
-	links: { href: string; name: string }[];
-}) {
+function FooterLinks({ heading, links }: { heading: string; links: Page[] }) {
 	return (
 		<section>
 			<h2 className="font-bold">{heading}</h2>
 			<ul>
-				{links.map(({ href, name }) => (
-					<li key={href}>
-						<a href={href} className="underline">
+				{links.map(({ to, name }) => (
+					<li key={to}>
+						<Link to={to} className="underline">
 							{name}
-						</a>
+						</Link>
 					</li>
 				))}
 			</ul>

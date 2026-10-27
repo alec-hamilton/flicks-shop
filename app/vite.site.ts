@@ -16,6 +16,8 @@ type SiteSettings = {
 	publicDir: UserConfig["publicDir"];
 	optimizeDeps: UserConfig["optimizeDeps"];
 	plugins: () => PluginOption[];
+	/** The addresses built in advance into files, which Cloudflare serves without running the Worker. */
+	prerendered: string[];
 };
 
 /** The two Workers built from this package (ADR-0011), each with its own settings. */
@@ -30,6 +32,8 @@ const sites = {
 		// Optimised from the start, rather than when a page first needs it, which reloads the page.
 		optimizeDeps: { include: ["cmdk"] },
 		plugins: () => [devtools()],
+		// None: every admin page reads the shop as it is.
+		prerendered: [],
 	},
 	public: {
 		wranglerConfig: "wrangler.public.jsonc",
@@ -40,6 +44,16 @@ const sites = {
 		optimizeDeps: { include: ["cmdk", "cn", "radix-ui"] },
 		// No devtools: the public website shows none.
 		plugins: () => [],
+		// The old site's static pages, whose text is in code, and robots.txt. None reads the catalogue.
+		prerendered: [
+			"/cinemas",
+			"/contact",
+			"/about/the-shop",
+			"/about/faqs",
+			"/rentals/rent-locally",
+			"/rentals/rent-by-post",
+			"/robots.txt",
+		],
 	},
 } satisfies Record<string, SiteSettings>;
 
@@ -52,8 +66,14 @@ export type Site = keyof typeof sites;
  * Each has its own Wrangler config, output folder, `dist/<site>/`, and dependency cache.
  */
 export function siteConfig(site: Site) {
-	const { wranglerConfig, cacheDir, publicDir, optimizeDeps, plugins } =
-		sites[site];
+	const {
+		wranglerConfig,
+		cacheDir,
+		publicDir,
+		optimizeDeps,
+		plugins,
+		prerendered,
+	} = sites[site];
 	return defineConfig({
 		resolve: { tsconfigPaths: true },
 		cacheDir,
@@ -67,7 +87,20 @@ export function siteConfig(site: Site) {
 				configPath: wranglerConfig,
 			}),
 			tailwindcss(),
-			tanstackStart({ srcDirectory: `src/${site}` }),
+			tanstackStart({
+				srcDirectory: `src/${site}`,
+				pages: prerendered.map((path) => ({ path })),
+				prerender: {
+					enabled: prerendered.length > 0,
+					// Only the addresses listed, as finding others or following links would build pages
+					// that read the catalogue, which must render on request.
+					autoStaticPathsDiscovery: false,
+					crawlLinks: false,
+					// contact.html, not contact/index.html, which Cloudflare would serve at /contact/,
+					// moving /contact there.
+					autoSubfolderIndex: false,
+				},
+			}),
 			viteReact(),
 		],
 	});
