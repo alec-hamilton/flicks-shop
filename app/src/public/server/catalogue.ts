@@ -19,6 +19,7 @@ export {
 	type FoundTitle,
 	searchCatalogue,
 } from "./catalogue/search";
+export { sitemapTitleNumbers } from "./catalogue/sitemap";
 export {
 	type ReleaseOnPage,
 	type RunningTime,

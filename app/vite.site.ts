@@ -4,6 +4,7 @@ import { devtools } from "@tanstack/devtools-vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import { defineConfig, type PluginOption, type UserConfig } from "vite";
+import { staticPages } from "./src/public/lib/staticPages.ts";
 
 /** How one site's build differs from the other's. */
 type SiteSettings = {
@@ -45,15 +46,7 @@ const sites = {
 		// No devtools: the public website shows none.
 		plugins: () => [],
 		// The old site's static pages, whose text is in code, and robots.txt. None reads the catalogue.
-		prerendered: [
-			"/cinemas",
-			"/contact",
-			"/about/the-shop",
-			"/about/faqs",
-			"/rentals/rent-locally",
-			"/rentals/rent-by-post",
-			"/robots.txt",
-		],
+		prerendered: [...staticPages, "/robots.txt"],
 	},
 } satisfies Record<string, SiteSettings>;
 

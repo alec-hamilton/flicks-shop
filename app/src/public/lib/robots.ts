@@ -1,3 +1,5 @@
+import { websiteUrl } from "./shop";
+
 /**
  * The AI crawlers the old site blocked, for training and for answers. Blocking them trades showing
  * up in AI assistants' answers for fewer bots. Search engines' crawlers aren't among them, and
@@ -39,7 +41,7 @@ export function robotsTxt(serverFnBase: string): string {
 		"Disallow: /browse?",
 		`Disallow: ${serverFnBase}`,
 		"",
-		"Sitemap: https://20thcenturyflicks.co.uk/sitemap.xml",
+		`Sitemap: ${websiteUrl}/sitemap.xml`,
 		"",
 	].join("\n");
 }
