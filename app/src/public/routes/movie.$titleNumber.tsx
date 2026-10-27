@@ -261,7 +261,7 @@ function BrowseLink({
  * The Releases a visitor can rent, a row each with its terms and whether a Copy is On the shelf
  * now, in a panel of its own near the top, so a visitor sees at once whether they can rent it today.
  * The columns line up from row to row; in a narrow panel, as on phones, the stock goes under the
- * terms.
+ * terms. The columns have no headings on screen, but a screen reader still hears what each holds.
  */
 function Releases({ releases }: { releases: ReleaseOnPage[] }) {
 	return (
@@ -273,14 +273,19 @@ function Releases({ releases }: { releases: ReleaseOnPage[] }) {
 						key={release.formatCode}
 						className="col-span-full grid grid-cols-subgrid border-t border-foreground/40 py-2 first:border-t-0"
 					>
-						<dt className="font-bold text-heading">{release.format}</dt>
+						<dt className="font-bold text-heading">
+							<span className="sr-only">Format: </span>
+							{release.format}
+						</dt>
 						<dd>
+							<span className="sr-only">Price and loan period: </span>
 							{release.rentalPricePence === null
 								? null
 								: `${formatPence(release.rentalPricePence)} for `}
 							{formatDays(release.loanPeriodDays)}
 						</dd>
 						<dd className="col-start-2 @lg:col-start-3">
+							<span className="sr-only">On the shelf: </span>
 							<StockText stock={release.stock} />
 						</dd>
 					</div>

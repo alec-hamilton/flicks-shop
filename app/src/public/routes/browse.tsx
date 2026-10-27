@@ -169,7 +169,14 @@ function BrowsePage() {
 						Showing {titles.length.toLocaleString("en-GB")} of{" "}
 						{titleCount.toLocaleString("en-GB")}
 					</p>
-					<PosterGrid titles={titles} className="mt-4" />
+					{/* Each card says how long its Title runs, as the running-time sorts sort by it. */}
+					<PosterGrid
+						titles={titles}
+						extra={({ runningTimeMinutes }) =>
+							runningTimeMinutes ? `${runningTimeMinutes} minutes` : null
+						}
+						className="mt-4"
+					/>
 					{/* Until the last batch is shown, or chosen. */}
 					{browse.page < lastBatch(titleCount) ? (
 						<div className="mt-6 flex justify-center">
