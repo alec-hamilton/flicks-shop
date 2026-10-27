@@ -7,7 +7,8 @@ import {
 	browseSorts,
 	changedBrowse,
 	defaultBrowse,
-	lastPage,
+	lastBatch,
+	loadMore,
 } from "./browse";
 import { parseSearch, stringifySearch } from "./search";
 
@@ -17,26 +18,22 @@ function browseAt(searchStr: string) {
 }
 
 describe("reading a browse address", () => {
-	test("with no parameters, browses every Title, newest to rent first, 24 to a page, from the first", () => {
+	test("with no parameters, browses every Title, newest to rent first, the first batch shown", () => {
 		expect(browseAt("")).toEqual({
 			categoryIds: [],
 			languageCode: null,
 			sort: "newest",
-			pageSize: 24,
 			page: 1,
 		});
 	});
 
-	test("reads its Categories, Language, sort, page size and page", () => {
+	test("reads its Categories, Language, sort and how many batches are shown", () => {
 		expect(
-			browseAt(
-				"?category=3&category=7&language=GER&sort=year_asc&perPage=48&page=2",
-			),
+			browseAt("?category=3&category=7&language=GER&sort=year_asc&page=2"),
 		).toEqual({
 			categoryIds: [3, 7],
 			languageCode: "GER",
 			sort: "year_asc",
-			pageSize: 48,
 			page: 2,
 		});
 	});
@@ -69,9 +66,8 @@ describe("reading a browse address", () => {
 		["?sort=title_asc", {}],
 		["?sort=year_asc&sort=rating_desc", { sort: "year_asc" }],
 		["?perPage=10", {}],
-		["?perPage=50", {}],
-		["?perPage=abc", {}],
-		["?perPage=96&perPage=48", { pageSize: 96 }],
+		["?perPage=48", {}],
+		["?perPage=96&perPage=48", {}],
 		["?page=02", { page: 2 }],
 		["?page=", {}],
 		["?page=0", {}],
@@ -87,20 +83,17 @@ describe("reading a browse address", () => {
 });
 
 describe("a browse's canonical address", () => {
-	test("gives its Categories, Language, sort, page size and page, in that order", () => {
+	test("gives its Categories, Language, sort and how many batches are shown, in that order", () => {
 		expect(
 			stringifySearch(
 				browseParams({
 					categoryIds: [3, 7],
 					languageCode: "GER",
 					sort: "year_asc",
-					pageSize: 48,
 					page: 2,
 				}),
 			),
-		).toBe(
-			"?category=3&category=7&language=GER&sort=year_asc&perPage=48&page=2",
-		);
+		).toBe("?category=3&category=7&language=GER&sort=year_asc&page=2");
 	});
 
 	test("leaves out what browse does by default", () => {
@@ -112,10 +105,9 @@ describe("redirecting to the canonical address", () => {
 	test.each([
 		"",
 		"?category=3",
-		"?category=3&category=7&language=GER&sort=year_asc&perPage=48&page=2",
+		"?category=3&category=7&language=GER&sort=year_asc&page=2",
 		"?language=GER",
 		"?sort=runtime_desc",
-		"?perPage=96",
 		"?page=3",
 	])("leaves %j where it is", (searchStr) => {
 		expect(browseRedirect(searchStr)).toBeNull();
@@ -132,7 +124,12 @@ describe("redirecting to the canonical address", () => {
 			"?category=5&category=6&category=7&category=8&category=9",
 		],
 		["?sort=title_asc&page=2", "?page=2"],
+		["?perPage=96", ""],
 		["?perPage=10&page=2", "?page=2"],
+		[
+			"?category=3&category=7&language=GER&sort=year_asc&perPage=48&page=2",
+			"?category=3&category=7&language=GER&sort=year_asc&page=2",
+		],
 		["?page=02", "?page=2"],
 		["?category=&language=&sort=&page=1&perPage=10", ""],
 	])("redirects %j to %j", (searchStr, canonical) => {
@@ -141,27 +138,23 @@ describe("redirecting to the canonical address", () => {
 });
 
 describe("changing what's browsed", () => {
-	test("goes back to the first page, keeping everything else, when anything but the page changes", () => {
+	test.each<Partial<Omit<Browse, "page">>>([
+		{ sort: "year_asc" },
+		{ languageCode: "FRE" },
+		{ categoryIds: [3, 5] },
+	])("goes back to the first batch, keeping everything else, when %j changes", (changes) => {
 		expect(
 			changedBrowse(
-				{ ...defaultBrowse, categoryIds: [3], pageSize: 48, page: 3 },
-				{ sort: "year_asc" },
+				{ ...defaultBrowse, categoryIds: [3], languageCode: "GER", page: 3 },
+				changes,
 			),
 		).toEqual({
 			...defaultBrowse,
 			categoryIds: [3],
-			sort: "year_asc",
-			pageSize: 48,
+			languageCode: "GER",
+			...changes,
+			page: 1,
 		});
-	});
-
-	test("keeps everything else when the page changes", () => {
-		expect(
-			changedBrowse(
-				{ ...defaultBrowse, categoryIds: [3], pageSize: 48, page: 3 },
-				{ page: 4 },
-			),
-		).toEqual({ ...defaultBrowse, categoryIds: [3], pageSize: 48, page: 4 });
 	});
 
 	test.each([
@@ -190,16 +183,34 @@ describe("changing what's browsed", () => {
 	});
 });
 
-describe("the last page", () => {
+describe("loading more", () => {
+	test("shows the next batch too, keeping everything else", () => {
+		expect(
+			loadMore({
+				...defaultBrowse,
+				categoryIds: [3],
+				languageCode: "GER",
+				sort: "year_asc",
+				page: 3,
+			}),
+		).toEqual({
+			categoryIds: [3],
+			languageCode: "GER",
+			sort: "year_asc",
+			page: 4,
+		});
+	});
+});
+
+describe("the last batch", () => {
 	test.each([
-		[0, 24, 1],
-		[1, 24, 1],
-		[24, 24, 1],
-		[25, 24, 2],
-		[49, 24, 3],
-		[49, 48, 2],
-		[49, 96, 1],
-	] as const)("of %i Titles at %i to a page is %i, the first page being there even with none", (titleCount, pageSize, last) => {
-		expect(lastPage({ ...defaultBrowse, pageSize }, titleCount)).toBe(last);
+		[0, 1],
+		[1, 1],
+		[48, 1],
+		[49, 2],
+		[96, 2],
+		[97, 3],
+	])("of %i matching Titles is batch %i, the first being there even with none", (titleCount, last) => {
+		expect(lastBatch(titleCount)).toBe(last);
 	});
 });

@@ -1,11 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { type TestTitleLinks, testShop } from "#/admin/testing/shop";
-import {
-	type Browse,
-	type BrowseSort,
-	defaultBrowse,
-	type PageSize,
-} from "../lib/browse";
+import { type Browse, type BrowseSort, defaultBrowse } from "../lib/browse";
 import { browsePage } from "./browse";
 
 /** Browse as a visitor chooses it: the default, but for what's given. */
@@ -396,7 +391,7 @@ describe("browse's sorts", () => {
 	});
 });
 
-describe("browse's pages", () => {
+describe("browse's batches", () => {
 	/** 49 Titles, 1001 to 1049 in browse's order. */
 	async function shopOf49() {
 		const shop = await testShop();
@@ -411,30 +406,26 @@ describe("browse's pages", () => {
 		return shop;
 	}
 
-	test.each<[PageSize, number, number[]]>([
-		[24, 1, range(1001, 1024)],
-		[24, 2, range(1025, 1048)],
-		[24, 3, [1049]],
-		[48, 1, range(1001, 1048)],
-		[48, 2, [1049]],
-		[96, 1, range(1001, 1049)],
-	])("%i to a page, page %i shows its share of all of them", async (pageSize, page, titleNumbers) => {
+	test.each<[number, number[]]>([
+		[1, range(1001, 1048)],
+		[2, range(1001, 1049)],
+	])("batch %i lists them from the first through its end, 48 to a batch, counting all of them", async (page, titleNumbers) => {
 		const shop = await shopOf49();
 
 		const { titleCount, titles } = await shop.callAsVisitor(() =>
-			browsePage({ data: browsing({ pageSize, page }) }),
+			browsePage({ data: browsing({ page }) }),
 		);
 
 		expect(titleCount).toBe(49);
 		expect(titles.map(({ titleNumber }) => titleNumber)).toEqual(titleNumbers);
 	});
 
-	test("past the last page, shows no Titles, but still counts them", async () => {
+	test("past the last batch, lists no Titles, but still counts them", async () => {
 		const shop = await shopOf49();
 
 		expect(
 			await shop.callAsVisitor(() =>
-				browsePage({ data: browsing({ page: 4 }) }),
+				browsePage({ data: browsing({ page: 3 }) }),
 			),
 		).toEqual(expect.objectContaining({ titleCount: 49, titles: [] }));
 	});
