@@ -1,6 +1,19 @@
 import { cn } from "cn";
-import { tmdbPosterSrcSet, tmdbPosterUrl } from "#/shared/tmdbPoster";
+import { tmdbPosterUrl, tmdbPosterWidths } from "#/shared/tmdbPoster";
 import movieNotFound from "../images/movie-not-found.svg";
+
+/**
+ * A poster's width attribute, so it takes its place before it loads, and the width fetched when
+ * it isn't told how wide it's shown.
+ */
+const posterWidth = 342;
+
+/** A poster at every width TMDB serves, as an image's `srcset`, for the browser to choose from. */
+function tmdbPosterSrcSet(posterPath: string): string {
+	return tmdbPosterWidths
+		.map((width) => `${tmdbPosterUrl(posterPath, width)} ${width}w`)
+		.join(", ");
+}
 
 /**
  * A Title's poster from TMDB's image server, at a width it serves, or where it has none the old
@@ -9,7 +22,6 @@ import movieNotFound from "../images/movie-not-found.svg";
 export function Poster({
 	name,
 	posterPath,
-	width,
 	sizes,
 	loading,
 	decorative = false,
@@ -17,11 +29,9 @@ export function Poster({
 }: {
 	name: string;
 	posterPath: string | null;
-	/** Its width attribute, so it takes its place before it loads, and the width fetched. */
-	width: 92 | 342;
 	/**
 	 * How wide it's shown, as an image's `sizes`: given, the browser fetches whichever width TMDB
-	 * serves fits it best, rather than `width`.
+	 * serves fits it best.
 	 */
 	sizes?: string;
 	loading?: "lazy" | "eager";
@@ -31,11 +41,11 @@ export function Poster({
 }) {
 	return posterPath ? (
 		<img
-			src={tmdbPosterUrl(posterPath, width)}
+			src={tmdbPosterUrl(posterPath, posterWidth)}
 			srcSet={sizes ? tmdbPosterSrcSet(posterPath) : undefined}
 			sizes={sizes}
-			width={width}
-			height={width * 1.5}
+			width={posterWidth}
+			height={posterWidth * 1.5}
 			loading={loading}
 			alt={decorative ? "" : `Poster for ${name}`}
 			// A box of another shape, such as a card's, crops a poster rather than stretching it.
@@ -44,8 +54,8 @@ export function Poster({
 	) : (
 		<img
 			src={movieNotFound}
-			width={width}
-			height={width * 1.5}
+			width={posterWidth}
+			height={posterWidth * 1.5}
 			loading={loading}
 			alt={decorative ? "" : `No poster for ${name}`}
 			// A little narrower than a poster, so drawn within the poster's shape.

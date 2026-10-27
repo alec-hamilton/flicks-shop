@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { type RowArrows, rowArrows } from "../lib/rowArrows";
+import { smallFuchsiaButton } from "./fuchsiaButton";
 import { ArrowLeftIcon, ArrowRightIcon } from "./icons";
 import { type CardTitle, cardColumns, PosterCard } from "./posterCard";
 import { SectionPanel } from "./sectionPanel";
@@ -134,8 +135,9 @@ function RowArrow({
 			aria-disabled={!enabled}
 			onClick={enabled ? onClick : undefined}
 			className={cn(
-				"flex size-8 items-center justify-center border border-fuchsia-400 bg-layer2 text-fuchsia-400",
-				enabled ? "hover:bg-hover-fuchsia" : "cursor-default opacity-50",
+				smallFuchsiaButton,
+				"flex size-8 items-center justify-center",
+				!enabled && "cursor-default opacity-50 hover:bg-layer2",
 			)}
 		>
 			{children}

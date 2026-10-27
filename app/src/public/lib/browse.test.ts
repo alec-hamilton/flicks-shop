@@ -23,7 +23,7 @@ describe("reading a browse address", () => {
 			categoryIds: [],
 			languageCode: null,
 			sort: "newest",
-			page: 1,
+			batches: 1,
 		});
 	});
 
@@ -34,7 +34,7 @@ describe("reading a browse address", () => {
 			categoryIds: [3, 7],
 			languageCode: "GER",
 			sort: "year_asc",
-			page: 2,
+			batches: 2,
 		});
 	});
 
@@ -68,7 +68,7 @@ describe("reading a browse address", () => {
 		["?perPage=10", {}],
 		["?perPage=48", {}],
 		["?perPage=96&perPage=48", {}],
-		["?page=02", { page: 2 }],
+		["?page=02", { batches: 2 }],
 		["?page=", {}],
 		["?page=0", {}],
 		["?page=-2", {}],
@@ -90,7 +90,7 @@ describe("a browse's canonical address", () => {
 					categoryIds: [3, 7],
 					languageCode: "GER",
 					sort: "year_asc",
-					page: 2,
+					batches: 2,
 				}),
 			),
 		).toBe("?category=3&category=7&language=GER&sort=year_asc&page=2");
@@ -165,20 +165,20 @@ describe("following an old site link with a page size", () => {
 	test("asks for no more batches than browse can read", () => {
 		expect(browseAt("?perPage=96&page=2147483647")).toEqual({
 			...defaultBrowse,
-			page: 2_147_483_647,
+			batches: 2_147_483_647,
 		});
 	});
 });
 
 describe("changing what's browsed", () => {
-	test.each<Partial<Omit<Browse, "page">>>([
+	test.each<Partial<Omit<Browse, "batches">>>([
 		{ sort: "year_asc" },
 		{ languageCode: "FRE" },
 		{ categoryIds: [3, 5] },
 	])("goes back to the first batch, keeping everything else, when %j changes", (changes) => {
 		expect(
 			changedBrowse(
-				{ ...defaultBrowse, categoryIds: [3], languageCode: "GER", page: 3 },
+				{ ...defaultBrowse, categoryIds: [3], languageCode: "GER", batches: 3 },
 				changes,
 			),
 		).toEqual({
@@ -186,7 +186,7 @@ describe("changing what's browsed", () => {
 			categoryIds: [3],
 			languageCode: "GER",
 			...changes,
-			page: 1,
+			batches: 1,
 		});
 	});
 
@@ -224,13 +224,13 @@ describe("loading more", () => {
 				categoryIds: [3],
 				languageCode: "GER",
 				sort: "year_asc",
-				page: 3,
+				batches: 3,
 			}),
 		).toEqual({
 			categoryIds: [3],
 			languageCode: "GER",
 			sort: "year_asc",
-			page: 4,
+			batches: 4,
 		});
 	});
 });

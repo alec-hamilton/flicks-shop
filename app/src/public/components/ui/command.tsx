@@ -31,7 +31,7 @@ function CommandInput({
 	return (
 		<div
 			data-slot="command-input-wrapper"
-			className="flex h-10 shrink-0 items-center gap-2 border bg-layer2 px-3 focus-within:outline-3 focus-within:outline-focus focus-within:outline-solid"
+			className="flex h-10 shrink-0 items-center gap-2 border bg-layer2 px-3 focus-within:focus-ring"
 		>
 			<SearchIcon className="size-4 shrink-0" />
 			<CommandPrimitive.Input

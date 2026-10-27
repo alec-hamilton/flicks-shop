@@ -154,12 +154,12 @@ function titlesMatching(
 
 /**
  * The publicly visible Titles that match the filters, as browse lists them, in the order of the
- * sort: as many as `limit`, after skipping `offset` of them.
+ * sort: the first `limit` of them.
  */
 export async function browsedTitles(
 	db: CatalogueDatabase,
 	browse: Pick<Browse, "categoryIds" | "languageCode" | "sort">,
-	{ limit, offset }: { limit: number; offset: number },
+	{ limit }: { limit: number },
 ): Promise<BrowsedTitle[]> {
 	const titles = await titlesMatching(db, browse)
 		.select(browsedTitleColumns)
@@ -169,7 +169,6 @@ export async function browsedTitles(
 		.orderBy(bySortTitle)
 		.orderBy("title.title_number")
 		.limit(limit)
-		.offset(offset)
 		.execute();
 	return titles.map(browsedTitle);
 }
@@ -190,12 +189,9 @@ export async function browsePage(
 		)
 		.executeTakeFirstOrThrow();
 	const titles =
-		browse.page > lastBatch(titleCount)
+		browse.batches > lastBatch(titleCount)
 			? []
-			: await browsedTitles(db, browse, {
-					limit: browse.page * batchSize,
-					offset: 0,
-				});
+			: await browsedTitles(db, browse, { limit: browse.batches * batchSize });
 	const visibleTitleNumbers = db
 		.selectFrom("title_visibility")
 		.select("title_visibility.title_number")

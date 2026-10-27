@@ -143,12 +143,18 @@
 		color: var(--color-foreground);
 	}
 
-	/*
-	 * The old site's focus ring, drawn as an outline rather than its box-shadow, so it sits beside a
-	 * button's offset shadow rather than replacing it, and shows in forced colours.
-	 */
 	:focus-visible {
-		outline: 3px solid var(--color-focus);
-		outline-offset: 0;
+		@apply focus-ring;
 	}
+}
+
+/*
+ * The old site's focus ring, drawn as an outline rather than its box-shadow, so it sits beside a
+ * button's offset shadow rather than replacing it, and shows in forced colours. Whatever has focus
+ * takes it, and a box that is what visitors see as a control takes it for the control inside it,
+ * as `focus-within:focus-ring`, say.
+ */
+@utility focus-ring {
+	outline: 3px solid var(--color-focus);
+	outline-offset: 0;
 }

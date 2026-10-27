@@ -1,13 +1,16 @@
 import { Link, useRouterState } from "@tanstack/react-router";
+import { cn } from "cn";
 import {
 	Fragment,
 	type ReactNode,
+	type RefObject,
 	useEffect,
 	useId,
 	useRef,
 	useState,
 } from "react";
 import { contactDetails } from "../lib/shop";
+import { smallFuchsiaButton } from "./fuchsiaButton";
 import {
 	BlueskyIcon,
 	BurgerIcon,
@@ -92,6 +95,30 @@ function useClosesOnNavigation(close: () => void) {
 }
 
 /**
+ * While a menu is open, closes it on Escape and hands the focus back to `button`, the one that
+ * opens and closes it, so a keyboard user carries on from there.
+ */
+function useClosesOnEscape(
+	open: boolean,
+	setOpen: (open: boolean) => void,
+	button: RefObject<HTMLButtonElement | null>,
+) {
+	useEffect(() => {
+		if (!open) {
+			return;
+		}
+		function closeOnEscape(event: KeyboardEvent) {
+			if (event.key === "Escape") {
+				setOpen(false);
+				button.current?.focus();
+			}
+		}
+		document.addEventListener("keydown", closeOnEscape);
+		return () => document.removeEventListener("keydown", closeOnEscape);
+	}, [open, setOpen, button]);
+}
+
+/**
  * The old site's header, kept at the top as the page scrolls: the logo box, then from 1024px wide
  * the boxed links, the Rentals and About menus and the Search button, and narrower than that a
  * search button and the phone menu's button.
@@ -108,7 +135,7 @@ function Header({
 			<Link
 				to="/"
 				inert={phoneMenuOpen}
-				className="flex flex-col border bg-layer1 text-foreground hover:bg-hover"
+				className={cn(box, "flex-col items-stretch")}
 			>
 				<span className="hidden border-b px-1 text-xs xs:block">
 					Welcome to...
@@ -133,7 +160,10 @@ function Header({
 			<Search>
 				<button
 					type="button"
-					className="ml-auto hidden items-center gap-4 border border-fuchsia-400 bg-layer1 px-4 font-bold text-fuchsia-400 hover:bg-hover-fuchsia lg:flex"
+					className={cn(
+						smallFuchsiaButton,
+						"ml-auto hidden items-center gap-4 bg-layer1 px-4 font-bold lg:flex",
+					)}
 				>
 					<SearchIcon />
 					Search
@@ -156,6 +186,7 @@ function HeaderMenu({ name, links }: { name: string; links: Page[] }) {
 	const panelId = useId();
 
 	useClosesOnNavigation(() => setOpen(false));
+	useClosesOnEscape(open, setOpen, button);
 
 	useEffect(() => {
 		if (!open) {
@@ -166,20 +197,9 @@ function HeaderMenu({ name, links }: { name: string; links: Page[] }) {
 				setOpen(false);
 			}
 		}
-		function closeOnEscape(event: KeyboardEvent) {
-			if (event.key === "Escape") {
-				setOpen(false);
-				if (menu.current?.contains(document.activeElement)) {
-					button.current?.focus();
-				}
-			}
-		}
 		document.addEventListener("pointerdown", closeOnClickElsewhere);
-		document.addEventListener("keydown", closeOnEscape);
-		return () => {
+		return () =>
 			document.removeEventListener("pointerdown", closeOnClickElsewhere);
-			document.removeEventListener("keydown", closeOnEscape);
-		};
 	}, [open]);
 
 	return (
@@ -248,6 +268,7 @@ function PhoneMenu({
 	const menuId = useId();
 
 	useClosesOnNavigation(() => setOpen(false));
+	useClosesOnEscape(open, setOpen, button);
 
 	useEffect(() => {
 		if (!open) {
@@ -259,18 +280,8 @@ function PhoneMenu({
 				setOpen(false);
 			}
 		}
-		function closeOnEscape(event: KeyboardEvent) {
-			if (event.key === "Escape") {
-				setOpen(false);
-				button.current?.focus();
-			}
-		}
 		wide.addEventListener("change", closeOnWidening);
-		document.addEventListener("keydown", closeOnEscape);
-		return () => {
-			wide.removeEventListener("change", closeOnWidening);
-			document.removeEventListener("keydown", closeOnEscape);
-		};
+		return () => wide.removeEventListener("change", closeOnWidening);
 	}, [open, setOpen]);
 
 	return (

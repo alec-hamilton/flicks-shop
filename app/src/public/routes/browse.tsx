@@ -2,7 +2,7 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 import { cn } from "cn";
 import { startTransition, useOptimistic } from "react";
 import { Dropdown } from "../components/dropdown";
-import { fuchsiaButton } from "../components/fuchsiaButton";
+import { fuchsiaButton, smallFuchsiaButton } from "../components/fuchsiaButton";
 import { MultiSelect } from "../components/multiSelect";
 import { PosterGrid } from "../components/posterGrid";
 import { SectionPanel } from "../components/sectionPanel";
@@ -49,7 +49,7 @@ export const Route = createFileRoute("/browse")({
 	loaderDeps: ({ search }) => browseFrom(search),
 	loader: async ({ deps }) => {
 		const page = await browsePage({ data: deps });
-		if (deps.page > lastBatch(page.titleCount)) {
+		if (deps.batches > lastBatch(page.titleCount)) {
 			throw notFound();
 		}
 		return page;
@@ -86,7 +86,7 @@ function BrowsePage() {
 		});
 	}
 
-	function change(changes: Partial<Omit<Browse, "page">>) {
+	function change(changes: Partial<Omit<Browse, "batches">>) {
 		browseTo(changedBrowse(browse, changes), { resetScroll: true });
 	}
 
@@ -149,7 +149,10 @@ function BrowsePage() {
 				{filtered ? (
 					<button
 						type="button"
-						className="h-10 justify-self-start border border-fuchsia-400 bg-layer2 px-4 text-sm font-medium whitespace-nowrap text-fuchsia-400 hover:bg-hover-fuchsia md:col-start-4 md:row-start-2"
+						className={cn(
+							smallFuchsiaButton,
+							"h-10 justify-self-start px-4 text-sm font-medium whitespace-nowrap md:col-start-4 md:row-start-2",
+						)}
 						onClick={() => change({ categoryIds: [], languageCode: null })}
 					>
 						Clear filters
@@ -178,7 +181,7 @@ function BrowsePage() {
 						className="mt-4"
 					/>
 					{/* Until the last batch is shown, or chosen. */}
-					{browse.page < lastBatch(titleCount) ? (
+					{browse.batches < lastBatch(titleCount) ? (
 						<div className="mt-6 flex justify-center">
 							<button
 								type="button"
