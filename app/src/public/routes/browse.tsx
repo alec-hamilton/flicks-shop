@@ -100,11 +100,11 @@ function BrowsePage() {
 			<h1>Browse</h1>
 			{/*
 			 * The old site's row of boxes, from 768px, where there's room for what they show: below it,
-			 * each a row of its own.
+			 * each a row of its own, as wide as the page, where a long choice's name is cut short.
 			 */}
 			<div
 				className={cn(
-					"mt-4 grid gap-3 md:gap-x-2 md:gap-y-1",
+					"mt-4 grid grid-cols-1 gap-3 md:gap-x-2 md:gap-y-1",
 					filtered
 						? "md:grid-cols-[repeat(3,minmax(0,1fr))_auto]"
 						: "md:grid-cols-3",

@@ -65,7 +65,8 @@ export function PosterCard({
 				decorative
 				className="aspect-2/3 w-full border"
 			/>
-			<span className="font-bold text-heading group-hover:text-fuchsia-400">
+			{/* A name with a word too long for the card, such as two joined by a slash, breaks inside it. */}
+			<span className="font-bold wrap-break-word text-heading group-hover:text-fuchsia-400">
 				{title.name}
 			</span>
 			{title.yearMade !== null || title.starRating !== null ? (
