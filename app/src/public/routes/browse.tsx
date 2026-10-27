@@ -9,10 +9,9 @@ import {
 	browseParams,
 	browseSorts,
 	changedBrowse,
-	lastPage,
+	lastBatch,
+	loadMore,
 	maxCategories,
-	pageSizes,
-	parsePageSize,
 	parseSort,
 } from "../lib/browse";
 import { browsePage } from "../server/browse";
@@ -30,9 +29,10 @@ const sortNames: Record<BrowseSort, string> = {
 };
 
 /**
- * Browse, at its old address: every publicly visible Title, filtered, sorted and paged as the
- * visitor chooses, with what they chose in the address. Its controls are form controls, not links,
- * so bots can't crawl every combination of them (ADR-0011). Not found past the last page. The old
+ * Browse, at its old address: every publicly visible Title, filtered and sorted as the visitor
+ * chooses, 48 at first and 48 more each time they press Load more, with what they chose and how
+ * many batches they see in the address. Its controls and Load more are form controls, not links,
+ * so bots can't crawl every combination of them (ADR-0011). Not found past the last batch. The old
  * site numbered its Categories and Languages its own way, so an old link may filter by another or
  * by none there is, which is accepted, as ADR-0002 accepted it for Title numbers.
  */
@@ -44,7 +44,7 @@ export const Route = createFileRoute("/browse")({
 	loaderDeps: ({ search }) => browseFrom(search),
 	loader: async ({ deps }) => {
 		const page = await browsePage({ data: deps });
-		if (deps.page > lastPage(deps, page.titleCount)) {
+		if (deps.page > lastBatch(page.titleCount)) {
 			throw notFound();
 		}
 		return page;
@@ -66,19 +66,23 @@ export const Route = createFileRoute("/browse")({
 function BrowsePage() {
 	const { categories, languages, titleCount, titles } = Route.useLoaderData();
 	const navigate = Route.useNavigate();
-	// What the visitor chose, which the controls show while its page loads, so a change made before
-	// then, such as a second Category picked, builds on it.
+	// What the visitor chose, which the controls show while its Titles load, so a change made
+	// before then, such as a second Category picked or Load more pressed again, builds on it. The
+	// Titles already shown stay until the new ones arrive.
 	const [browse, choose] = useOptimistic(Route.useLoaderDeps());
-	const last = lastPage(browse, titleCount);
 	const filtered =
 		browse.categoryIds.length > 0 || browse.languageCode !== null;
 
-	function browseTo(changes: Partial<Browse>) {
-		const chosen = changedBrowse(browse, changes);
+	/** Moves the address to the chosen browse: to the top for a change, or not for Load more. */
+	function browseTo(chosen: Browse, { resetScroll }: { resetScroll: boolean }) {
 		startTransition(async () => {
 			choose(chosen);
-			await navigate({ search: browseParams(chosen) });
+			await navigate({ search: browseParams(chosen), resetScroll });
 		});
+	}
+
+	function change(changes: Partial<Omit<Browse, "page">>) {
+		browseTo(changedBrowse(browse, changes), { resetScroll: true });
 	}
 
 	return (
@@ -95,7 +99,7 @@ function BrowsePage() {
 						count: titleCount,
 					}))}
 					max={maxCategories}
-					onChange={(categoryIds) => browseTo({ categoryIds })}
+					onChange={(categoryIds) => change({ categoryIds })}
 				/>
 			</div>
 			<div className="mt-4 flex flex-wrap items-end gap-4">
@@ -105,7 +109,7 @@ function BrowsePage() {
 						className="border p-1"
 						value={browse.languageCode ?? ""}
 						onChange={(event) =>
-							browseTo({ languageCode: event.target.value || null })
+							change({ languageCode: event.target.value || null })
 						}
 					>
 						<option value="">Any Language</option>
@@ -135,7 +139,7 @@ function BrowsePage() {
 						onChange={(event) => {
 							const sort = parseSort(event.target.value);
 							if (sort) {
-								browseTo({ sort });
+								change({ sort });
 							}
 						}}
 					>
@@ -146,38 +150,19 @@ function BrowsePage() {
 						))}
 					</select>
 				</label>
-				<label className="flex flex-col">
-					Per page
-					<select
-						className="border p-1"
-						value={browse.pageSize}
-						onChange={(event) => {
-							const pageSize = parsePageSize(event.target.value);
-							if (pageSize) {
-								browseTo({ pageSize });
-							}
-						}}
-					>
-						{pageSizes.map((size) => (
-							<option key={size} value={size}>
-								{size}
-							</option>
-						))}
-					</select>
-				</label>
 			</div>
 			{filtered ? (
 				<button
 					type="button"
 					className="mt-2 underline"
-					onClick={() => browseTo({ categoryIds: [], languageCode: null })}
+					onClick={() => change({ categoryIds: [], languageCode: null })}
 				>
 					Clear filters
 				</button>
 			) : null}
 			<p className="mt-4">
-				{titleCount.toLocaleString("en-GB")}{" "}
-				{titleCount === 1 ? "movie" : "movies"} found
+				Showing {titles.length.toLocaleString("en-GB")} of{" "}
+				{titleCount.toLocaleString("en-GB")}
 			</p>
 			{titleCount === 0 ? (
 				<p>
@@ -187,31 +172,16 @@ function BrowsePage() {
 			) : (
 				<>
 					<TitleList titles={titles} />
-					<nav
-						aria-label="Pages"
-						className="mt-4 flex items-center justify-center gap-4"
-					>
+					{/* Until the last batch is shown, or chosen. */}
+					{browse.page < lastBatch(titleCount) ? (
 						<button
 							type="button"
-							className="border px-2 disabled:opacity-50"
-							disabled={browse.page <= 1}
-							onClick={() => browseTo({ page: browse.page - 1 })}
+							className="mt-4 border px-2"
+							onClick={() => browseTo(loadMore(browse), { resetScroll: false })}
 						>
-							Previous
+							Load more
 						</button>
-						<span>
-							Page {browse.page.toLocaleString("en-GB")} of{" "}
-							{last.toLocaleString("en-GB")}
-						</span>
-						<button
-							type="button"
-							className="border px-2 disabled:opacity-50"
-							disabled={browse.page >= last}
-							onClick={() => browseTo({ page: browse.page + 1 })}
-						>
-							Next
-						</button>
-					</nav>
+					) : null}
 				</>
 			)}
 		</>
