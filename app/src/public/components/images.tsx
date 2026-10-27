@@ -8,14 +8,12 @@ import videodromeFile from "../images/videodrome.webp";
 
 /**
  * One of the old site's images, with the alt text the old site gave it and its size in pixels, so
- * it takes its place before it loads. Each was exported once from the old site's file as WebP, at
- * twice its widest use or the file's own width if that is less, and compressed. The widest uses
- * are just under 640px wide, where a page's image goes under its text: a page header's image is
- * then about 573px wide, and a cinema's photo, on the Cinemas page or the home page, about 539px.
- * So the inside of the shop is 1146px wide; the Betty Blue still (599px), the Kino and the
- * Videodrome (1000px) and Jim'll Paint It's illustration (1100px) were smaller than that, so are
- * at their full size. The square photos are the old site's crops, until the shop supplies the
- * originals.
+ * it takes its place before it loads. Each was exported once as WebP, at twice its widest use or
+ * the file's own width if that is less, and compressed. The widest uses are just under 640px wide,
+ * where a page's image goes under its text: a page header's image is then about 573px wide, and a
+ * cinema's photo, on the Cinemas page or the home page, about 539px. So the inside of the shop and
+ * Jim'll Paint It's illustration are 1146px wide and the Kino and the Videodrome 1078px, each from
+ * the shop's uncropped original; the Betty Blue still is the old site's file at its full 599px.
  */
 export type SiteImage = {
 	src: string;
@@ -36,16 +34,16 @@ export const bettyBlue: SiteImage = {
 export const kino: SiteImage = {
 	src: kinoFile,
 	alt: "Cinema auditorium in the style of twin peaks",
-	width: 1000,
-	height: 1000,
+	width: 1078,
+	height: 620,
 };
 
 /** The Videodrome, beside its section on the Cinemas page. */
 export const videodrome: SiteImage = {
 	src: videodromeFile,
 	alt: "Cinema auditorium in the theme of VHS",
-	width: 1000,
-	height: 1000,
+	width: 1078,
+	height: 719,
 };
 
 /** The Videodrome beside the home page's Our cinemas, where the old site described it its own way. */
@@ -59,15 +57,15 @@ export const insideTheShop: SiteImage = {
 	src: insideTheShopFile,
 	alt: "Inside the 20th century flicks shop",
 	width: 1146,
-	height: 1146,
+	height: 645,
 };
 
 /** Jim'll Paint It's illustration, shown only with its credit, by `ShopIllustration`. */
 const shopIllustration: SiteImage = {
 	src: shopIllustrationFile,
 	alt: "Cartoon illustration of a movie shop",
-	width: 1100,
-	height: 1100,
+	width: 1146,
+	height: 1621,
 };
 
 /**
