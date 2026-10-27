@@ -18,20 +18,20 @@ export const browseSorts = [
 
 export type BrowseSort = (typeof browseSorts)[number];
 
-/** How many Titles browse can show to a page: 24, the default, 48 or 96. */
-export const pageSizes = [24, 48, 96] as const;
+/** How many Titles browse shows at first, and how many more Load more adds. */
+export const batchSize = 48;
 
-export type PageSize = (typeof pageSizes)[number];
-
-/** What a visitor browses: the publicly visible Titles that match its filters, sorted and paged. */
+/**
+ * What a visitor browses: the publicly visible Titles that match its filters, sorted, from the
+ * first through the end of the batches shown.
+ */
 export type Browse = {
 	/** Up to 5 Categories by id, lowest first: a Title must be in all of them. */
 	categoryIds: number[];
 	/** A Language by code, which must be one of a Title's Languages, or null for any. */
 	languageCode: string | null;
 	sort: BrowseSort;
-	pageSize: PageSize;
-	/** From 1. */
+	/** How many batches are shown, from 1. */
 	page: number;
 };
 
@@ -40,7 +40,6 @@ export const defaultBrowse: Browse = {
 	categoryIds: [],
 	languageCode: null,
 	sort: "newest",
-	pageSize: 24,
 	page: 1,
 };
 
@@ -48,7 +47,7 @@ export const defaultBrowse: Browse = {
  * What a browse address's query parameters browse, read as nearly as they can be: Categories
  * de-duplicated, the first 5 kept and sorted, and the first of any other parameter that browse
  * knows, the default for none. A Category id or page is a whole number from 1, leading zeros and
- * all. Any other parameter is ignored.
+ * all. Any other parameter is ignored, the old page size, `perPage`, among them.
  */
 export function browseFrom(params: Record<string, unknown>): Browse {
 	return {
@@ -68,10 +67,6 @@ export function browseFrom(params: Record<string, unknown>): Browse {
 			valuesOf(params.sort)
 				.map(parseSort)
 				.find((sort) => sort !== null) ?? defaultBrowse.sort,
-		pageSize:
-			valuesOf(params.perPage)
-				.map(parsePageSize)
-				.find((size) => size !== null) ?? defaultBrowse.pageSize,
 		page:
 			valuesOf(params.page)
 				.map(wholeNumberFrom1)
@@ -84,11 +79,6 @@ export function parseSort(text: string): BrowseSort | null {
 	return browseSorts.find((sort) => sort === text) ?? null;
 }
 
-/** The page size the text gives, as an address or a control gives it, or null if it isn't one. */
-export function parsePageSize(text: string): PageSize | null {
-	return pageSizes.find((size) => String(size) === text) ?? null;
-}
-
 /**
  * A browse address's query parameters, in its canonical form: in this order, as the old site named
  * them, and each left out when it's the default.
@@ -97,7 +87,6 @@ export type BrowseParams = {
 	category?: string[];
 	language?: string;
 	sort?: BrowseSort;
-	perPage?: string;
 	page?: string;
 };
 
@@ -112,9 +101,6 @@ export function browseParams(browse: Browse): BrowseParams {
 	}
 	if (browse.sort !== defaultBrowse.sort) {
 		params.sort = browse.sort;
-	}
-	if (browse.pageSize !== defaultBrowse.pageSize) {
-		params.perPage = String(browse.pageSize);
 	}
 	if (browse.page !== defaultBrowse.page) {
 		params.page = String(browse.page);
@@ -134,24 +120,29 @@ export function browseRedirect(searchStr: string): string | null {
 }
 
 /**
- * Browse as the visitor changed it: back to the first page, unless they changed the page, and read
- * as its address would be, so its Categories stay sorted, once each, and at most 5.
+ * Browse as the visitor changed its filters or sort: back to the first batch, and read as its
+ * address would be, so its Categories stay sorted, once each, and at most 5.
  */
 export function changedBrowse(
 	browse: Browse,
-	changes: Partial<Browse>,
+	changes: Partial<Omit<Browse, "page">>,
 ): Browse {
 	return browseFrom(
-		browseParams({ ...browse, page: defaultBrowse.page, ...changes }),
+		browseParams({ ...browse, ...changes, page: defaultBrowse.page }),
 	);
 }
 
+/** Browse with Load more pressed: the next batch shown too. */
+export function loadMore(browse: Browse): Browse {
+	return { ...browse, page: browse.page + 1 };
+}
+
 /**
- * The last page of this many matching Titles, browsed so many to a page: the first when none
- * match, as a page that says so.
+ * The last batch of this many matching Titles, the one that holds the last of them: the first when
+ * none match, as browse then says so.
  */
-export function lastPage(browse: Browse, titleCount: number): number {
-	return Math.max(1, Math.ceil(titleCount / browse.pageSize));
+export function lastBatch(titleCount: number): number {
+	return Math.max(1, Math.ceil(titleCount / batchSize));
 }
 
 /** The most Categories browse filters by at once. */
