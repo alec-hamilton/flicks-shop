@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { testShop } from "#/admin/testing/shop";
-import { titlePage } from "./titles";
+import { sitemapTitleNumbers, titlePage } from "./titles";
 
 describe("a Title's page", () => {
 	test("shows a publicly visible Title's details", async () => {
@@ -406,5 +406,44 @@ describe("the Releases on a Title's page", () => {
 				],
 			}),
 		});
+	});
+});
+
+describe("the sitemap's Title numbers", () => {
+	test("are every publicly visible Title's, one whose every Copy is Out among them, in order", async () => {
+		const shop = await testShop();
+		await shop.copy({ title: await shop.title({ title_number: 3003 }) });
+		const out = await shop.title({ title_number: 1001 });
+		await shop.rental(await shop.member(), await shop.copy({ title: out }));
+		await shop.copy({ title: await shop.title({ title_number: 2002 }) });
+
+		expect(await shop.callAsVisitor(() => sitemapTitleNumbers())).toEqual([
+			1001, 2002, 3003,
+		]);
+	});
+
+	test("leave out the Titles that aren't publicly visible", async () => {
+		const shop = await testShop();
+		await shop.copy({ title: await shop.title({ title_number: 1001 }) });
+		await shop.title({ title_number: 1002 });
+		const hidden = await shop.title({ title_number: 1003 });
+		await shop.copy({ title: hidden, hidden: true });
+		const retired = await shop.title({ title_number: 1004 });
+		await shop.copy({ title: retired, state: "retired" });
+
+		expect(await shop.callAsVisitor(() => sitemapTitleNumbers())).toEqual([
+			1001,
+		]);
+	});
+
+	test("leave out merged Title numbers, whose pages move to the Title they were merged into", async () => {
+		const shop = await testShop();
+		const title = await shop.title({ title_number: 1234 });
+		await shop.copy({ title });
+		await shop.mergedTitle(5678, title);
+
+		expect(await shop.callAsVisitor(() => sitemapTitleNumbers())).toEqual([
+			1234,
+		]);
 	});
 });

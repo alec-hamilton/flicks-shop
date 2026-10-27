@@ -14,6 +14,7 @@ import { Route as BrowseRouteImport } from './routes/browse'
 import { Route as CinemasRouteImport } from './routes/cinemas'
 import { Route as ContactRouteImport } from './routes/contact'
 import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as AboutFaqsRouteImport } from './routes/about.faqs'
 import { Route as AboutTheShopRouteImport } from './routes/about.the-shop'
 import { Route as MovieTitleNumberRouteImport } from './routes/movie.$titleNumber'
@@ -44,6 +45,11 @@ const ContactRoute = ContactRouteImport.update({
 const RobotsDottxtRoute = RobotsDottxtRouteImport.update({
   id: '/robots.txt',
   path: '/robots.txt',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AboutFaqsRoute = AboutFaqsRouteImport.update({
@@ -83,6 +89,7 @@ export interface FileRoutesByFullPath {
   '/cinemas': typeof CinemasRoute
   '/contact': typeof ContactRoute
   '/robots.txt': typeof RobotsDottxtRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/about/faqs': typeof AboutFaqsRoute
   '/about/the-shop': typeof AboutTheShopRoute
   '/movie/$titleNumber': typeof MovieTitleNumberRoute
@@ -96,6 +103,7 @@ export interface FileRoutesByTo {
   '/cinemas': typeof CinemasRoute
   '/contact': typeof ContactRoute
   '/robots.txt': typeof RobotsDottxtRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/about/faqs': typeof AboutFaqsRoute
   '/about/the-shop': typeof AboutTheShopRoute
   '/movie/$titleNumber': typeof MovieTitleNumberRoute
@@ -110,6 +118,7 @@ export interface FileRoutesById {
   '/cinemas': typeof CinemasRoute
   '/contact': typeof ContactRoute
   '/robots.txt': typeof RobotsDottxtRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/about/faqs': typeof AboutFaqsRoute
   '/about/the-shop': typeof AboutTheShopRoute
   '/movie/$titleNumber': typeof MovieTitleNumberRoute
@@ -125,6 +134,7 @@ export interface FileRouteTypes {
     | '/cinemas'
     | '/contact'
     | '/robots.txt'
+    | '/sitemap.xml'
     | '/about/faqs'
     | '/about/the-shop'
     | '/movie/$titleNumber'
@@ -138,6 +148,7 @@ export interface FileRouteTypes {
     | '/cinemas'
     | '/contact'
     | '/robots.txt'
+    | '/sitemap.xml'
     | '/about/faqs'
     | '/about/the-shop'
     | '/movie/$titleNumber'
@@ -151,6 +162,7 @@ export interface FileRouteTypes {
     | '/cinemas'
     | '/contact'
     | '/robots.txt'
+    | '/sitemap.xml'
     | '/about/faqs'
     | '/about/the-shop'
     | '/movie/$titleNumber'
@@ -165,6 +177,7 @@ export interface RootRouteChildren {
   CinemasRoute: typeof CinemasRoute
   ContactRoute: typeof ContactRoute
   RobotsDottxtRoute: typeof RobotsDottxtRoute
+  SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   AboutFaqsRoute: typeof AboutFaqsRoute
   AboutTheShopRoute: typeof AboutTheShopRoute
   MovieTitleNumberRoute: typeof MovieTitleNumberRoute
@@ -208,6 +221,13 @@ declare module '@tanstack/react-router' {
       path: '/robots.txt'
       fullPath: '/robots.txt'
       preLoaderRoute: typeof RobotsDottxtRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/about/faqs': {
@@ -261,6 +281,7 @@ const rootRouteChildren: RootRouteChildren = {
   CinemasRoute: CinemasRoute,
   ContactRoute: ContactRoute,
   RobotsDottxtRoute: RobotsDottxtRoute,
+  SitemapDotxmlRoute: SitemapDotxmlRoute,
   AboutFaqsRoute: AboutFaqsRoute,
   AboutTheShopRoute: AboutTheShopRoute,
   MovieTitleNumberRoute: MovieTitleNumberRoute,

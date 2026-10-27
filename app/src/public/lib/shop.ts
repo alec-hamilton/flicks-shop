@@ -1,3 +1,6 @@
+/** The public website's own address, at which robots.txt and the sitemap give its pages. */
+export const websiteUrl = "https://20thcenturyflicks.co.uk";
+
 /** Where visitors book one of the shop's cinemas. */
 export const cinemaBookingUrl = "https://20thcenturyflicks.as.me";
 
