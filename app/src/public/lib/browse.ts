@@ -46,10 +46,19 @@ export const defaultBrowse: Browse = {
 /**
  * What a browse address's query parameters browse, read as nearly as they can be: Categories
  * de-duplicated, the first 5 kept and sorted, and the first of any other parameter that browse
- * knows, the default for none. A Category id or page is a whole number from 1, leading zeros and
- * all. Any other parameter is ignored, the old page size, `perPage`, among them.
+ * knows, the default for none. A Category id, page or page size is a whole number from 1, leading
+ * zeros and all. Any other parameter is ignored. The old site's page size, `perPage`, is read only
+ * to turn its page into the batches that reach the old page's first Title, so an old link never
+ * gives not found where its page had Titles.
  */
 export function browseFrom(params: Record<string, unknown>): Browse {
+	const page =
+		valuesOf(params.page)
+			.map(wholeNumberFrom1)
+			.find((page) => page !== null) ?? defaultBrowse.page;
+	const oldPageSize = valuesOf(params.perPage)
+		.map(wholeNumberFrom1)
+		.find((size) => size !== null);
 	return {
 		categoryIds: [
 			...new Set(
@@ -68,9 +77,12 @@ export function browseFrom(params: Record<string, unknown>): Browse {
 				.map(parseSort)
 				.find((sort) => sort !== null) ?? defaultBrowse.sort,
 		page:
-			valuesOf(params.page)
-				.map(wholeNumberFrom1)
-				.find((page) => page !== null) ?? defaultBrowse.page,
+			oldPageSize === undefined
+				? page
+				: Math.min(
+						largestInteger,
+						Math.ceil(((page - 1) * oldPageSize + 1) / batchSize),
+					),
 	};
 }
 
@@ -148,7 +160,7 @@ export function lastBatch(titleCount: number): number {
 /** The most Categories browse filters by at once. */
 export const maxCategories = 5;
 
-/** The largest number a Category id or page can be, as Postgres stores an integer. */
+/** The largest number a Category id, page or page size can be, as Postgres stores an integer. */
 const largestInteger = 2_147_483_647;
 
 /** A parameter's values, as the public router reads them: none, one, or several. */

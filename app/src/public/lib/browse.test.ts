@@ -125,7 +125,6 @@ describe("redirecting to the canonical address", () => {
 		],
 		["?sort=title_asc&page=2", "?page=2"],
 		["?perPage=96", ""],
-		["?perPage=10&page=2", "?page=2"],
 		[
 			"?category=3&category=7&language=GER&sort=year_asc&perPage=48&page=2",
 			"?category=3&category=7&language=GER&sort=year_asc&page=2",
@@ -134,6 +133,40 @@ describe("redirecting to the canonical address", () => {
 		["?category=&language=&sort=&page=1&perPage=10", ""],
 	])("redirects %j to %j", (searchStr, canonical) => {
 		expect(browseRedirect(searchStr)).toBe(canonical);
+	});
+});
+
+describe("following an old site link with a page size", () => {
+	test.each([
+		["?perPage=10&page=27", "?page=6"],
+		["?perPage=10&page=5", ""],
+		["?perPage=10&page=2", ""],
+		["?perPage=96&page=2", "?page=3"],
+		["?perPage=48&page=2", "?page=2"],
+		["?perPage=10&perPage=96&page=2", ""],
+		["?perPage=abc&perPage=96&page=2", "?page=3"],
+		[
+			"?category=3&language=GER&sort=year_asc&page=27&perPage=10",
+			"?category=3&language=GER&sort=year_asc&page=6",
+		],
+	])("redirects %j to the batch holding the old page's first Title, %j", (searchStr, canonical) => {
+		expect(browseRedirect(searchStr)).toBe(canonical);
+	});
+
+	test.each([
+		["?perPage=abc&page=2", "?page=2"],
+		["?perPage=0&page=2", "?page=2"],
+		["?perPage=&page=2", "?page=2"],
+		["?perPage=2147483648&page=2", "?page=2"],
+	])("drops a page size that isn't a whole number from 1, redirecting %j to %j", (searchStr, canonical) => {
+		expect(browseRedirect(searchStr)).toBe(canonical);
+	});
+
+	test("asks for no more batches than browse can read", () => {
+		expect(browseAt("?perPage=96&page=2147483647")).toEqual({
+			...defaultBrowse,
+			page: 2_147_483_647,
+		});
 	});
 });
 
