@@ -1,20 +1,7 @@
 import { createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
 import { Layout } from "../components/layout";
 import { StarSymbols } from "../components/stars";
-import bladerunner from "../fonts/bladerunner.woff2";
-import robotoMono from "../fonts/roboto-mono-latin.woff2";
 import appCss from "../styles.css?url";
-
-/** Fetched with the stylesheet rather than after it, so text swaps into its font sooner. */
-function preloadFont(href: string) {
-	return {
-		rel: "preload",
-		href,
-		as: "font",
-		type: "font/woff2",
-		crossOrigin: "anonymous",
-	} as const;
-}
 
 export const Route = createRootRoute({
 	head: () => ({
@@ -25,8 +12,6 @@ export const Route = createRootRoute({
 		],
 		links: [
 			{ rel: "stylesheet", href: appCss },
-			preloadFont(robotoMono),
-			preloadFont(bladerunner),
 			// A static asset, so browsers asking for it don't run the Worker.
 			{ rel: "icon", href: "/favicon.ico" },
 		],
