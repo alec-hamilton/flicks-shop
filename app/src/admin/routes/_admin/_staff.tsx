@@ -25,9 +25,11 @@ import calendarIcon from "#/admin/icons/calendar.png";
 import cassetteIcon from "#/admin/icons/cassette_tape.png";
 import computerIcon from "#/admin/icons/computer_explorer.png";
 import folderIcon from "#/admin/icons/directory_closed.png";
+import movieFolderIcon from "#/admin/icons/directory_movie.png";
 import homeIcon from "#/admin/icons/home.png";
 import magnifyingGlassIcon from "#/admin/icons/magnifying_glass.png";
 import mediaPlayerIcon from "#/admin/icons/media_player.png";
+import searchFileIcon from "#/admin/icons/search_file.png";
 import worldIcon from "#/admin/icons/world.png";
 import { currentStaff } from "#/admin/server/staff/currentStaff";
 import { listCounts } from "#/admin/server/staff/lists";
@@ -88,7 +90,7 @@ function StaffLayout() {
 					</NavItem>
 					<NavMenu
 						label="Catalogue"
-						icon={mediaPlayerIcon}
+						icon={movieFolderIcon}
 						current={under("/titles", "/copies", "/categories")}
 					>
 						<NavMenuItem
@@ -110,7 +112,7 @@ function StaffLayout() {
 					</NavMenu>
 					<NavMenu
 						label="Whereabouts"
-						icon={magnifyingGlassIcon}
+						icon={searchFileIcon}
 						current={under("/out", "/overdue", "/missing")}
 						// Overdue's count, while it isn't nought: the Rentals Staff have to chase.
 						count={counts && counts.overdue > 0 ? counts.overdue : undefined}
