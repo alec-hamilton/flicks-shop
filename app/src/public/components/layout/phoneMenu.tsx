@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment } from "react";
 import { BiMenu, BiSearch, BiX } from "react-icons/bi";
 import { Search } from "../search";
 import {
@@ -10,11 +10,7 @@ import {
 	SheetTrigger,
 } from "../ui/sheet";
 import { box } from "./box";
-import { useClosesOnNavigation } from "./menuClosing";
 import { navigation } from "./pages";
-
-/** The width at which the header shows its menus and the phone menu goes. */
-const wideWindow = "(min-width: 64rem)";
 
 /** The phone header's two buttons, and the menu's close button in the menu button's place. */
 const button = `${box} w-[42px] justify-center xs:w-[62px]`;
@@ -22,28 +18,9 @@ const button = `${box} w-[42px] justify-center xs:w-[62px]`;
 /**
  * The header narrower than 1024px: a search button and the button that opens the phone menu, which
  * covers the whole window with every page, grouped as the header groups them. The menu closes
- * when a page opens, by one of its links or by Back, on Escape, and should the window widen to show
- * the header's own menus.
+ * when one of its pages is chosen, by its close button and on Escape.
  */
 export function PhoneMenu() {
-	const [open, setOpen] = useState(false);
-
-	useClosesOnNavigation(() => setOpen(false));
-
-	useEffect(() => {
-		if (!open) {
-			return;
-		}
-		const wide = window.matchMedia(wideWindow);
-		function closeOnWidening() {
-			if (wide.matches) {
-				setOpen(false);
-			}
-		}
-		wide.addEventListener("change", closeOnWidening);
-		return () => wide.removeEventListener("change", closeOnWidening);
-	}, [open]);
-
 	return (
 		<div className="flex gap-2 lg:hidden">
 			<Search>
@@ -51,7 +28,7 @@ export function PhoneMenu() {
 					<BiSearch aria-hidden className="size-6" />
 				</button>
 			</Search>
-			<Sheet open={open} onOpenChange={setOpen}>
+			<Sheet>
 				<SheetTrigger asChild>
 					<button type="button" aria-label="Menu" className={button}>
 						<BiMenu aria-hidden className="size-8" />
