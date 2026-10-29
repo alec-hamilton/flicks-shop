@@ -1,7 +1,7 @@
 import { cn } from "cn";
-import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import { Select as SelectPrimitive } from "radix-ui";
 import type * as React from "react";
+import { LuCheck, LuChevronDown, LuChevronUp } from "react-icons/lu";
 
 // Radix's select in the public website's look: a bordered box on layer2 with its chevron, opening a
 // bordered list on layer2 under it, the option the keyboard or mouse is on on the hover shade,
@@ -41,7 +41,7 @@ function SelectTrigger({
 		>
 			{children}
 			<SelectPrimitive.Icon asChild>
-				<ChevronDownIcon className="size-5 shrink-0" />
+				<LuChevronDown aria-hidden className="size-5 shrink-0" />
 			</SelectPrimitive.Icon>
 		</SelectPrimitive.Trigger>
 	);
@@ -66,13 +66,13 @@ function SelectContent({
 				{...props}
 			>
 				<SelectPrimitive.ScrollUpButton className="flex items-center justify-center py-1">
-					<ChevronUpIcon className="size-4" />
+					<LuChevronUp aria-hidden className="size-4" />
 				</SelectPrimitive.ScrollUpButton>
 				<SelectPrimitive.Viewport className="p-1">
 					{children}
 				</SelectPrimitive.Viewport>
 				<SelectPrimitive.ScrollDownButton className="flex items-center justify-center py-1">
-					<ChevronDownIcon className="size-4" />
+					<LuChevronDown aria-hidden className="size-4" />
 				</SelectPrimitive.ScrollDownButton>
 			</SelectPrimitive.Content>
 		</SelectPrimitive.Portal>
@@ -95,7 +95,7 @@ function SelectItem({
 		>
 			<span className="absolute left-2 flex size-4 items-center justify-center">
 				<SelectPrimitive.ItemIndicator>
-					<CheckIcon className="size-4" />
+					<LuCheck aria-hidden className="size-4" />
 				</SelectPrimitive.ItemIndicator>
 			</span>
 			<SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>

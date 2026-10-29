@@ -1,7 +1,7 @@
 import { Command as CommandPrimitive } from "cmdk";
 import { cn } from "cn";
-import { SearchIcon } from "lucide-react";
 import type * as React from "react";
+import { LuSearch } from "react-icons/lu";
 
 // cmdk's list in the public website's look: its box, bordered on layer2 with the search glyph, and
 // the highlighted item on the hover shade, where its text keeps 4.5:1.
@@ -33,7 +33,7 @@ function CommandInput({
 			data-slot="command-input-wrapper"
 			className="flex h-10 shrink-0 items-center gap-2 border bg-layer2 px-3 focus-within:focus-ring"
 		>
-			<SearchIcon className="size-4 shrink-0" />
+			<LuSearch aria-hidden className="size-4 shrink-0" />
 			<CommandPrimitive.Input
 				data-slot="command-input"
 				className={cn(

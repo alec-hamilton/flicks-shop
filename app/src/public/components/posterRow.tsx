@@ -1,6 +1,6 @@
 import { cn } from "cn";
-import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { LuArrowLeft, LuArrowRight } from "react-icons/lu";
 import { type RowArrows, rowArrows } from "../lib/rowArrows";
 import { smallFuchsiaButton } from "./fuchsiaButton";
 import { type CardTitle, cardColumns, PosterCard } from "./posterCard";
@@ -74,7 +74,7 @@ export function PosterRow({
 						enabled={arrows.back}
 						onClick={() => scrollBy(-1)}
 					>
-						<ArrowLeftIcon className="size-4" />
+						<LuArrowLeft aria-hidden className="size-4" />
 					</RowArrow>
 					<RowArrow
 						label={`Scroll ${heading} right`}
@@ -82,7 +82,7 @@ export function PosterRow({
 						enabled={arrows.forward}
 						onClick={() => scrollBy(1)}
 					>
-						<ArrowRightIcon className="size-4" />
+						<LuArrowRight aria-hidden className="size-4" />
 					</RowArrow>
 				</div>
 			</div>
