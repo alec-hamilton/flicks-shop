@@ -15,11 +15,6 @@ export type TitlePage = {
 	posterPath: string | null;
 	/** Its Certificate, as the shop writes it: U, Uc, PG, 12, 15, 18 or E. */
 	certificate: string | null;
-	/**
-	 * How long it runs, by its Releases a visitor can rent, shortest first: one running time when
-	 * they agree, or each with the Formats that run that long. None when no Release has one.
-	 */
-	runningTimes: RunningTime[];
 	/** 1 to 5 stars. */
 	starRating: number | null;
 	review: string | null;
@@ -43,9 +38,6 @@ export type TitlePage = {
 	releases: ReleaseOnPage[];
 };
 
-/** A running time, and the Formats of the Releases that run that long, in the Releases' order. */
-export type RunningTime = { minutes: number; formats: string[] };
-
 /** A Release a visitor can rent: one with a Copy in stock and not hidden, On the shelf or Out. */
 export type ReleaseOnPage = {
 	/** Its Format's code, unique among its Title's Releases. */
@@ -54,18 +46,20 @@ export type ReleaseOnPage = {
 	format: string;
 	rentalPricePence: number | null;
 	loanPeriodDays: number;
+	runningTimeMinutes: number | null;
 	stock: Stock;
 };
 
 /**
- * What a visitor is told of a Release's Copies: how many of them are On the shelf or, when none
- * are, the earliest Due date of an Out one that hasn't passed, or, when none has one still to come,
- * that they're all out: every one is Overdue, or has no Due date, as some imported Rentals have.
+ * What a visitor is told of a Release's Copies: how many there are, and how many of them are On
+ * the shelf or, when none are, the earliest Due date of an Out one that hasn't passed, or, when
+ * none has one still to come, that they're all out: every one is Overdue, or has no Due date, as
+ * some imported Rentals have.
  */
 export type Stock =
 	| { state: "onTheShelf"; onTheShelf: number; copies: number }
-	| { state: "dueBack"; dueDate: string }
-	| { state: "allOut" };
+	| { state: "dueBack"; copies: number; dueDate: string }
+	| { state: "allOut"; copies: number };
 
 /**
  * What the Title page shows for a Title number: the publicly visible Title with it, or, for a
@@ -113,7 +107,6 @@ export async function titlePage(
 			.executeTakeFirst();
 		return merge ? { mergedInto: merge.surviving_title_number } : null;
 	}
-	// Fetched first, as its running times come from them too.
 	const releases = (
 		await db
 			.selectFrom("release_stock")
@@ -172,7 +165,6 @@ export async function titlePage(
 			yearMade: title.year_made,
 			posterPath: title.tmdb_poster_path,
 			certificate: title.certification_description ?? title.certification_code,
-			runningTimes: runningTimesOf(releases),
 			starRating: title.rating,
 			review: title.description,
 			categories: await db
@@ -215,6 +207,7 @@ export async function titlePage(
 				format: release.format,
 				rentalPricePence: release.rental_price_pence,
 				loanPeriodDays: release.loan_period_days,
+				runningTimeMinutes: release.running_time_minutes,
 				// Worked out here from the request's time, as a query that called now() wouldn't
 				// be cached.
 				stock: stockAt(release, now),
@@ -241,7 +234,9 @@ function stockAt(
 	const today = dayInBristol(now);
 	// Earliest first, and as YYYY-MM-DD, which sorts as the days do.
 	const dueDate = release.due_dates.find((day) => day >= today);
-	return dueDate ? { state: "dueBack", dueDate } : { state: "allOut" };
+	return dueDate
+		? { state: "dueBack", copies: release.copies, dueDate }
+		: { state: "allOut", copies: release.copies };
 }
 
 /**
@@ -250,22 +245,4 @@ function stockAt(
  */
 function formatName(name: string): string {
 	return name.replace(/ (Only|Format)$/, "");
-}
-
-/** The running times of Releases, shortest first, each with the Formats that run that long. */
-function runningTimesOf(
-	releases: { format: string; running_time_minutes: number | null }[],
-): RunningTime[] {
-	const formatsByMinutes = new Map<number, string[]>();
-	for (const { format, running_time_minutes: minutes } of releases) {
-		if (minutes !== null) {
-			formatsByMinutes.set(minutes, [
-				...(formatsByMinutes.get(minutes) ?? []),
-				format,
-			]);
-		}
-	}
-	return [...formatsByMinutes]
-		.sort(([one], [other]) => one - other)
-		.map(([minutes, formats]) => ({ minutes, formats }));
 }

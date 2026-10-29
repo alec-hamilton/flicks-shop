@@ -77,43 +77,6 @@ describe("a Title's page", () => {
 		});
 	});
 
-	test("gives the running times of the Releases a visitor can rent, each with the Formats that run that long", async () => {
-		const shop = await testShop();
-		await shop.format("BR", "Blu-Ray");
-		const title = await shop.title({ title_number: 1234 });
-		for (const [format, minutes] of [
-			["DVD", 95],
-			["BR", 98],
-			["VHS", 95],
-			["LD", null],
-		] as const) {
-			await shop.copy({
-				title,
-				format,
-				terms: { running_time_minutes: minutes },
-			});
-		}
-		await shop.copy({
-			title,
-			format: "4K",
-			state: "retired",
-			terms: { running_time_minutes: 120 },
-		});
-
-		expect(
-			await shop.callAsVisitor(() =>
-				titlePage({ data: { titleNumber: 1234 } }),
-			),
-		).toEqual({
-			title: expect.objectContaining({
-				runningTimes: [
-					{ minutes: 95, formats: ["DVD", "VHS"] },
-					{ minutes: 98, formats: ["Blu-Ray"] },
-				],
-			}),
-		});
-	});
-
 	test("gives its Directors apart, in billing order, and the others credited by Role, in the order the Roles are numbered, each in billing order", async () => {
 		const shop = await testShop();
 		const title = await shop.title({ title_number: 1234 });
@@ -268,11 +231,15 @@ describe("a Title's page", () => {
 });
 
 describe("the Releases on a Title's page", () => {
-	test("lists a Release with its Format, rental price, Loan period and how many of its Copies are On the shelf", async () => {
+	test("lists a Release with its Format, rental price, Loan period, running time and how many of its Copies are On the shelf", async () => {
 		const shop = await testShop();
 		await shop.format("BLU", "Blu-ray");
 		const title = await shop.title({ title_number: 1234 });
-		const terms = { rental_price_pence: 400, loan_period_days: 3 };
+		const terms = {
+			rental_price_pence: 400,
+			loan_period_days: 3,
+			running_time_minutes: 98,
+		};
 		const out = await shop.copy({ title, format: "BLU", terms });
 		await shop.copy({ title, format: "BLU" });
 		await shop.rental(await shop.member(), out);
@@ -289,6 +256,7 @@ describe("the Releases on a Title's page", () => {
 						format: "Blu-ray",
 						rentalPricePence: 400,
 						loanPeriodDays: 3,
+						runningTimeMinutes: 98,
 						stock: { state: "onTheShelf", onTheShelf: 1, copies: 2 },
 					},
 				],
@@ -352,7 +320,7 @@ describe("the Releases on a Title's page", () => {
 			title: expect.objectContaining({
 				releases: [
 					expect.objectContaining({
-						stock: { state: "dueBack", dueDate: "2026-10-17" },
+						stock: { state: "dueBack", copies: 3, dueDate: "2026-10-17" },
 					}),
 				],
 			}),
@@ -378,7 +346,9 @@ describe("the Releases on a Title's page", () => {
 			),
 		).toEqual({
 			title: expect.objectContaining({
-				releases: [expect.objectContaining({ stock: { state: "allOut" } })],
+				releases: [
+					expect.objectContaining({ stock: { state: "allOut", copies: 2 } }),
+				],
 			}),
 		});
 	});
@@ -398,7 +368,7 @@ describe("the Releases on a Title's page", () => {
 			title: expect.objectContaining({
 				releases: [
 					expect.objectContaining({
-						stock: { state: "dueBack", dueDate: "2026-10-15" },
+						stock: { state: "dueBack", copies: 1, dueDate: "2026-10-15" },
 					}),
 				],
 			}),
@@ -430,7 +400,7 @@ describe("the Releases on a Title's page", () => {
 				releases: [
 					expect.objectContaining({
 						format: "DVD",
-						stock: { state: "allOut" },
+						stock: { state: "allOut", copies: 1 },
 					}),
 				],
 			}),

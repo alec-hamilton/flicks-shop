@@ -22,7 +22,6 @@ export {
 export { sitemapTitleNumbers } from "./catalogue/sitemap";
 export {
 	type ReleaseOnPage,
-	type RunningTime,
 	type Stock,
 	type TitlePage,
 	type TitlePageFound,
