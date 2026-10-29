@@ -79,10 +79,14 @@ function SearchBox() {
 											params: { titleNumber: String(title.titleNumber) },
 										}}
 									>
-										{title.name}
-										{title.yearMade ? ` (${title.yearMade})` : null}
+										<span className="uppercase">
+											{title.name}
+											{title.yearMade ? ` (${title.yearMade})` : null}
+										</span>
 										{title.secondTitle ? (
-											<span className="block text-sm">{title.secondTitle}</span>
+											<span className="block text-sm uppercase">
+												{title.secondTitle}
+											</span>
 										) : null}
 									</ResultItem>
 								))}

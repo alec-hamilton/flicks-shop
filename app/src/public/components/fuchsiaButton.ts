@@ -1,6 +1,9 @@
-/** What every fuchsia button has: the fuchsia border and text, tinted fuchsia under the pointer. */
+/**
+ * What every fuchsia button has: the fuchsia border and text, tinted fuchsia under the pointer, and
+ * not underlined there, as a link otherwise is.
+ */
 const fuchsia =
-	"border border-fuchsia-400 text-fuchsia-400 hover:bg-hover-fuchsia";
+	"border border-fuchsia-400 text-fuchsia-400 no-underline hover:bg-hover-fuchsia";
 
 /**
  * The fuchsia button, with its pink offset shadow, as classes for a link or a button, so a link

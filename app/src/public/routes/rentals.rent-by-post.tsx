@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { fuchsiaButton } from "../components/fuchsiaButton";
-import { ShopIllustration } from "../components/images";
+import { shopIllustration } from "../components/images";
 import { PageHeader } from "../components/pageHeader";
 import { SectionPanel } from "../components/sectionPanel";
 import { postalTopUpUrl } from "../lib/shop";
@@ -29,7 +29,7 @@ function RentByPostPage() {
 			<PageHeader
 				heading="Rent by post"
 				text="Can’t get your movies in person? No problem. We can post them out to you!"
-				image={<ShopIllustration />}
+				image={shopIllustration}
 			>
 				<a href={postalTopUpUrl} className={fuchsiaButton}>
 					Buy credit

@@ -62,18 +62,18 @@ function TitlePage() {
 	const title = Route.useLoaderData();
 
 	return (
-		// From md, the poster and its details in the left third and the text in the right two-thirds. The
-		// text comes first, so a phone shows the name and the stock before the poster, and a screen
-		// reader starts at the name.
-		<article className="grid gap-x-8 gap-y-6 md:grid-cols-3">
-			<div className="flex min-w-0 flex-col gap-4 md:col-span-2 md:col-start-2 md:row-start-1">
+		// From md, the poster and its details in a column on the left, narrow enough that the poster
+		// stays well short of the window's height, and the text beside them. The text comes first, so a
+		// phone shows the name and the stock before the poster, and a screen reader starts at the name.
+		<article className="grid gap-x-8 gap-y-6 md:grid-cols-[15rem_minmax(0,1fr)]">
+			<div className="flex min-w-0 flex-col gap-4 md:col-start-2 md:row-start-1">
 				<header>
-					<h1>
+					<h1 className="uppercase">
 						{title.name}
 						{title.yearMade ? ` (${title.yearMade})` : null}
 					</h1>
 					{title.secondTitle ? (
-						<p className="mt-1">{title.secondTitle}</p>
+						<p className="mt-1 uppercase">{title.secondTitle}</p>
 					) : null}
 				</header>
 				<Overview title={title} />

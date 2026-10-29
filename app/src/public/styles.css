@@ -90,8 +90,8 @@
 
 	/* 456px, where the header, the footer and the page's margin widen. */
 	--breakpoint-xs: 28.5rem;
-	/* The page's panel, 1280px at most: the header and footer run the window's full width. */
-	--container-page: 80rem;
+	/* The page's panel, 1152px at most: the header and footer run the window's full width. */
+	--container-page: 72rem;
 }
 
 @layer base {
@@ -113,7 +113,7 @@
 	}
 
 	h1 {
-		@apply text-2xl font-bold text-heading;
+		@apply text-3xl font-bold text-heading md:text-4xl;
 	}
 
 	h2 {
@@ -128,9 +128,9 @@
 		@apply text-sm font-bold text-heading;
 	}
 
-	/* Unless a class gives it a colour of its own. */
+	/* Unless a class says otherwise, as a boxed link's and a fuchsia button's `no-underline` do. */
 	a {
-		@apply hover:text-fuchsia-400;
+		@apply hover:underline;
 	}
 
 	button:not(:disabled),

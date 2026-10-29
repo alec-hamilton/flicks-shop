@@ -38,8 +38,9 @@ function DialogContent({
 			<DialogPrimitive.Content
 				data-slot="dialog-content"
 				className={cn(
-					// Tall even while it has little to show, and never taller than the window.
-					"fixed top-1/2 left-1/2 z-50 flex max-h-[95dvh] min-h-[85dvh] w-[95%] -translate-1/2 flex-col gap-4 border bg-layer1 p-6 outline-hidden sm:max-w-2xl sm:p-8",
+					// Tall even while it has little to show, and the same height whatever it shows, so it never
+					// moves as what it shows changes.
+					"fixed top-1/2 left-1/2 z-50 flex h-[85dvh] w-[95%] -translate-1/2 flex-col gap-4 border bg-layer1 p-6 outline-hidden sm:max-w-2xl sm:p-8",
 					className,
 				)}
 				{...props}

@@ -101,14 +101,7 @@ function BrowsePage() {
 			 * The boxes in a row from 768px, where there's room for what they show: below it, each a row of
 			 * its own, as wide as the page, where a long choice's name is cut short.
 			 */}
-			<div
-				className={cn(
-					"mt-4 grid grid-cols-1 gap-3 md:gap-x-2 md:gap-y-1",
-					filtered
-						? "md:grid-cols-[repeat(3,minmax(0,1fr))_auto]"
-						: "md:grid-cols-3",
-				)}
-			>
+			<div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-[repeat(3,minmax(0,1fr))_auto] md:gap-x-2 md:gap-y-1">
 				<MultiSelect
 					label="Categories"
 					noun="Category"
@@ -144,19 +137,27 @@ function BrowsePage() {
 					}}
 					className={control}
 				/>
-				{/* Clear filters, as tall as the boxes beside it. */}
-				{filtered ? (
-					<button
-						type="button"
-						className={cn(
-							smallFuchsiaButton,
-							"h-10 justify-self-start px-4 text-sm font-medium whitespace-nowrap md:col-start-4 md:row-start-2",
-						)}
-						onClick={() => change({ categoryIds: [], languageCode: null })}
-					>
-						Clear filters
-					</button>
-				) : null}
+				{/*
+				 * Clear filters, as tall as the boxes beside it. Always there, so nothing moves as a filter
+				 * is chosen, and disabled while nothing's filtered. Disabled, it stays focusable, so a
+				 * keyboard user who presses it keeps their place.
+				 */}
+				<button
+					type="button"
+					aria-disabled={!filtered}
+					className={cn(
+						smallFuchsiaButton,
+						"h-10 justify-self-start px-4 text-sm font-medium whitespace-nowrap md:col-start-4 md:row-start-2",
+						!filtered && "cursor-default opacity-50 hover:bg-layer2",
+					)}
+					onClick={
+						filtered
+							? () => change({ categoryIds: [], languageCode: null })
+							: undefined
+					}
+				>
+					Clear filters
+				</button>
 			</div>
 			{titleCount === 0 ? (
 				<SectionPanel className="mt-4 md:mt-6">

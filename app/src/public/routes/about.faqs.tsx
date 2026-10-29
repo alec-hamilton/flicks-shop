@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { SectionPanel } from "../components/sectionPanel";
+import { SectionPanel, sectionInset } from "../components/sectionPanel";
 
 /**
  * The FAQs page, at its old address: the questions and answers, each in its panel. Built in
@@ -69,7 +69,8 @@ const faqs = [
 function FaqsPage() {
 	return (
 		<>
-			<h1>FAQs</h1>
+			{/* Lined up with the questions' text. */}
+			<h1 className={sectionInset}>FAQs</h1>
 			<div className="mt-6 flex flex-col gap-4 md:gap-6">
 				{faqs.map(({ question, answer }) => (
 					<SectionPanel key={question}>

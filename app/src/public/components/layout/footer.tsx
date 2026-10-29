@@ -51,7 +51,7 @@ export function Footer() {
 				{/* Under the logo and the buttons while there's no room between them. */}
 				<a
 					href="https://forms.gle/tmXMfncD3meUpvVS7"
-					className="order-last w-full px-2 text-xs hover:underline md:order-none md:w-auto"
+					className="order-last w-full px-2 text-xs md:order-none md:w-auto"
 				>
 					Spotted a bug? Want a new feature? Let us know!
 				</a>
