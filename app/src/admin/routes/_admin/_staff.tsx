@@ -1,13 +1,13 @@
 import {
 	createFileRoute,
-	Link,
 	Outlet,
 	redirect,
 	useLocation,
 } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { CatalogueSpreadsheetItem } from "#/admin/components/catalogueSpreadsheetItem";
+import { NavItem, NavMenu, NavMenuItem } from "#/admin/components/nav";
 import { OptionsMenu } from "#/admin/components/optionsMenu";
-import { buttonVariants } from "#/admin/components/ui/button";
+import { DropdownMenuSeparator } from "#/admin/components/ui/dropdown-menu";
 import { Icon } from "#/admin/components/ui/icon";
 import { Separator } from "#/admin/components/ui/separator";
 import { Toaster } from "#/admin/components/ui/sonner";
@@ -23,12 +23,14 @@ import filmIcon from "#/admin/icons/active_movie.png";
 import calculatorIcon from "#/admin/icons/calculator.png";
 import calendarIcon from "#/admin/icons/calendar.png";
 import cassetteIcon from "#/admin/icons/cassette_tape.png";
+import computerIcon from "#/admin/icons/computer_explorer.png";
 import folderIcon from "#/admin/icons/directory_closed.png";
+import movieFolderIcon from "#/admin/icons/directory_movie.png";
 import homeIcon from "#/admin/icons/home.png";
 import magnifyingGlassIcon from "#/admin/icons/magnifying_glass.png";
 import mediaPlayerIcon from "#/admin/icons/media_player.png";
+import searchFileIcon from "#/admin/icons/search_file.png";
 import worldIcon from "#/admin/icons/world.png";
-import { cn } from "#/admin/lib/utils";
 import { currentStaff } from "#/admin/server/staff/currentStaff";
 import { listCounts } from "#/admin/server/staff/lists";
 import { isStaffRefusal } from "#/admin/server/staff/refusal";
@@ -86,55 +88,82 @@ function StaffLayout() {
 					>
 						Counter
 					</NavItem>
-					<NavItem
-						to="/titles"
-						icon={mediaPlayerIcon}
-						current={under("/titles", "/copies")}
+					<NavMenu
+						label="Catalogue"
+						icon={movieFolderIcon}
+						current={under("/titles", "/copies", "/categories")}
 					>
-						Titles
-					</NavItem>
-					<NavItem
-						to="/categories"
-						icon={folderIcon}
-						current={under("/categories")}
-					>
-						Categories
-					</NavItem>
-					<NavItem
-						to="/takings/{-$year}/{-$month}/{-$day}"
-						icon={calculatorIcon}
-						current={under("/takings")}
-					>
-						Takings
-					</NavItem>
-					<NavItem
-						to="/out"
-						icon={cassetteIcon}
-						current={under("/out")}
-						count={counts?.out}
-					>
-						Out
-					</NavItem>
-					<NavItem
-						to="/overdue"
-						icon={calendarIcon}
-						current={under("/overdue")}
-						count={counts?.overdue}
+						<NavMenuItem
+							to="/titles"
+							icon={mediaPlayerIcon}
+							current={under("/titles", "/copies")}
+						>
+							Titles
+						</NavMenuItem>
+						<NavMenuItem
+							to="/categories"
+							icon={folderIcon}
+							current={under("/categories")}
+						>
+							Categories
+						</NavMenuItem>
+						<DropdownMenuSeparator />
+						<CatalogueSpreadsheetItem />
+					</NavMenu>
+					<NavMenu
+						label="Whereabouts"
+						icon={searchFileIcon}
+						current={under("/out", "/overdue", "/missing")}
+						// Overdue's count, while it isn't nought: the Rentals Staff have to chase.
+						count={counts && counts.overdue > 0 ? counts.overdue : undefined}
 						countClassName="text-overdue"
 					>
-						Overdue
-					</NavItem>
-					<NavItem
-						to="/missing"
-						icon={magnifyingGlassIcon}
-						current={under("/missing")}
-						count={counts?.missing}
+						<NavMenuItem
+							to="/out"
+							icon={cassetteIcon}
+							current={under("/out")}
+							count={counts?.out}
+						>
+							Out
+						</NavMenuItem>
+						<NavMenuItem
+							to="/overdue"
+							icon={calendarIcon}
+							current={under("/overdue")}
+							count={counts?.overdue}
+							countClassName="text-overdue"
+						>
+							Overdue
+						</NavMenuItem>
+						<NavMenuItem
+							to="/missing"
+							icon={magnifyingGlassIcon}
+							current={under("/missing")}
+							count={counts?.missing}
+						>
+							Missing
+						</NavMenuItem>
+					</NavMenu>
+					<NavMenu
+						label="Office"
+						icon={computerIcon}
+						current={under("/website", "/takings")}
 					>
-						Missing
-					</NavItem>
-					<NavItem to="/website" icon={worldIcon} current={under("/website")}>
-						Website
-					</NavItem>
+						<NavMenuItem
+							to="/website"
+							icon={worldIcon}
+							current={under("/website")}
+						>
+							Website
+						</NavMenuItem>
+						<NavMenuItem
+							to="/takings/{-$year}/{-$month}/{-$day}"
+							icon={calculatorIcon}
+							current={under("/takings")}
+						>
+							Takings
+						</NavMenuItem>
+					</NavMenu>
 					<div className="ml-auto">
 						<OptionsMenu />
 					</div>
@@ -157,55 +186,5 @@ function StaffLayout() {
 			</Window>
 			<Toaster position="bottom-right" closeButton />
 		</>
-	);
-}
-
-/** One of the nav's pages, a toolbar button that stays down while Staff are on it or a page under it. */
-function NavItem({
-	to,
-	icon,
-	current,
-	count,
-	countClassName,
-	children,
-}: {
-	to:
-		| "/"
-		| "/titles"
-		| "/categories"
-		| "/out"
-		| "/overdue"
-		| "/missing"
-		| "/website"
-		| "/takings/{-$year}/{-$month}/{-$day}";
-	/** The page's icon, a 16-pixel image. */
-	icon: string;
-	current: boolean;
-	/** How long the page's list is, if it has one and it's known. */
-	count?: number;
-	/** The count's colour: Overdue's own for Overdue, the text's for the rest. */
-	countClassName?: string;
-	children: ReactNode;
-}) {
-	return (
-		<Link
-			to={to}
-			// The nav says which page is current itself, as a Member's page comes under Counter.
-			activeOptions={{ exact: true }}
-			activeProps={{}}
-			aria-current={current ? "page" : undefined}
-			className={cn(
-				buttonVariants({ variant: current ? "pressed" : "outline" }),
-				"text-foreground no-underline",
-			)}
-		>
-			<Icon src={icon} />
-			{children}
-			{count !== undefined ? (
-				<span>
-					(<span className={cn("tabular-nums", countClassName)}>{count}</span>)
-				</span>
-			) : null}
-		</Link>
 	);
 }
