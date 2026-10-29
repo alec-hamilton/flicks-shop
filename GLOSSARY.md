@@ -195,3 +195,7 @@ _Avoid_: Comment, memo, message
 **Visit**:
 Everything Staff record for one Member at the counter in one go: Copies going out and coming back, Rentals ended as Never returned, money, and new or changed notes. Staff confirm it once, and it is recorded whole or not at all.
 _Avoid_: Cart, transaction, basket
+
+**Backup**:
+A copy of everything the shop records, taken each night and kept apart from the shop's database for 30 days, from which the shop's data can be brought back. The old system's last copy, which the new one was built from, is the legacy backup.
+_Avoid_: Snapshot, dump, export

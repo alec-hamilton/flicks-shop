@@ -18,6 +18,7 @@ After the migration, the shop needs an admin to replace the ColdFusion system: S
   - `shop_staff` can reach the Member schema and write to the catalogue.
   - A migration defines both roles and their passwords stay out of git. The access test covers both.
   - Each role has its own Hyperdrive config. Caching is off for `shop_staff`, so Staff never see stale Rental state. It is on for `catalogue_reader`, whose results last up to a minute (ADR-0011).
+  - A third role, `backup_reader`, isn't the app's: the nightly Backup reads everything as it, and it writes nothing (ADR-0013).
 - **Public pages are rendered on every request,** on a Worker of their own (ADR-0011).
   - Hyperdrive's query cache, on for `catalogue_reader` only, shields Postgres from repeated reads. A Staff change shows within a minute, with nothing to purge.
   - Every visitor gets the same page, so anything personal is filled in by the browser. Whether a Copy is Out is the same for everyone, so it is part of the page.

@@ -6,3 +6,7 @@ Staff can delete a Member's note in a visit, and once they confirm the visit it 
 
 - **Hide a deleted note but keep it.** Rejected: the shop would still hold what Staff meant to remove, and would have to disclose it in a subject access request.
 - **Keep notes as written, as the admin first did.** Rejected: Staff asked to edit and delete them, as they could in the old system.
+
+## Consequences
+
+- **A deleted note lives on in backups until they expire:** 7 days in Supabase's own, 30 in the shop's Backups (ADR-0013). Nothing ever looks anything up in them. Restoring one brings back the notes deleted since it was taken, which are deleted again.
