@@ -3,7 +3,9 @@ import { cn } from "cn";
 /**
  * A Windows 98 icon from `#/admin/icons`, saved from https://win98icons.alexmeub.com, at one and a half
  * times its size as the text is, its pixels kept square: a 16-pixel one, or, `large`, a message
- * box's 32-pixel one. Beside what it's for, so it says nothing to screen readers.
+ * box's 32-pixel one. A 32-pixel one the site has no 16-pixel one of, such as the Catalogue menu's,
+ * shows at a 16-pixel one's size, which the screen draws as well as it can. Beside what it's for,
+ * so it says nothing to screen readers.
  */
 function Icon({
 	src,
