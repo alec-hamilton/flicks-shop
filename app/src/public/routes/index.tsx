@@ -39,7 +39,7 @@ function HomePage() {
 			<PageHeader
 				heading="Welcome to 20th Century Flicks"
 				text="We are the longest running video shop in this world. Serving Bristol and beyond with movies since 1982."
-				image={<Photo image={bettyBlue} fetchPriority="high" />}
+				image={bettyBlue}
 			>
 				<a href={cinemaBookingUrl} className={fuchsiaButton}>
 					Book a cinema

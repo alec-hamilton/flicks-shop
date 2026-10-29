@@ -4,8 +4,8 @@ import { fuchsiaButton } from "../components/fuchsiaButton";
 import {
 	kino,
 	Photo,
-	ShopIllustration,
 	type SiteImage,
+	shopIllustration,
 	videodrome,
 } from "../components/images";
 import { PageHeader } from "../components/pageHeader";
@@ -36,7 +36,7 @@ function CinemasPage() {
 			<PageHeader
 				heading="Our Cinemas"
 				text="What started on beanbags in Clifton has evolved into Bristol’s finest (and tiniest) cinemas! The slots are for up to 2 hours and includes a movie of your choice (we screen from blu-ray whenever possible). It’s BYO food & drinks friendly, except popcorn, which we sell ourselves. Be seeing you!"
-				image={<ShopIllustration />}
+				image={shopIllustration}
 			>
 				<a href={cinemaBookingUrl} className={fuchsiaButton}>
 					Book a cinema

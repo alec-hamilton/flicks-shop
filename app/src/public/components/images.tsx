@@ -20,6 +20,8 @@ export type SiteImage = {
 	alt: string;
 	width: number;
 	height: number;
+	/** Who made it, as a link to them, which `Photo` shows under it wherever it goes. */
+	credit?: { text: string; href: string };
 };
 
 /** The Betty Blue still beside the home page's welcome. */
@@ -60,49 +62,73 @@ export const insideTheShop: SiteImage = {
 	height: 645,
 };
 
-/** Jim'll Paint It's illustration, shown only with its credit, by `ShopIllustration`. */
-const shopIllustration: SiteImage = {
+/** Jim'll Paint It's illustration of the shop, beside the openings of the pages it's on. */
+export const shopIllustration: SiteImage = {
 	src: shopIllustrationFile,
 	alt: "Cartoon illustration of a movie shop",
 	width: 1146,
 	height: 1621,
+	credit: { text: "© Jim’ll Paint It", href: "https://jimll.co.uk/" },
 };
 
 /**
- * One of the site's images, bordered, at its own shape and as wide as it fits, up to its own width.
- * Other attributes, such as `loading`, pass through.
+ * One of the site's images, bordered, with its credit under it if it has one. At its own shape and
+ * as wide as it fits, up to its own width; or, to `fill` its space, from 640px as tall as the space,
+ * which a grid row stretches to the height of what's beside it, and as wide as that makes it, up to
+ * the space's width, cropped at its sides where it's wider, at the space's right. A portrait image,
+ * which a short space would make narrow, fills at least 350px of height from 1024px, making the
+ * space taller if need be. Other attributes, such as `loading`, pass through to the image.
  */
 export function Photo({
 	image,
+	fill = false,
 	className,
 	...props
-}: { image: SiteImage } & Omit<
+}: { image: SiteImage; fill?: boolean } & Omit<
 	ComponentProps<"img">,
 	"src" | "alt" | "width" | "height"
 >) {
-	return (
+	const img = (
 		<img
 			src={image.src}
 			alt={image.alt}
 			width={image.width}
 			height={image.height}
-			className={cn("self-start border", className)}
+			className={cn(
+				"self-start border",
+				fill &&
+					"sm:absolute sm:inset-y-0 sm:right-0 sm:h-full sm:w-auto sm:max-w-full sm:object-cover",
+				className,
+			)}
 			{...props}
 		/>
 	);
-}
-
-/**
- * Jim'll Paint It's illustration of the shop with its credit, a link to the artist, under it: the
- * two go together wherever the illustration does.
- */
-export function ShopIllustration() {
+	const credit = image.credit ? (
+		<figcaption className={cn("text-xs", fill && "sm:self-end")}>
+			<a href={image.credit.href}>{image.credit.text}</a>
+		</figcaption>
+	) : null;
+	if (!fill && !credit) {
+		return img;
+	}
+	const Box = credit ? "figure" : "div";
 	return (
-		<figure className="flex flex-col">
-			<Photo image={shopIllustration} />
-			<figcaption className="text-xs">
-				<a href="https://jimll.co.uk/">© Jim’ll Paint It</a>
-			</figcaption>
-		</figure>
+		<Box className="flex flex-col">
+			{fill ? (
+				// The image's space, above its credit, with the image positioned in it, so the image takes
+				// the space's height rather than giving it its own.
+				<div
+					className={cn(
+						"flex flex-col sm:relative sm:flex-1",
+						image.height > image.width && "lg:min-h-[350px]",
+					)}
+				>
+					{img}
+				</div>
+			) : (
+				img
+			)}
+			{credit}
+		</Box>
 	);
 }

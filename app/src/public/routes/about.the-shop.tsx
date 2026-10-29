@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { fuchsiaButton } from "../components/fuchsiaButton";
-import { ShopIllustration } from "../components/images";
+import { shopIllustration } from "../components/images";
 import { PageHeader } from "../components/pageHeader";
 import { SectionPanel } from "../components/sectionPanel";
 import { ShopAddress } from "../components/shopAddress";
@@ -30,7 +30,7 @@ function TheShopPage() {
 			<PageHeader
 				heading="The Shop"
 				text="The shop is on Christmas Steps, a historic, cobbled pedestrian street in the centre of Bristol. We've got a huge selection of movies to rent, come in and browse!"
-				image={<ShopIllustration />}
+				image={shopIllustration}
 			>
 				<Link to="/browse" className={fuchsiaButton}>
 					Browse our collection

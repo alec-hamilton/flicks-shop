@@ -6,7 +6,7 @@ import {
 	newTitleTerms,
 } from "#/shared/rentalTerms";
 import { fuchsiaButton } from "../components/fuchsiaButton";
-import { insideTheShop, Photo } from "../components/images";
+import { insideTheShop } from "../components/images";
 import { PageHeader } from "../components/pageHeader";
 import { SectionPanel } from "../components/sectionPanel";
 import { topUpUrl } from "../lib/shop";
@@ -38,7 +38,7 @@ function RentLocallyPage() {
 			<PageHeader
 				heading="Rent locally"
 				text="Come in and browse! The shop is usually staffed from 4pm til 9pm, but do phone or email to check before coming in case we’re not around."
-				image={<Photo image={insideTheShop} />}
+				image={insideTheShop}
 			>
 				<a href={topUpUrl} className={fuchsiaButton}>
 					Buy credit

@@ -26,10 +26,10 @@ export const cardColumns = {
 /**
  * How wide a card's poster is shown in those columns, at most, as an image's `sizes`: the page's
  * panel, less its margins, borders and padding, shared between the columns, until the panel stops
- * widening at 1280px.
+ * widening at 1152px.
  */
 const posterSizes = [
-	"(min-width: 1312px) 191px",
+	"(min-width: 1184px) 170px",
 	"(min-width: 1024px) calc(100vw / 6 - 27px)",
 	"(min-width: 768px) calc(25vw - 32px)",
 	"(min-width: 640px) calc(100vw / 3 - 32px)",
@@ -37,7 +37,7 @@ const posterSizes = [
 ].join(", ");
 
 /**
- * A Title as a poster card: its poster, its name, which turns fuchsia under the pointer, its year
+ * A Title as a poster card: its poster, its name in capitals, underlined under the pointer, its year
  * and stars, and an `extra` line if given, such as a Person's Role on it. The whole card links to
  * the Title's page. Lazy, its poster loads only as it nears the window.
  */
@@ -54,7 +54,7 @@ export function PosterCard({
 		<Link
 			to="/movie/$titleNumber"
 			params={{ titleNumber: String(title.titleNumber) }}
-			className="group flex flex-col gap-2 text-foreground"
+			className="group flex flex-col gap-2 text-foreground no-underline"
 		>
 			<Poster
 				name={title.name}
@@ -66,7 +66,7 @@ export function PosterCard({
 				className="aspect-2/3 w-full border"
 			/>
 			{/* A name with a word too long for the card, such as two joined by a slash, breaks inside it. */}
-			<span className="font-bold wrap-break-word text-heading group-hover:text-fuchsia-400">
+			<span className="font-bold wrap-break-word text-heading uppercase group-hover:underline">
 				{title.name}
 			</span>
 			{title.yearMade !== null || title.starRating !== null ? (
