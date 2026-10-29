@@ -1,5 +1,6 @@
 import { createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
 import { Layout } from "../components/layout";
+import { StarSymbols } from "../components/stars";
 import appCss from "../styles.css?url";
 
 export const Route = createRootRoute({
@@ -26,6 +27,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 				<HeadContent />
 			</head>
 			<body>
+				<StarSymbols />
 				<Layout>{children}</Layout>
 				<Scripts />
 			</body>
@@ -36,8 +38,8 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 function NotFound() {
 	return (
 		<>
-			<h1 className="text-2xl font-bold">Page not found</h1>
-			<p>There's nothing at this address.</p>
+			<h1>Page not found</h1>
+			<p className="mt-4">There's nothing at this address.</p>
 		</>
 	);
 }

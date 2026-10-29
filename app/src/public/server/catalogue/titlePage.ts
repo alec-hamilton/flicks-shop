@@ -1,6 +1,7 @@
 import type { NotNull } from "kysely";
 import { byRole, type RoleCredits } from "#/shared/credits";
 import { dayInBristol } from "#/shared/days";
+import { directorRole } from "#/shared/roles";
 import type { CatalogueDatabase } from "../connection";
 import { personName } from "./names";
 
@@ -28,9 +29,12 @@ export type TitlePage = {
 	languages: { code: string; name: string }[];
 	/** The Countries it was made in, by name. */
 	countries: string[];
+	/** Those credited as its Directors, in billing order: none when no one is. */
+	directors: { personId: number; name: string }[];
 	/**
-	 * Who's credited on it, by Role, in the order the old system numbered the Roles: each Role
-	 * headed as its people are, such as Directed by, or by its name if it has nothing else.
+	 * Who else is credited on it, its Directors left out, by Role, in the order the old system
+	 * numbered the Roles: each Role headed as its people are, such as Starring, or by its name if
+	 * it has nothing else.
 	 */
 	credits: RoleCredits[];
 	/** How many times it has been rented since the shop's records began. */
@@ -136,6 +140,30 @@ export async function titlePage(
 			.orderBy("format.code")
 			.execute()
 	).map((release) => ({ ...release, format: formatName(release.format) }));
+	// Fetched first, as its Directors and its other credits both come from them.
+	const credits = (
+		await db
+			.selectFrom("credit")
+			.innerJoin("person", "person.id", "credit.person_id")
+			.innerJoin("role", "role.id", "credit.role_id")
+			.select((eb) => [
+				"role.id as roleId",
+				eb.fn.coalesce("role.person_verb", "role.description").as("role"),
+				"person.id as personId",
+				"person.forenames",
+				"person.surname",
+			])
+			.where("credit.title_number", "=", titleNumber)
+			.orderBy("credit.role_id")
+			.orderBy("credit.billing_order")
+			.orderBy("person.forenames")
+			.orderBy("person.surname")
+			.orderBy("person.id")
+			.execute()
+	).map(({ forenames, surname, ...credit }) => ({
+		...credit,
+		name: personName(forenames, surname),
+	}));
 	return {
 		title: {
 			titleNumber: title.title_number,
@@ -175,30 +203,11 @@ export async function titlePage(
 					.orderBy("country.description")
 					.execute()
 			).map((country) => country.description),
+			directors: credits
+				.filter((credit) => credit.roleId === directorRole)
+				.map(({ personId, name }) => ({ personId, name })),
 			credits: byRole(
-				(
-					await db
-						.selectFrom("credit")
-						.innerJoin("person", "person.id", "credit.person_id")
-						.innerJoin("role", "role.id", "credit.role_id")
-						.select((eb) => [
-							"role.id as roleId",
-							eb.fn.coalesce("role.person_verb", "role.description").as("role"),
-							"person.id as personId",
-							"person.forenames",
-							"person.surname",
-						])
-						.where("credit.title_number", "=", titleNumber)
-						.orderBy("credit.role_id")
-						.orderBy("credit.billing_order")
-						.orderBy("person.forenames")
-						.orderBy("person.surname")
-						.orderBy("person.id")
-						.execute()
-				).map(({ forenames, surname, ...credit }) => ({
-					...credit,
-					name: personName(forenames, surname),
-				})),
+				credits.filter((credit) => credit.roleId !== directorRole),
 			),
 			allTimeRentalCount: title.all_time_rental_count,
 			releases: releases.map((release) => ({

@@ -26,7 +26,7 @@ It renders every page on request. Hyperdrive caches the catalogue's read queries
 - **Guards against leaks:**
   - Lint keeps the app's code in three zones: public, admin, and shared code that imports neither.
   - A test calls every public server function against a shop whose private data carries marker strings, and fails if any marker comes back. It is closed by default, so a new public function fails it until it has an entry.
-- **Bots can't crawl browse combinations.** Browse keeps its state in the query string, so Back, reloading and shared links all work. But its filter, sort and page-size controls and its pagination are form controls, not links. The only crawlable browse links are the Category and Language links on Title pages. Non-canonical URLs get a 301. Without this, every combination of up to 5 Categories would be a page for crawlers to find, each one a page build with queries Hyperdrive hasn't seen.
+- **Bots can't crawl browse combinations.** Browse keeps its state in the query string, so Back, reloading and shared links all work. But its filter and sort controls and its Load more button are form controls, not links. The only crawlable browse links are the Category and Language links on Title pages. Non-canonical URLs get a 301. Without this, every combination of up to 5 Categories would be a page for crawlers to find, each one a page build with queries Hyperdrive hasn't seen.
 - **The static pages are built in advance** and served as files, which cost nothing.
 - **Every request that reaches the public Worker is billed and builds its page.**
   - The $5 Workers plan includes 10 million requests and 30 million CPU milliseconds a month, about twenty times the old site's function runs.

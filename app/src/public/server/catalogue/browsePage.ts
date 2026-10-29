@@ -1,8 +1,13 @@
-import type { Browse, BrowseSort } from "../../lib/browse";
+import {
+	type Browse,
+	type BrowseSort,
+	batchSize,
+	lastBatch,
+} from "../../lib/browse";
 import type { CatalogueDatabase } from "../connection";
 import { bySortTitle, titleColumns } from "./names";
 
-/** A page of browse's results, and what a visitor can filter them by. */
+/** Browse's results, as far as the batches shown, and what a visitor can filter them by. */
 export type BrowsePage = {
 	/**
 	 * The Categories of the publicly visible Titles, by name, each with how many of the matching
@@ -14,9 +19,9 @@ export type BrowsePage = {
 	 * many Titles would match were it the one chosen.
 	 */
 	languages: { code: string; name: string; titleCount: number }[];
-	/** How many publicly visible Titles match the filters, on every page. */
+	/** How many publicly visible Titles match the filters, shown or not. */
 	titleCount: number;
-	/** The page's Titles, as sorted. */
+	/** The matching Titles, as sorted, from the first through the end of the batches shown. */
 	titles: BrowsedTitle[];
 };
 
@@ -149,12 +154,12 @@ function titlesMatching(
 
 /**
  * The publicly visible Titles that match the filters, as browse lists them, in the order of the
- * sort: as many as `limit`, after skipping `offset` of them.
+ * sort: the first `limit` of them.
  */
 export async function browsedTitles(
 	db: CatalogueDatabase,
 	browse: Pick<Browse, "categoryIds" | "languageCode" | "sort">,
-	{ limit, offset }: { limit: number; offset: number },
+	{ limit }: { limit: number },
 ): Promise<BrowsedTitle[]> {
 	const titles = await titlesMatching(db, browse)
 		.select(browsedTitleColumns)
@@ -164,12 +169,15 @@ export async function browsedTitles(
 		.orderBy(bySortTitle)
 		.orderBy("title.title_number")
 		.limit(limit)
-		.offset(offset)
 		.execute();
 	return titles.map(browsedTitle);
 }
 
-/** The page of publicly visible Titles that the visitor browses. */
+/**
+ * The publicly visible Titles that the visitor browses, from the first through the end of the
+ * batches shown, in one call, so that Back, a reload or a shared link rebuilds the whole list: none
+ * past the last batch, though still counted.
+ */
 export async function browsePage(
 	db: CatalogueDatabase,
 	browse: Browse,
@@ -180,10 +188,10 @@ export async function browsePage(
 			eb.cast<number>(eb.fn.countAll(), "integer").as("titleCount"),
 		)
 		.executeTakeFirstOrThrow();
-	const titles = await browsedTitles(db, browse, {
-		limit: browse.pageSize,
-		offset: (browse.page - 1) * browse.pageSize,
-	});
+	const titles =
+		browse.batches > lastBatch(titleCount)
+			? []
+			: await browsedTitles(db, browse, { limit: browse.batches * batchSize });
 	const visibleTitleNumbers = db
 		.selectFrom("title_visibility")
 		.select("title_visibility.title_number")

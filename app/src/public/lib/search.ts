@@ -1,6 +1,6 @@
 /**
- * A query string's parameters, as the public website reads them: each as text, as the old site's
- * were, and a repeated one as all its values in order.
+ * A query string's parameters, as the public website reads them: each as text, and a repeated one
+ * as all its values in order.
  */
 export type SearchParams = Record<string, string | string[]>;
 

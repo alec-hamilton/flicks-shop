@@ -1,5 +1,11 @@
-import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useState } from "react";
+import { Link } from "@tanstack/react-router";
+import {
+	type ReactElement,
+	type ReactNode,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import { longestSearch, searchQuery } from "../lib/searchQuery";
 import type { FoundPerson, FoundTitle } from "../server/catalogue";
 import { searchCatalogue } from "../server/search";
@@ -11,34 +17,29 @@ import {
 	CommandItem,
 	CommandList,
 } from "./ui/command";
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "./ui/dialog";
+import {
+	Dialog,
+	DialogClose,
+	DialogContent,
+	DialogTitle,
+	DialogTrigger,
+} from "./ui/dialog";
 
 /** How long a visitor pauses typing before what they've typed is searched for, in milliseconds. */
 const pause = 200;
 
 /**
- * The header's search: a button that opens a dialog, where what the visitor types finds Titles and
- * People as they type, each a link to its page. Enter follows the one highlighted, and the dialog
- * closes once a page opens.
+ * The header's search: the button it's given opens a dialog, where what the visitor types finds
+ * Titles and People as they type, each a link to its page. Enter follows the one highlighted, and
+ * the dialog closes as its page opens. Given its button, so the header can draw one for wide
+ * windows and another for narrow ones, each taking the focus back when the dialog closes.
  */
-export function Search() {
-	const [open, setOpen] = useState(false);
-	const href = useRouterState({ select: (state) => state.location.href });
-
-	// biome-ignore lint/correctness/useExhaustiveDependencies: closes on each page opened
-	useEffect(() => {
-		setOpen(false);
-	}, [href]);
-
+export function Search({ children }: { children: ReactElement }) {
 	return (
-		<Dialog open={open} onOpenChange={setOpen}>
-			<DialogTrigger asChild>
-				<button type="button" className="underline">
-					Search
-				</button>
-			</DialogTrigger>
+		<Dialog>
+			<DialogTrigger asChild>{children}</DialogTrigger>
 			<DialogContent aria-describedby={undefined}>
-				<DialogTitle className="sr-only">Search</DialogTitle>
+				<DialogTitle>Search</DialogTitle>
 				<SearchBox />
 			</DialogContent>
 		</Dialog>
@@ -51,15 +52,15 @@ function SearchBox() {
 	const results = useCatalogueSearch(typed);
 
 	return (
-		// Found by the server, so cmdk filters none of them out.
-		<Command shouldFilter={false} label="Search" className="pr-8">
+		// Found by the server, so cmdk filters none of them out. What it finds scrolls in the dialog.
+		<Command shouldFilter={false} label="Search" className="min-h-0 flex-1">
 			<CommandInput
 				value={typed}
 				onValueChange={setTyped}
 				maxLength={longestSearch}
 				placeholder="Search for a movie or a person"
 			/>
-			<CommandList>
+			<CommandList className="mt-2 max-h-none min-h-0 flex-1">
 				{results.state === "failed" ? (
 					<CommandEmpty>
 						Search isn't working just now. Try again in a moment.
@@ -81,9 +82,7 @@ function SearchBox() {
 										{title.name}
 										{title.yearMade ? ` (${title.yearMade})` : null}
 										{title.secondTitle ? (
-											<span className="block text-sm text-gray-600">
-												{title.secondTitle}
-											</span>
+											<span className="block text-sm">{title.secondTitle}</span>
 										) : null}
 									</ResultItem>
 								))}
@@ -117,9 +116,10 @@ type ResultLink =
 	| { to: "/person/$personId"; params: { personId: string } };
 
 /**
- * A result, a link to its page that fills its item. Enter on the item follows it. A click on it is
- * the link's alone, so cmdk doesn't follow it too, and one that opens it in a new tab leaves this
- * tab be. Out of the tab order, as the arrow keys move through the results.
+ * A result, a link to its page that fills its item, closing the dialog as it's followed. Enter on
+ * the item clicks it. A click on it is the link's alone, so cmdk doesn't follow it too, and one that
+ * opens it in a new tab leaves this tab be. Out of the tab order, as the arrow keys move through the
+ * results.
  */
 function ResultItem({
 	link,
@@ -128,22 +128,25 @@ function ResultItem({
 	link: ResultLink;
 	children: ReactNode;
 }) {
-	const navigate = useNavigate();
+	const anchor = useRef<HTMLAnchorElement>(null);
 
 	return (
 		<CommandItem
 			// Unique among the results, as cmdk keeps track of them by it.
 			value={link.to + JSON.stringify(link.params)}
-			onSelect={() => navigate(link)}
+			onSelect={() => anchor.current?.click()}
 		>
-			<Link
-				{...link}
-				tabIndex={-1}
-				className="block flex-1"
-				onClick={(event) => event.stopPropagation()}
-			>
-				{children}
-			</Link>
+			<DialogClose asChild>
+				<Link
+					{...link}
+					ref={anchor}
+					tabIndex={-1}
+					className="block flex-1 underline"
+					onClick={(event) => event.stopPropagation()}
+				>
+					{children}
+				</Link>
+			</DialogClose>
 		</CommandItem>
 	);
 }

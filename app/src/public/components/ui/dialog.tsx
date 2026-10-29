@@ -1,8 +1,10 @@
 import { cn } from "cn";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import type * as React from "react";
+import { BiX } from "react-icons/bi";
 
-// Radix's dialog in the public website's look, as the admin's is in its own.
+// Radix's dialog in the public website's look: a tall bordered panel on layer1 over the darkened
+// page, with the header's boxed close button at its top right.
 
 function Dialog({
 	...props
@@ -16,6 +18,12 @@ function DialogTrigger({
 	return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />;
 }
 
+function DialogClose({
+	...props
+}: React.ComponentProps<typeof DialogPrimitive.Close>) {
+	return <DialogPrimitive.Close data-slot="dialog-close" {...props} />;
+}
+
 function DialogContent({
 	className,
 	children,
@@ -25,12 +33,13 @@ function DialogContent({
 		<DialogPrimitive.Portal>
 			<DialogPrimitive.Overlay
 				data-slot="dialog-overlay"
-				className="fixed inset-0 z-50 bg-black/50"
+				className="fixed inset-0 z-50 bg-black/80"
 			/>
 			<DialogPrimitive.Content
 				data-slot="dialog-content"
 				className={cn(
-					"fixed top-[15%] left-1/2 z-50 w-full max-w-[calc(100%-2rem)] -translate-x-1/2 border bg-white shadow-md outline-hidden sm:max-w-lg",
+					// Tall even while it has little to show, and never taller than the window.
+					"fixed top-1/2 left-1/2 z-50 flex max-h-[95dvh] min-h-[85dvh] w-[95%] -translate-1/2 flex-col gap-4 border bg-layer1 p-6 outline-hidden sm:max-w-2xl sm:p-8",
 					className,
 				)}
 				{...props}
@@ -38,9 +47,9 @@ function DialogContent({
 				{children}
 				<DialogPrimitive.Close
 					data-slot="dialog-close"
-					className="absolute top-2 right-2 px-1"
+					className="absolute top-6 right-6 border bg-layer1 hover:bg-hover sm:top-8 sm:right-8"
 				>
-					<span aria-hidden="true">×</span>
+					<BiX aria-hidden className="size-8" />
 					<span className="sr-only">Close</span>
 				</DialogPrimitive.Close>
 			</DialogPrimitive.Content>
@@ -48,10 +57,18 @@ function DialogContent({
 	);
 }
 
+/** In heading blue, clear of the close button. */
 function DialogTitle({
+	className,
 	...props
 }: React.ComponentProps<typeof DialogPrimitive.Title>) {
-	return <DialogPrimitive.Title data-slot="dialog-title" {...props} />;
+	return (
+		<DialogPrimitive.Title
+			data-slot="dialog-title"
+			className={cn("pr-12 text-lg leading-8", className)}
+			{...props}
+		/>
+	);
 }
 
-export { Dialog, DialogContent, DialogTitle, DialogTrigger };
+export { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger };

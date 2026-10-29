@@ -2,7 +2,7 @@ import { cn } from "cn";
 import { Popover as PopoverPrimitive } from "radix-ui";
 import type * as React from "react";
 
-// Radix's popover in the public website's look, as the admin's is in its own.
+// Radix's popover in the public website's look: a bordered panel on layer1.
 
 function Popover({
 	...props
@@ -29,7 +29,7 @@ function PopoverContent({
 				align={align}
 				sideOffset={sideOffset}
 				className={cn(
-					"z-50 w-72 border bg-white p-4 shadow-md outline-hidden",
+					"z-50 w-72 border bg-layer1 p-4 text-foreground outline-hidden",
 					className,
 				)}
 				{...props}
@@ -44,4 +44,10 @@ function PopoverAnchor({
 	return <PopoverPrimitive.Anchor data-slot="popover-anchor" {...props} />;
 }
 
-export { Popover, PopoverAnchor, PopoverContent, PopoverTrigger };
+function PopoverClose({
+	...props
+}: React.ComponentProps<typeof PopoverPrimitive.Close>) {
+	return <PopoverPrimitive.Close data-slot="popover-close" {...props} />;
+}
+
+export { Popover, PopoverAnchor, PopoverClose, PopoverContent, PopoverTrigger };
