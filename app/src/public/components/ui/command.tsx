@@ -14,7 +14,6 @@ function Command({
 		<CommandPrimitive
 			data-slot="command"
 			className={cn(
-				// Not clipped, so the box's focus ring shows whole.
 				"flex h-full w-full flex-col bg-layer1 text-foreground",
 				className,
 			)}
@@ -23,7 +22,10 @@ function Command({
 	);
 }
 
-/** The box takes the focus ring, as the box is what visitors see as the input. */
+/**
+ * The box's border lights up while its input has the focus, as the old site's inputs did, rather
+ * than the box taking the focus ring.
+ */
 function CommandInput({
 	className,
 	...props
@@ -31,7 +33,7 @@ function CommandInput({
 	return (
 		<div
 			data-slot="command-input-wrapper"
-			className="flex h-10 shrink-0 items-center gap-2 border bg-layer2 px-3 focus-within:focus-ring"
+			className="flex h-10 shrink-0 items-center gap-2 border bg-layer2 px-3 focus-within:border-heading"
 		>
 			<LuSearch aria-hidden className="size-4 shrink-0" />
 			<CommandPrimitive.Input
