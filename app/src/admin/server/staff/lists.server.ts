@@ -1,3 +1,4 @@
+import { jsonArrayFrom } from "kysely/helpers/postgres";
 import { choiceName } from "#/admin/lib/format";
 import { type Choice, titleSortOrder } from "./catalogue.server";
 import type { ShopStaffDatabase } from "./connection.server";
@@ -268,8 +269,8 @@ export type CatalogueSpreadsheet = {
 
 /**
  * The catalogue spreadsheet, as it is `now`: a row for each Release with an in-stock Copy for rent
- * that isn't Hidden, by sort title, with its Title's number, name and year made, its Format, and
- * its Title's certificate and main Language.
+ * that isn't Hidden, by sort title, with its Title's number, name and year made, its Format and
+ * running time, and its Title's certificate, main Language and Countries.
  */
 export async function catalogueSpreadsheet(
 	db: ShopStaffDatabase,
@@ -286,16 +287,27 @@ export async function catalogueSpreadsheet(
 				.on("title_language.is_main", "=", true),
 		)
 		.leftJoin("language", "language.code", "title_language.language_code")
-		.select([
+		.select((eb) => [
 			"title.title_number",
 			"title.name",
 			"title.year_made",
 			"format.code as format_code",
 			"format.description as format_description",
+			"release.running_time_minutes",
 			"certification.code as certification_code",
 			"certification.description as certification_description",
 			"language.code as language_code",
 			"language.description as language_description",
+			// As a Title's page lists them.
+			jsonArrayFrom(
+				eb
+					.selectFrom("title_country")
+					.innerJoin("country", "country.code", "title_country.country_code")
+					.select(["country.code", "country.description"])
+					.whereRef("title_country.title_number", "=", "title.title_number")
+					.orderBy("country.description")
+					.orderBy("country.code"),
+			).as("countries"),
 		])
 		// With a Copy anyone can rent: in stock and not Hidden, as the public catalogue counts a
 		// Title's, and for rent too, which the public catalogue doesn't ask.
@@ -321,19 +333,25 @@ export async function catalogueSpreadsheet(
 			"Name",
 			"Year made",
 			"Format",
+			"Running time (minutes)",
 			"Certificate",
 			"Main Language",
+			"Countries",
 		],
 		...releases.map((release) => [
 			String(release.title_number),
 			release.name,
 			release.year_made === null ? "" : String(release.year_made),
 			spreadsheetValue(release.format_code, release.format_description),
+			release.running_time_minutes === null
+				? ""
+				: String(release.running_time_minutes),
 			spreadsheetValue(
 				release.certification_code,
 				release.certification_description,
 			),
 			spreadsheetValue(release.language_code, release.language_description),
+			release.countries.map(choiceName).join(", "),
 		]),
 	];
 	return {

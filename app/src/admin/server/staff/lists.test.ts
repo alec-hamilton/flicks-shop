@@ -677,10 +677,11 @@ describe("the catalogue spreadsheet", () => {
 		return csv.split("\r\n").slice(1, -1);
 	}
 
-	test("is a CSV file with a row for each Release with an in-stock Copy: its Title number, name, year made, Format, certificate and main Language", async () => {
+	test("is a CSV file with a row for each Release with an in-stock Copy: its Title number, name, year made, Format, running time, certificate, main Language and Countries", async () => {
 		const shop = await testShop();
 		await shop.certification("UC", "Uc");
 		await shop.language("EN", "English");
+		await shop.country("GB", "Britain");
 		const title = await shop.title(
 			{
 				title_number: 21789,
@@ -688,18 +689,47 @@ describe("the catalogue spreadsheet", () => {
 				year_made: 1987,
 				certification_code: "UC",
 			},
-			{ mainLanguage: "EN", otherLanguages: ["FR"] },
+			{ mainLanguage: "EN", otherLanguages: ["FR"], countries: ["GB"] },
 		);
 		await shop.format("BR", "Blu-Ray");
-		await shop.copy({ title, format: "BR" });
+		await shop.copy({
+			title,
+			format: "BR",
+			terms: { running_time_minutes: 104 },
+		});
 
 		const spreadsheet = await shop.call(() => catalogueSpreadsheet());
 
 		expect(spreadsheet).toEqual({
 			fileName: "20th-century-flicks-catalogue-2026-10-15.csv",
 			// A byte order mark first, so Excel reads it as UTF-8, and each line ended as CSV ends them.
-			csv: "\uFEFFTitle number,Name,Year made,Format,Certificate,Main Language\r\n21789,Imaginary Picture,1987,Blu-Ray,Uc,English\r\n",
+			csv: "\uFEFFTitle number,Name,Year made,Format,Running time (minutes),Certificate,Main Language,Countries\r\n21789,Imaginary Picture,1987,Blu-Ray,104,Uc,English,Britain\r\n",
 		});
+	});
+
+	test("gives each Release its own running time, and a Title's Countries by name in one value, as its page lists them", async () => {
+		const shop = await testShop();
+		await shop.country("GB", "Britain");
+		await shop.country("JP", "Japan");
+		await shop.country("FR", "France");
+		const title = await shop.title(
+			{ title_number: 21001, name: "Imaginary Picture", year_made: 1987 },
+			{ countries: ["JP", "GB", "FR"] },
+		);
+		await shop.copy({ title, terms: { running_time_minutes: 101 } });
+		await shop.format("BR", "Blu-Ray");
+		await shop.copy({
+			title,
+			format: "BR",
+			terms: { running_time_minutes: 104 },
+		});
+
+		const rows = await spreadsheetRows(shop);
+
+		expect(rows).toEqual([
+			'21001,Imaginary Picture,1987,Blu-Ray,104,,,"Britain, France, Japan"',
+			'21001,Imaginary Picture,1987,DVD,101,,,"Britain, France, Japan"',
+		]);
 	});
 
 	test("has one row for a Release with an in-stock Copy, however many it has, and none for a Release whose Copies are all damaged, missing, stolen or Retired, or that has none", async () => {
@@ -720,7 +750,7 @@ describe("the catalogue spreadsheet", () => {
 
 		const rows = await spreadsheetRows(shop);
 
-		expect(rows).toEqual(["21001,Imaginary Picture,1987,DVD,,"]);
+		expect(rows).toEqual(["21001,Imaginary Picture,1987,DVD,,,,GB"]);
 	});
 
 	test("has no row for a Release whose only in-stock Copies are Hidden, as the public catalogue leaves them out", async () => {
@@ -738,7 +768,7 @@ describe("the catalogue spreadsheet", () => {
 
 		const rows = await spreadsheetRows(shop);
 
-		expect(rows).toEqual(["21001,Imaginary Picture,1987,Blu-Ray,,"]);
+		expect(rows).toEqual(["21001,Imaginary Picture,1987,Blu-Ray,,,,GB"]);
 	});
 
 	test("has no row for a Release whose only in-stock Copies that aren't Hidden aren't for rent, as nobody can rent them", async () => {
@@ -760,7 +790,7 @@ describe("the catalogue spreadsheet", () => {
 
 		const rows = await spreadsheetRows(shop);
 
-		expect(rows).toEqual(["21001,Imaginary Picture,1987,Blu-Ray,,"]);
+		expect(rows).toEqual(["21001,Imaginary Picture,1987,Blu-Ray,,,,GB"]);
 	});
 
 	test("lists the Releases by sort title, then Title number, then by Format", async () => {
@@ -834,13 +864,13 @@ describe("the catalogue spreadsheet", () => {
 		const rows = await spreadsheetRows(shop);
 
 		expect(rows).toEqual([
-			"21006,Brazil,1985,DVD,,",
-			"21005,A Man Escaped,1956,DVD,,",
-			"21003,Psycho,1960,DVD,,",
-			"21004,Psycho,1998,DVD,,",
-			"21001,The Third Man,1949,Blu-Ray,,",
-			"21001,The Third Man,1949,DVD,,",
-			"21002,Zulu,1964,DVD,,",
+			"21006,Brazil,1985,DVD,,,,GB",
+			"21005,A Man Escaped,1956,DVD,,,,GB",
+			"21003,Psycho,1960,DVD,,,,GB",
+			"21004,Psycho,1998,DVD,,,,GB",
+			"21001,The Third Man,1949,Blu-Ray,,,,GB",
+			"21001,The Third Man,1949,DVD,,,,GB",
+			"21002,Zulu,1964,DVD,,,,GB",
 		]);
 	});
 
@@ -870,12 +900,12 @@ describe("the catalogue spreadsheet", () => {
 		const rows = await spreadsheetRows(shop);
 
 		expect(rows).toEqual([
-			'21002,"""Crocodile"" Dundee",1986,DVD,,',
-			'21001,"Crouching Tiger, Hidden Dragon",2000,DVD,,"Chinese, Mandarin"',
+			'21002,"""Crocodile"" Dundee",1986,DVD,,,,GB',
+			'21001,"Crouching Tiger, Hidden Dragon",2000,DVD,,,"Chinese, Mandarin",GB',
 		]);
 	});
 
-	test("leaves blank a year made, certificate or main Language the Title hasn't got, as some imported Titles haven't", async () => {
+	test("leaves blank a year made, running time, certificate or main Language the Title or Release hasn't got, as some imported ones haven't", async () => {
 		const shop = await testShop();
 		await shop.copy({
 			title: await shop.title({
@@ -888,6 +918,6 @@ describe("the catalogue spreadsheet", () => {
 
 		const rows = await spreadsheetRows(shop);
 
-		expect(rows).toEqual(["21001,Imaginary Picture,,DVD,,"]);
+		expect(rows).toEqual(["21001,Imaginary Picture,,DVD,,,,GB"]);
 	});
 });

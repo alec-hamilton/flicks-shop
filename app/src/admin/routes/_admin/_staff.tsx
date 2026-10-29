@@ -24,8 +24,8 @@ import calculatorIcon from "#/admin/icons/calculator.png";
 import calendarIcon from "#/admin/icons/calendar.png";
 import cassetteIcon from "#/admin/icons/cassette_tape.png";
 import computerIcon from "#/admin/icons/computer_explorer.png";
-import folderIcon from "#/admin/icons/directory_closed.png";
-import movieFolderIcon from "#/admin/icons/directory_movie.png";
+import eventLogIcon from "#/admin/icons/event_log.png";
+import cdFileIcon from "#/admin/icons/file_cd.png";
 import homeIcon from "#/admin/icons/home.png";
 import magnifyingGlassIcon from "#/admin/icons/magnifying_glass.png";
 import mediaPlayerIcon from "#/admin/icons/media_player.png";
@@ -90,7 +90,7 @@ function StaffLayout() {
 					</NavItem>
 					<NavMenu
 						label="Catalogue"
-						icon={movieFolderIcon}
+						icon={cdFileIcon}
 						current={under("/titles", "/copies", "/categories")}
 					>
 						<NavMenuItem
@@ -102,7 +102,7 @@ function StaffLayout() {
 						</NavMenuItem>
 						<NavMenuItem
 							to="/categories"
-							icon={folderIcon}
+							icon={eventLogIcon}
 							current={under("/categories")}
 						>
 							Categories
