@@ -10,11 +10,6 @@ import * as catalogue from "./catalogue.server";
 import { staffFn } from "./staffFn";
 import * as tmdbLookup from "./tmdbLookup.server";
 
-/** Finds the Titles typed, by Title number or words of their name. */
-export const findTitle = staffFn({ method: "GET" })
-	.validator(z.object({ query: z.string() }))
-	.handler(({ data, context }) => catalogue.findTitle(context.db, data.query));
-
 /** The page of the Title with this Title number, or null if no Title has it. */
 export const titlePage = staffFn({ method: "GET" })
 	.validator(z.object({ titleNumber: z.int32() }))

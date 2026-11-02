@@ -22,11 +22,11 @@ export type TitleWithCopies = {
 	copies: TitleCopy[];
 };
 
-/** The most Titles a search by Title lists, as many as the Titles search lists. */
+/** The most Titles a search by Title lists. */
 const mostListed = 50;
 
 /**
- * Finds the Titles a search by Title names, as the Titles search matches them, leaving out those
+ * Finds the Titles a search by Title names, as `titlesSearched` matches them by name, leaving out those
  * with no Copy but Retired ones, since none of theirs can go out. Each comes with its Copies but
  * Retired ones.
  */

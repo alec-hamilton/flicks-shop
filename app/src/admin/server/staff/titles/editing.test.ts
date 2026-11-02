@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { type TestShop, testShop } from "#/admin/testing/shop";
 import { choices, titleDetails } from "#/admin/testing/titles";
-import { findTitle, titlePage, updateTitle } from "../titles";
+import { searchTitles } from "../catalogueSearch";
+import { titlePage, updateTitle } from "../titles";
 
 describe("editing a Title", () => {
 	/**
@@ -303,7 +304,7 @@ describe("editing a Title", () => {
 			await shop.call(() => titlePage({ data: { titleNumber: 1867 } })),
 		).toBeNull();
 		expect(
-			await shop.call(() => findTitle({ data: { query: "third man" } })),
+			await shop.call(() => searchTitles({ data: { words: "third man" } })),
 		).toEqual({ found: "none" });
 	});
 });

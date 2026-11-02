@@ -6,24 +6,28 @@ import { Field, FieldError, FieldLabel } from "#/admin/components/ui/field";
 import { Icon } from "#/admin/components/ui/icon";
 import { Input } from "#/admin/components/ui/input";
 import cameraIcon from "#/admin/icons/camera.png";
+import {
+	catalogueSearchParams,
+	defaultCatalogueSearch,
+} from "#/admin/lib/catalogueSearch";
 
 /**
- * The row at the top of the catalogue's pages: find a Title, open a Copy by its Copy label, or add
- * a Title. Finding goes to the Titles page with the search, which opens the Title if only one
- * matches.
+ * The row at the top of the catalogue's pages: search the catalogue, open a Copy by its Copy
+ * label, or add a Title. Searching goes to the Titles page with the search, which opens the Title
+ * if only one matches.
  */
 export function TitleFindRow({
-	query = "",
+	words = defaultCatalogueSearch.words,
 	autoFocus,
 }: {
-	/** The search the Titles page shows the results of, if any. */
-	query?: string;
+	/** The words of the search the Titles page shows the results of, if any. */
+	words?: string;
 	/** Which box the page puts the cursor in, if either. */
 	autoFocus?: "title" | "copy";
 }) {
 	return (
 		<div className="flex flex-wrap items-start gap-2">
-			<FindTitle query={query} autoFocus={autoFocus === "title"} />
+			<SearchTitles words={words} autoFocus={autoFocus === "title"} />
 			<OpenCopy autoFocus={autoFocus === "copy"} />
 			<Button asChild>
 				<Link to="/titles/new">
@@ -35,21 +39,24 @@ export function TitleFindRow({
 	);
 }
 
-/** A Title number or words of a Title's name, typed to find the Title by. */
-function FindTitle({
-	query,
+/** A Title number or words of a Title's name or keywords, typed to search the catalogue for. */
+function SearchTitles({
+	words,
 	autoFocus,
 }: {
-	query: string;
+	words: string;
 	autoFocus: boolean;
 }) {
 	const navigate = useNavigate();
 	const form = useForm({
-		defaultValues: { query },
+		defaultValues: { words },
 		onSubmit: async ({ value }) => {
 			await navigate({
 				to: "/titles",
-				search: { q: value.query.trim() },
+				search: catalogueSearchParams({
+					...defaultCatalogueSearch,
+					words: value.words.trim(),
+				}),
 			});
 		},
 	});
@@ -63,11 +70,11 @@ function FindTitle({
 			className="min-w-0 flex-[1_1_320px]"
 		>
 			<form.Field
-				name="query"
+				name="words"
 				validators={{
 					onSubmit: ({ value }) =>
 						value.trim() === ""
-							? "Type a Title number or words of its name to find a Title by."
+							? "Type a Title number or words of its name to search for."
 							: undefined,
 				}}
 			>
@@ -75,18 +82,18 @@ function FindTitle({
 					const errors = field.state.meta.errors;
 					return (
 						<Field className="gap-1">
-							<FieldLabel htmlFor="find-title" className="sr-only">
-								Find a Title
+							<FieldLabel htmlFor="search-titles" className="sr-only">
+								Search Titles
 							</FieldLabel>
 							<div className="flex gap-2">
 								<Input
-									id="find-title"
+									id="search-titles"
 									name={field.name}
 									autoComplete="off"
 									autoFocus={autoFocus}
-									placeholder="Find a Title by name or Title number"
+									placeholder="Search Titles by name or Title number"
 									aria-describedby={
-										errors.length > 0 ? "find-title-errors" : undefined
+										errors.length > 0 ? "search-titles-errors" : undefined
 									}
 									value={field.state.value}
 									onBlur={field.handleBlur}
@@ -100,13 +107,13 @@ function FindTitle({
 											variant="outline"
 											disabled={isSubmitting}
 										>
-											Find
+											Search
 										</Button>
 									)}
 								</form.Subscribe>
 							</div>
 							{errors.length > 0 ? (
-								<FieldError id="find-title-errors">
+								<FieldError id="search-titles-errors">
 									{errors.map((error) => (
 										<p key={error}>{error}</p>
 									))}
