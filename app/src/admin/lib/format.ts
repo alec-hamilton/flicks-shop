@@ -132,6 +132,11 @@ export function formatTitleCount(titles: number): string {
 	return titles === 1 ? "1 Title" : `${titles.toLocaleString("en-GB")} Titles`;
 }
 
+/** How many rows a list has, as Staff read it: 1 row, 1,204 rows. */
+export function formatRowCount(rows: number): string {
+	return rows === 1 ? "1 row" : `${rows.toLocaleString("en-GB")} rows`;
+}
+
 /**
  * How often a Copy has been rented, as Staff read it: Never, Once, on 10 Mar 2006, or 136 times,
  * last on 10 Mar 2006, by the day it last went out, given as YYYY-MM-DD.
