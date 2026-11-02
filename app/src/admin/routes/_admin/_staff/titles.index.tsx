@@ -167,11 +167,18 @@ function Rows({
 /**
  * A row's Copies, one a line: each in stock On the shelf or Out with its Due date, and the rest
  * greyed out with their Copy states. A Release with none in stock says so, and a Title with no
- * Release says that.
+ * Release has a dash, which screen readers read as no Releases.
  */
 function Copies({ release }: { release: TitleRow["release"] }) {
 	if (!release) {
-		return <span className="text-muted-foreground">no Releases</span>;
+		return (
+			<>
+				<span aria-hidden="true" className="text-muted-foreground">
+					-
+				</span>
+				<span className="sr-only">no Releases</span>
+			</>
+		);
 	}
 	const inStock = release.copies.some((copy) => copy.is !== "notInStock");
 	return (
