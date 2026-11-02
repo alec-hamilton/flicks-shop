@@ -58,6 +58,10 @@ _Avoid_: Country code, nationality code
 What someone credited on a Title did on it: directed it, starred in it, wrote its screenplay and so on. It is not the character they played.
 _Avoid_: Job, part, credit type
 
+**Person**:
+Someone credited on Titles: a director, an actor, a writer and so on. A Person can be credited on one Title in several Roles. Staff find Titles by a Person as well as by name.
+_Avoid_: Contributor, star, cast member, artist
+
 **Release**:
 A Title on one Format, with its own rental price, loan period and overdue rate. A Title has at most one Release per Format.
 _Avoid_: Edition, version
@@ -79,8 +83,12 @@ The rental price, loan period and overdue rate a Release starts on when its Titl
 _Avoid_: New-film terms
 
 **Format**:
-What a Release comes on: DVD, Blu-ray, VHS and so on.
+What a Release comes on, as finely as the shop records it: DVD, Blu-ray, Blu-ray 3D, 4K, VHS, VHS widescreen and so on.
 _Avoid_: Media, medium
+
+**Format family**:
+The Formats a customer asks for by one name: VHS covers VHS, VHS only, VHS widescreen and Video, and Blu-ray covers Blu-ray and Blu-ray 3D. 4K is a family of its own, as a Blu-ray player can't play it.
+_Avoid_: Format type, format group, Category
 
 **Copy**:
 One physical disc or tape of a Release that the shop owns. Copies are what get rented.
@@ -193,7 +201,7 @@ Something Staff wrote, with their initials, about one Member, Rental or Copy. St
 _Avoid_: Comment, memo, message
 
 **Visit**:
-Everything Staff record for one Member at the counter in one go: Copies going out and coming back, Rentals ended as Never returned, money, and new or changed notes. Staff confirm it once, and it is recorded whole or not at all.
+Everything Staff record for one Member at the counter in one go: Copies going out and coming back, Rentals ended as Never returned, money, and new or changed notes. Staff can start one by picking Copies before they know whose it is, and it stays open until they confirm or discard it. Staff confirm it once, and it is recorded whole or not at all.
 _Avoid_: Cart, transaction, basket
 
 **Backup**:
