@@ -464,7 +464,6 @@ function FindTitle() {
 												name={field.name}
 												autoComplete="off"
 												placeholder={findTitleWording[by].example}
-												aria-describedby={`${field.name}-hint`}
 												value={field.state.value}
 												onBlur={field.handleBlur}
 												onChange={(event) =>
@@ -498,9 +497,6 @@ function FindTitle() {
 												message,
 											}))}
 										/>
-										<FieldDescription id={`${field.name}-hint`}>
-											One match opens it straight away.
-										</FieldDescription>
 									</Field>
 								)}
 							</form.Subscribe>
