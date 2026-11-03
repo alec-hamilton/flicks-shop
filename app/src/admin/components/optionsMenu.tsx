@@ -9,6 +9,8 @@ import {
 	DropdownMenuTrigger,
 } from "#/admin/components/ui/dropdown-menu";
 import { Icon } from "#/admin/components/ui/icon";
+import fontIcon from "#/admin/icons/font_tt.png";
+import keyWinIcon from "#/admin/icons/key_win.png";
 import settingsGearIcon from "#/admin/icons/settings_gear.png";
 import { smoothFontCookie } from "#/admin/lib/smoothFont";
 
@@ -34,6 +36,7 @@ export function OptionsMenu() {
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="end">
 				<DropdownMenuCheckboxItem
+					icon={fontIcon}
 					checked={smoothFont}
 					onCheckedChange={(on) => {
 						// biome-ignore lint/suspicious/noDocumentCookie: every browser has document.cookie, and Safari only got the Cookie Store API in 2025.
@@ -48,8 +51,11 @@ export function OptionsMenu() {
 				<DropdownMenuSeparator />
 				{/* Access ends the sign-in itself and shows its own page saying so, and the next Staff
 				    member opens the admin again to sign in. The dev server has no Access to sign out of. */}
-				<DropdownMenuItem asChild>
-					<a href="/cdn-cgi/access/logout">Sign out</a>
+				<DropdownMenuItem asChild className="gap-2 pl-2">
+					<a href="/cdn-cgi/access/logout">
+						<Icon src={keyWinIcon} />
+						Sign out
+					</a>
 				</DropdownMenuItem>
 			</DropdownMenuContent>
 		</DropdownMenu>

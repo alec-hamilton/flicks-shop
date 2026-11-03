@@ -2,6 +2,7 @@ import { cn } from "cn";
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui";
 import type * as React from "react";
 import { CheckGlyph } from "#/admin/components/ui/glyphs";
+import { Icon } from "#/admin/components/ui/icon";
 
 /**
  * A Windows 95 menu, drawn as React95's MenuList is: a raised silver box under the button that
@@ -49,9 +50,10 @@ function DropdownMenuContent({
 }
 
 // A disabled item isn't highlighted, though Radix leaves it marked so while it has focus, as the
-// one Staff just chose does when choosing it disables it.
+// one Staff just chose does when choosing it disables it. Its icon, if it has one, greys with its
+// text, as Windows greys a disabled item's.
 const itemClassName =
-	"relative flex h-9 cursor-default items-center pr-2 pl-7 whitespace-nowrap outline-hidden select-none data-[disabled]:pointer-events-none data-[disabled]:etched-text not-data-[disabled]:data-[highlighted]:bg-title-bar not-data-[disabled]:data-[highlighted]:text-title-bar-foreground";
+	"relative flex h-9 cursor-default items-center pr-2 pl-7 whitespace-nowrap outline-hidden select-none data-[disabled]:pointer-events-none data-[disabled]:etched-text data-[disabled]:[&_img]:opacity-50 data-[disabled]:[&_img]:grayscale not-data-[disabled]:data-[highlighted]:bg-title-bar not-data-[disabled]:data-[highlighted]:text-title-bar-foreground";
 
 function DropdownMenuItem({
 	className,
@@ -66,23 +68,39 @@ function DropdownMenuItem({
 	);
 }
 
-/** An item that's on or off, with a tick in the gutter while it's on. */
+/**
+ * An item that's on or off, with a tick in the gutter while it's on, or, given an icon, the icon
+ * in the tick's place, sunk into a checkered square while it's on, as Office 97 showed one on
+ * Windows 98.
+ */
 function DropdownMenuCheckboxItem({
 	className,
+	icon,
 	children,
 	...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.CheckboxItem>) {
+}: React.ComponentProps<typeof DropdownMenuPrimitive.CheckboxItem> & {
+	/** The item's icon, a 16-pixel image, which takes the gutter as a nav menu's page's does. */
+	icon?: string;
+}) {
 	return (
 		<DropdownMenuPrimitive.CheckboxItem
 			data-slot="dropdown-menu-checkbox-item"
-			className={cn(itemClassName, className)}
+			className={cn(itemClassName, icon && "gap-2 pl-2", className)}
 			{...props}
 		>
-			<span className="pointer-events-none absolute left-2 flex items-center">
-				<DropdownMenuPrimitive.ItemIndicator>
-					<CheckGlyph />
-				</DropdownMenuPrimitive.ItemIndicator>
-			</span>
+			{icon ? (
+				// The square sits around the icon without moving it, so the item's text lines up with
+				// the text of items whose icons have none.
+				<span className="-m-0.5 p-0.5 in-data-[state=checked]:dither in-data-[state=checked]:bevel-status">
+					<Icon src={icon} />
+				</span>
+			) : (
+				<span className="pointer-events-none absolute left-2 flex items-center">
+					<DropdownMenuPrimitive.ItemIndicator>
+						<CheckGlyph />
+					</DropdownMenuPrimitive.ItemIndicator>
+				</span>
+			)}
 			{children}
 		</DropdownMenuPrimitive.CheckboxItem>
 	);
