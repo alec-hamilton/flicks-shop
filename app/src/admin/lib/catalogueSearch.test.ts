@@ -1,15 +1,21 @@
 import { describe, expect, test } from "vitest";
 import {
 	type CatalogueSearch,
+	type CatalogueSearchParams,
 	catalogueQuery,
 	catalogueSearchFrom,
 	catalogueSearchParams,
 	defaultCatalogueSearch,
+	defaultSort,
 	filteredSearch,
 	noFilters,
 	personTitlesSearch,
 	type SearchFilters,
+	type SearchSort,
+	type SortColumn,
+	type SortOrder,
 	type Stock,
+	sortAfterClicking,
 } from "./catalogueSearch";
 
 describe("reading the Titles page's address", () => {
@@ -19,6 +25,7 @@ describe("reading the Titles page's address", () => {
 			words: "",
 			personId: null,
 			filters: noFilters,
+			sort: defaultSort,
 		});
 	});
 
@@ -35,6 +42,7 @@ describe("reading the Titles page's address", () => {
 			words: "jason",
 			personId: null,
 			filters: noFilters,
+			sort: defaultSort,
 		});
 	});
 
@@ -69,13 +77,20 @@ describe("reading the Titles page's address", () => {
 			words: "",
 			personId: 4321,
 			filters: noFilters,
+			sort: defaultSort,
 		});
 	});
 
 	test("reads a Person's Titles without the words, as they don't narrow them", () => {
 		expect(
 			catalogueSearchFrom({ by: "person", q: "jason", person: 4321 }),
-		).toEqual({ by: "person", words: "", personId: 4321, filters: noFilters });
+		).toEqual({
+			by: "person",
+			words: "",
+			personId: 4321,
+			filters: noFilters,
+			sort: defaultSort,
+		});
 	});
 
 	test("reads no Person when searching by Title", () => {
@@ -98,6 +113,7 @@ describe("reading the Titles page's address", () => {
 			words: "",
 			personId,
 			filters: noFilters,
+			sort: defaultSort,
 		});
 	});
 
@@ -156,6 +172,7 @@ describe("reading the filters from the Titles page's address", () => {
 			words: "",
 			personId: 4321,
 			filters: { ...noFilters, formatFamily: "blu-ray" },
+			sort: defaultSort,
 		});
 	});
 
@@ -215,6 +232,96 @@ describe("reading the filters from the Titles page's address", () => {
 	});
 });
 
+describe("reading the sort from the Titles page's address", () => {
+	test("with none, sorts by Title, A to Z", () => {
+		expect(catalogueSearchFrom({}).sort).toEqual({
+			column: "title",
+			order: "asc",
+		});
+	});
+
+	test.each<[string, SearchSort]>([
+		["title", { column: "title", order: "asc" }],
+		["titleNumber", { column: "titleNumber", order: "asc" }],
+		["format", { column: "format", order: "asc" }],
+		["year", { column: "year", order: "desc" }],
+		["certificate", { column: "certificate", order: "asc" }],
+		["stars", { column: "stars", order: "desc" }],
+		["rentals", { column: "rentals", order: "desc" }],
+	])("reads the column %s, sorted the way its first click sorts it", (column, sort) => {
+		expect(catalogueSearchFrom({ sort: column }).sort).toEqual(sort);
+	});
+
+	test.each<[string, Record<string, unknown>, SearchSort]>([
+		[
+			"a column reversed",
+			{ sort: "year", order: "asc" },
+			{ column: "year", order: "asc" },
+		],
+		[
+			"a column in the way its first click sorts it",
+			{ sort: "stars", order: "desc" },
+			{ column: "stars", order: "desc" },
+		],
+		["Title, Z to A", { order: "desc" }, { column: "title", order: "desc" }],
+		[
+			"the first column that is one",
+			{ sort: ["popularity", "rentals"] },
+			{ column: "rentals", order: "desc" },
+		],
+		[
+			"the first order that is one",
+			{ sort: "format", order: ["down", "desc"] },
+			{ column: "format", order: "desc" },
+		],
+	])("reads %s", (_, params, sort) => {
+		expect(catalogueSearchFrom(params).sort).toEqual(sort);
+	});
+
+	test.each<[string, Record<string, unknown>]>([
+		["a column that isn't one", { sort: "popularity" }],
+		["one in capitals", { sort: "YEAR" }],
+		["something that isn't one", { sort: { column: "year" } }],
+	])("sorts by Title, A to Z, for %s", (_, params) => {
+		expect(catalogueSearchFrom(params).sort).toEqual(defaultSort);
+	});
+
+	test.each<[string, Record<string, unknown>]>([
+		["an order that isn't one", { sort: "year", order: "up" }],
+		["one in capitals", { sort: "year", order: "ASC" }],
+		["something that isn't one", { sort: "year", order: { asc: true } }],
+	])("sorts a column the way its first click does for %s", (_, params) => {
+		expect(catalogueSearchFrom(params).sort).toEqual({
+			column: "year",
+			order: "desc",
+		});
+	});
+
+	test("reads the sort with the words typed, the filters and the Person whose Titles are listed", () => {
+		expect(
+			catalogueSearchFrom({ q: "jason", country: "GB", sort: "stars" }),
+		).toEqual({
+			...defaultCatalogueSearch,
+			words: "jason",
+			filters: { ...noFilters, countryCode: "GB" },
+			sort: { column: "stars", order: "desc" },
+		});
+		expect(
+			catalogueSearchFrom({
+				by: "person",
+				person: 4321,
+				sort: "year",
+				order: "asc",
+			}),
+		).toEqual({
+			...defaultCatalogueSearch,
+			by: "person",
+			personId: 4321,
+			sort: { column: "year", order: "asc" },
+		});
+	});
+});
+
 describe("writing a search back to the address", () => {
 	test("writes the words typed", () => {
 		expect(
@@ -229,6 +336,7 @@ describe("writing a search back to the address", () => {
 				words: "jason",
 				personId: null,
 				filters: noFilters,
+				sort: defaultSort,
 			}),
 		).toEqual({ by: "person", q: "jason" });
 	});
@@ -244,6 +352,7 @@ describe("writing a search back to the address", () => {
 				words: "",
 				personId: 4321,
 				filters: noFilters,
+				sort: defaultSort,
 			}),
 		).toEqual({ by: "person", person: 4321 });
 	});
@@ -279,6 +388,30 @@ describe("writing a search back to the address", () => {
 		).toEqual({ q: "jason", format: "blu-ray" });
 	});
 
+	test.each<[string, SearchSort, CatalogueSearchParams]>([
+		[
+			"a column, sorted the way its first click sorts it",
+			{ column: "year", order: "desc" },
+			{ sort: "year" },
+		],
+		[
+			"a column, reversed",
+			{ column: "year", order: "asc" },
+			{ sort: "year", order: "asc" },
+		],
+		[
+			"another column, reversed",
+			{ column: "format", order: "desc" },
+			{ sort: "format", order: "desc" },
+		],
+		["Title, Z to A", { column: "title", order: "desc" }, { order: "desc" }],
+		["nothing for Title, A to Z", defaultSort, {}],
+	])("writes the sort: %s", (_, sort, params) => {
+		expect(
+			catalogueSearchParams({ ...defaultCatalogueSearch, words: "x", sort }),
+		).toEqual({ q: "x", ...params });
+	});
+
 	test.each<[string, CatalogueSearch]>([
 		["by Title", { ...defaultCatalogueSearch, words: "1984" }],
 		[
@@ -309,15 +442,62 @@ describe("writing a search back to the address", () => {
 				words: "",
 				personId: 4321,
 				filters: { ...noFilters, formatFamily: "blu-ray", stock: "onTheShelf" },
+				sort: defaultSort,
 			},
 		],
 		[
 			"by Person",
-			{ by: "person", words: "jason", personId: null, filters: noFilters },
+			{
+				by: "person",
+				words: "jason",
+				personId: null,
+				filters: noFilters,
+				sort: defaultSort,
+			},
 		],
 		[
 			"a Person's Titles",
-			{ by: "person", words: "", personId: 4321, filters: noFilters },
+			{
+				by: "person",
+				words: "",
+				personId: 4321,
+				filters: noFilters,
+				sort: defaultSort,
+			},
+		],
+		[
+			"by Title, sorted",
+			{
+				...defaultCatalogueSearch,
+				words: "1984",
+				sort: { column: "certificate", order: "asc" },
+			},
+		],
+		[
+			"by Title, sorted in reverse",
+			{
+				...defaultCatalogueSearch,
+				words: "1984",
+				sort: { column: "rentals", order: "asc" },
+			},
+		],
+		[
+			"by Title, Z to A",
+			{
+				...defaultCatalogueSearch,
+				words: "1984",
+				sort: { column: "title", order: "desc" },
+			},
+		],
+		[
+			"a Person's Titles, filtered and sorted",
+			{
+				...defaultCatalogueSearch,
+				by: "person",
+				personId: 4321,
+				filters: { ...noFilters, stock: "inStock" },
+				sort: { column: "titleNumber", order: "desc" },
+			},
 		],
 	])("writes what reading it gives back, searching %s", (_, search) => {
 		expect(catalogueSearchFrom(catalogueSearchParams(search))).toEqual(search);
@@ -330,12 +510,18 @@ describe("what a search asks the catalogue for", () => {
 		countryCode: "IR",
 		stock: "onTheShelf",
 	};
+	const starsFirst: SearchSort = { column: "stars", order: "desc" };
 
 	test.each<[string, CatalogueSearch, ReturnType<typeof catalogueQuery>]>([
 		[
 			"Titles, by the words typed",
 			{ ...defaultCatalogueSearch, words: "third man" },
-			{ searching: "titles", words: "third man", filters: noFilters },
+			{
+				searching: "titles",
+				words: "third man",
+				filters: noFilters,
+				sort: defaultSort,
+			},
 		],
 		[
 			"Titles, by the words typed and the filters",
@@ -344,12 +530,22 @@ describe("what a search asks the catalogue for", () => {
 				words: "third man",
 				filters: iranOnTheShelf,
 			},
-			{ searching: "titles", words: "third man", filters: iranOnTheShelf },
+			{
+				searching: "titles",
+				words: "third man",
+				filters: iranOnTheShelf,
+				sort: defaultSort,
+			},
 		],
 		[
 			"Titles, by the filters alone, with nothing typed",
 			{ ...defaultCatalogueSearch, filters: iranOnTheShelf },
-			{ searching: "titles", words: "", filters: iranOnTheShelf },
+			{
+				searching: "titles",
+				words: "",
+				filters: iranOnTheShelf,
+				sort: defaultSort,
+			},
 		],
 		[
 			"Titles, by a filter of Stock alone",
@@ -361,37 +557,128 @@ describe("what a search asks the catalogue for", () => {
 				searching: "titles",
 				words: "",
 				filters: { ...noFilters, stock: "noneInStock" },
+				sort: defaultSort,
 			},
 		],
 		[
 			"Titles, by the filters alone, with nothing typed when searching by Person",
-			{ by: "person", words: "", personId: null, filters: iranOnTheShelf },
-			{ searching: "titles", words: "", filters: iranOnTheShelf },
+			{
+				by: "person",
+				words: "",
+				personId: null,
+				filters: iranOnTheShelf,
+				sort: defaultSort,
+			},
+			{
+				searching: "titles",
+				words: "",
+				filters: iranOnTheShelf,
+				sort: defaultSort,
+			},
 		],
 		[
 			"People, by the words typed when searching by Person",
-			{ by: "person", words: "jason", personId: null, filters: noFilters },
+			{
+				by: "person",
+				words: "jason",
+				personId: null,
+				filters: noFilters,
+				sort: defaultSort,
+			},
 			{ searching: "people", words: "jason" },
 		],
 		[
 			"People, by the words typed when searching by Person, whatever the filters",
-			{ by: "person", words: "jason", personId: null, filters: iranOnTheShelf },
+			{
+				by: "person",
+				words: "jason",
+				personId: null,
+				filters: iranOnTheShelf,
+				sort: defaultSort,
+			},
 			{ searching: "people", words: "jason" },
 		],
 		[
 			"a Person's Titles",
-			{ by: "person", words: "", personId: 4321, filters: noFilters },
-			{ searching: "personTitles", personId: 4321, filters: noFilters },
+			{
+				by: "person",
+				words: "",
+				personId: 4321,
+				filters: noFilters,
+				sort: defaultSort,
+			},
+			{
+				searching: "personTitles",
+				personId: 4321,
+				filters: noFilters,
+				sort: defaultSort,
+			},
 		],
 		[
 			"a Person's Titles, by the filters",
-			{ by: "person", words: "", personId: 4321, filters: iranOnTheShelf },
-			{ searching: "personTitles", personId: 4321, filters: iranOnTheShelf },
+			{
+				by: "person",
+				words: "",
+				personId: 4321,
+				filters: iranOnTheShelf,
+				sort: defaultSort,
+			},
+			{
+				searching: "personTitles",
+				personId: 4321,
+				filters: iranOnTheShelf,
+				sort: defaultSort,
+			},
+		],
+		[
+			"Titles, by the words typed, sorted",
+			{ ...defaultCatalogueSearch, words: "third man", sort: starsFirst },
+			{
+				searching: "titles",
+				words: "third man",
+				filters: noFilters,
+				sort: starsFirst,
+			},
+		],
+		[
+			"Titles, by the filters alone, sorted",
+			{
+				...defaultCatalogueSearch,
+				filters: iranOnTheShelf,
+				sort: starsFirst,
+			},
+			{
+				searching: "titles",
+				words: "",
+				filters: iranOnTheShelf,
+				sort: starsFirst,
+			},
+		],
+		[
+			"a Person's Titles, sorted",
+			{
+				...defaultCatalogueSearch,
+				by: "person",
+				personId: 4321,
+				sort: starsFirst,
+			},
+			{
+				searching: "personTitles",
+				personId: 4321,
+				filters: noFilters,
+				sort: starsFirst,
+			},
 		],
 		["nothing, with nothing typed", defaultCatalogueSearch, null],
 		[
 			"nothing, with nothing typed when searching by Person",
-			{ by: "person", words: "", personId: null, filters: noFilters },
+			{
+				by: "person",
+				words: "",
+				personId: null,
+				filters: noFilters,
+				sort: defaultSort,
+			},
 			null,
 		],
 	])("is %s", (_, search, query) => {
@@ -400,23 +687,31 @@ describe("what a search asks the catalogue for", () => {
 });
 
 describe("the search a Person's Titles link to", () => {
-	test("lists their Titles, unfiltered", () => {
+	test("lists their Titles, unfiltered, in Title order", () => {
 		expect(personTitlesSearch(4321)).toEqual({
 			by: "person",
 			words: "",
 			personId: 4321,
 			filters: noFilters,
+			sort: defaultSort,
 		});
 	});
 
-	test("keeps the filters of the search it was picked from", () => {
+	test("keeps the filters and the sort of the search it was picked from", () => {
 		expect(
-			personTitlesSearch(4321, { ...noFilters, formatFamily: "blu-ray" }),
+			personTitlesSearch(4321, {
+				...defaultCatalogueSearch,
+				by: "person",
+				words: "jason",
+				filters: { ...noFilters, formatFamily: "blu-ray" },
+				sort: { column: "year", order: "desc" },
+			}),
 		).toEqual({
 			by: "person",
 			words: "",
 			personId: 4321,
 			filters: { ...noFilters, formatFamily: "blu-ray" },
+			sort: { column: "year", order: "desc" },
 		});
 	});
 });
@@ -431,5 +726,55 @@ describe("the search a Category, Country or Language links to", () => {
 			...defaultCatalogueSearch,
 			filters: { ...noFilters, countryCode: "IR" },
 		});
+	});
+});
+
+describe("clicking a column header", () => {
+	test.each<[string, SearchSort, SearchSort]>([
+		[
+			"Title, A to Z",
+			{ column: "title", order: "asc" },
+			{ column: "title", order: "desc" },
+		],
+		[
+			"Title, Z to A",
+			{ column: "title", order: "desc" },
+			{ column: "title", order: "asc" },
+		],
+		[
+			"Year, highest first",
+			{ column: "year", order: "desc" },
+			{ column: "year", order: "asc" },
+		],
+		[
+			"Year, lowest first",
+			{ column: "year", order: "asc" },
+			{ column: "year", order: "desc" },
+		],
+	])("reverses the column already sorted: %s", (_, sort, clicked) => {
+		expect(sortAfterClicking(sort, sort.column)).toEqual(clicked);
+	});
+
+	test.each<[SortColumn, SortOrder]>([
+		["year", "desc"],
+		["stars", "desc"],
+		["rentals", "desc"],
+		["titleNumber", "asc"],
+		["format", "asc"],
+		["certificate", "asc"],
+	])("sorts by another column, %s, highest first for Year, Stars and Rentals and A to Z or lowest first for the rest", (column, order) => {
+		expect(sortAfterClicking(defaultSort, column)).toEqual({ column, order });
+		expect(
+			sortAfterClicking({ column: "title", order: "desc" }, column),
+		).toEqual({ column, order });
+	});
+
+	test("sorts by Title, A to Z, from another column, whichever way that one sorts", () => {
+		expect(
+			sortAfterClicking({ column: "stars", order: "desc" }, "title"),
+		).toEqual({ column: "title", order: "asc" });
+		expect(
+			sortAfterClicking({ column: "stars", order: "asc" }, "title"),
+		).toEqual({ column: "title", order: "asc" });
 	});
 });

@@ -15,6 +15,7 @@ import {
 	parseSearchMode,
 	type SearchFilters,
 	type SearchMode,
+	type SearchSort,
 	searchModes,
 } from "#/admin/lib/catalogueSearch";
 
@@ -38,13 +39,14 @@ const modeWording: Record<
 /**
  * The row at the top of the catalogue's pages: search the catalogue by Title or by Person, open a
  * Copy by its Copy label, or add a Title. Searching goes to the Titles page with the search, which
- * opens the Title, or the Person's Titles, if only one matches, keeping the filters of the search
- * the Titles page shows.
+ * opens the Title, or the Person's Titles, if only one matches, keeping the filters and the sort of
+ * the search the Titles page shows.
  */
 export function TitleFindRow({
 	by = defaultCatalogueSearch.by,
 	words = defaultCatalogueSearch.words,
 	filters = defaultCatalogueSearch.filters,
+	sort = defaultCatalogueSearch.sort,
 	autoFocus,
 }: {
 	/** How the search the Titles page shows the results of searches, if any. */
@@ -53,6 +55,8 @@ export function TitleFindRow({
 	words?: string;
 	/** The filters of that search, which a search from the row keeps. */
 	filters?: SearchFilters;
+	/** How that search's rows are sorted, which a search from the row keeps. */
+	sort?: SearchSort;
 	/** Which box the page puts the cursor in, if either. */
 	autoFocus?: "title" | "copy";
 }) {
@@ -62,6 +66,7 @@ export function TitleFindRow({
 				by={by}
 				words={words}
 				filters={filters}
+				sort={sort}
 				autoFocus={autoFocus === "title"}
 			/>
 			<OpenCopy autoFocus={autoFocus === "copy"} />
@@ -84,11 +89,13 @@ function SearchTitles({
 	by,
 	words,
 	filters,
+	sort,
 	autoFocus,
 }: {
 	by: SearchMode;
 	words: string;
 	filters: SearchFilters;
+	sort: SearchSort;
 	autoFocus: boolean;
 }) {
 	const navigate = useNavigate();
@@ -102,6 +109,7 @@ function SearchTitles({
 					by: value.by,
 					words: value.words.trim(),
 					filters,
+					sort,
 				}),
 			});
 		},

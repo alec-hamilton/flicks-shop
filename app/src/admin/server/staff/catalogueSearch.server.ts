@@ -1,6 +1,11 @@
-import { sql } from "kysely";
+import { type RawBuilder, sql } from "kysely";
 import { jsonArrayFrom } from "kysely/helpers/postgres";
-import { hasFilters, type SearchFilters } from "#/admin/lib/catalogueSearch";
+import {
+	hasFilters,
+	type SearchFilters,
+	type SearchSort,
+	type SortColumn,
+} from "#/admin/lib/catalogueSearch";
 import { choiceName } from "#/admin/lib/format";
 import {
 	formatFamilies,
@@ -20,14 +25,14 @@ import { dayInBristolOf } from "./days";
 import { contains, searchWords } from "./search";
 import { personName } from "./tmdbLookup.server";
 
-/** What a Title search searches for, narrowed by the filters. */
+/** What a Title search searches for, narrowed by the filters, and how its rows are sorted. */
 export type TitleSearch =
 	/** A Title number, or words of a Title's name or keywords, or none, for the filters alone. */
 	(
 		| { words: string }
 		/** A Person's Titles: those they're credited on. */
 		| { personId: number }
-	) & { filters: SearchFilters };
+	) & { filters: SearchFilters; sort: SearchSort };
 
 /** What a Title search found. */
 export type TitlesFound =
@@ -35,7 +40,10 @@ export type TitlesFound =
 	| { found: "one"; titleNumber: number }
 	| {
 			found: "rows";
-			/** In Title order, then by Title number, then by Format: the first 500. */
+			/**
+			 * As sorted, those that sort alike in Title order, then by Title number, then by Format:
+			 * the first 500.
+			 */
 			rows: TitleRow[];
 			/** How many rows match in all, more than are listed when over 500 do. */
 			rowCount: number;
@@ -100,17 +108,17 @@ export async function searchTitles(
 	search: TitleSearch,
 ): Promise<TitlesFound> {
 	if ("personId" in search) {
-		return await personTitles(db, search.personId, search.filters);
+		return await personTitles(db, search.personId, search);
 	}
 	if (search.words.trim() === "" && hasFilters(search.filters)) {
-		const matched = await matchingRows(db, everyTitle, search.filters);
+		const matched = await matchingRows(db, everyTitle, search);
 		return matched.length === 0
 			? { found: "none" }
 			: { found: "rows", ...(await titleRows(db, matched)) };
 	}
 	const matched = await titlesSearched(
 		search.words,
-		(matching) => matchingRows(db, matching, search.filters),
+		(matching) => matchingRows(db, matching, search),
 		{ keywords: true },
 	);
 	const [first] = matched;
@@ -130,11 +138,14 @@ export async function searchTitles(
 /** Keeps every Title, for the filters alone to narrow. */
 const everyTitle: TitleMatching = (eb) => eb.and([]);
 
-/** The rows of the Titles the Person with this id is credited on, or none if no Person has it. */
+/**
+ * The rows of the Titles the Person with this id is credited on, narrowed by the filters and
+ * sorted, or none if no Person has it.
+ */
 async function personTitles(
 	db: ShopStaffDatabase,
 	personId: number,
-	filters: SearchFilters,
+	search: Pick<TitleSearch, "filters" | "sort">,
 ): Promise<TitlesFound> {
 	const person = await db
 		.selectFrom("person")
@@ -154,7 +165,7 @@ async function personTitles(
 					.whereRef("credit.title_number", "=", "title.title_number")
 					.where("credit.person_id", "=", personId),
 			),
-		filters,
+		search,
 	);
 	const { rows, rowCount } = await titleRows(db, matched);
 	const roles = await creditedRoles(db, personId);
@@ -170,19 +181,17 @@ async function personTitles(
 }
 
 /**
- * The first 500 rows a matching and the filters keep, a Release or a Title with none each, in
- * Title order, then by Title number, then by Format, each with how many match in all.
+ * The first 500 rows a matching and the filters keep, a Release or a Title with none each, as
+ * sorted, those that sort alike in Title order, then by Title number, then by Format, each with
+ * how many match in all.
  */
 function matchingRows(
 	db: ShopStaffDatabase,
 	matching: TitleMatching,
 	{
-		categoryIds,
-		countryCode,
-		languageCode,
-		formatFamily,
-		stock,
-	}: SearchFilters,
+		filters: { categoryIds, countryCode, languageCode, formatFamily, stock },
+		sort,
+	}: Pick<TitleSearch, "filters" | "sort">,
 ) {
 	return db
 		.selectFrom("title")
@@ -275,6 +284,15 @@ function matchingRows(
 			}
 			return eb.and(kept);
 		})
+		.$call((query) =>
+			sortedBy[sort.column].reduce(
+				(sorted, value) =>
+					sorted.orderBy(value, (order) =>
+						(sort.order === "asc" ? order.asc() : order.desc()).nullsLast(),
+					),
+				query,
+			),
+		)
 		.orderBy(titleSortOrder)
 		.orderBy("title.title_number")
 		.orderBy("format.description", (order) => order.asc().nullsLast())
@@ -282,6 +300,40 @@ function matchingRows(
 		.limit(mostListed)
 		.execute();
 }
+
+/** The Certificates' codes, in the glossary's order. */
+const certificateOrder = ["U", "UC", "PG", "12", "15", "18", "E"];
+
+/**
+ * What each column sorts rows by, in turn, for a query on `title` and its Release's `format`. A
+ * row with none of a value sorts last, whichever way: a Title with no Release by Format, with no
+ * known year by Year, with no Certificate, or one not in the glossary, by Certificate, and with
+ * no Star rating by Stars.
+ */
+const sortedBy: Record<SortColumn, RawBuilder<unknown>[]> = {
+	// As lists sort Titles, whatever the case and accents.
+	title: [titleSortOrder],
+	titleNumber: [sql.ref("title.title_number")],
+	// The Format family's place in the filter's order, a Format none holds after them, as a family
+	// of its own, then the Format by name, as the filter lists those.
+	format: [
+		sql`case ${sql.join(
+			formatFamilies.map(
+				(family, place) =>
+					sql`when format.code in (${sql.join(family.formats)}) then ${sql.lit(place)}`,
+			),
+			sql` `,
+		)} when format.code is not null then ${sql.lit(formatFamilies.length)} end`,
+		sql`coalesce(format.description, format.code)`,
+		sql.ref("format.code"),
+	],
+	year: [sql.ref("title.year_made")],
+	certificate: [
+		sql`array_position(array[${sql.join(certificateOrder)}]::text[], title.certification_code)`,
+	],
+	stars: [sql.ref("title.rating")],
+	rentals: [sql.ref("title.all_time_rental_count")],
+};
 
 /** The rows matched, as a search lists them, with how many match in all. */
 async function titleRows(

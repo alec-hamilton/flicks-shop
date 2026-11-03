@@ -32,6 +32,37 @@ describe("a search matching more than 500 rows", () => {
 			rowCount: 502,
 		});
 	});
+
+	test("lists the first 500 in the order chosen", async () => {
+		const shop = await testShop();
+		// 501 Titles, numbered in their Title order, so the first 500 by Title number highest first
+		// leave out the first in Title order.
+		for (let n = 0; n <= 500; n++) {
+			await shop.title({
+				title_number: 1000 + n,
+				name: `Made-Up Film ${String(n).padStart(3, "0")}`,
+			});
+		}
+
+		const found = await shop.call(() =>
+			searchTitles({
+				data: {
+					words: "made-up",
+					sort: { column: "titleNumber", order: "desc" },
+				},
+			}),
+		);
+
+		expect(
+			found.found === "rows" && {
+				titleNumbers: found.rows.map((row) => row.titleNumber),
+				rowCount: found.rowCount,
+			},
+		).toEqual({
+			titleNumbers: Array.from({ length: 500 }, (_, n) => 1500 - n),
+			rowCount: 501,
+		});
+	});
 });
 
 describe("a Person search matching more than 500 People", () => {
