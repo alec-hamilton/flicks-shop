@@ -147,6 +147,16 @@ export function formatTitleCount(titles: number): string {
 	return titles === 1 ? "1 Title" : `${titles.toLocaleString("en-GB")} Titles`;
 }
 
+/** How many People there are, as Staff read it: 1 Person, 110 People. */
+export function formatPeopleCount(people: number): string {
+	return people === 1 ? "1 Person" : `${people.toLocaleString("en-GB")} People`;
+}
+
+/** A Role as Staff read it: its name, or Other for a Role with no name, as some placeholder Roles have. */
+export function roleName(role: string | null): string {
+	return role ?? "Other";
+}
+
 /** How many rows a list has, as Staff read it: 1 row, 1,204 rows. */
 export function formatRowCount(rows: number): string {
 	return rows === 1 ? "1 row" : `${rows.toLocaleString("en-GB")} rows`;

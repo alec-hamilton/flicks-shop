@@ -111,6 +111,11 @@ export type TestShop = {
 	country(code: string, description?: string): Promise<void>;
 	/** Adds a Format, described by its code unless given a description, unless it's there. */
 	format(code: string, description?: string | null): Promise<void>;
+	/**
+	 * Adds a placeholder Role under this legacy Role ID, as the transform recreates one that legacy
+	 * credits use but legacy has no Role for, named as given, or with no name.
+	 */
+	role(id: number, description: string | null): Promise<void>;
 	/** Adds a Person, as imported, with a made-up name in capitals unless given one. */
 	person(fields?: Partial<Insertable<DB["person"]>>): Promise<TestPerson>;
 	/**
@@ -445,6 +450,19 @@ export async function testShop(): Promise<TestShop> {
 				.insertInto("format")
 				.values({ code, description })
 				.onConflict((conflict) => conflict.doNothing())
+				.execute();
+		},
+
+		async role(id, description) {
+			await db
+				.insertInto("role")
+				.values({
+					id,
+					description,
+					title_verb: null,
+					person_verb: null,
+					placeholder: true,
+				})
 				.execute();
 		},
 

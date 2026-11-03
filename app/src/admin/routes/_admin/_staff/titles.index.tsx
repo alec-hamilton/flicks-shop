@@ -1,4 +1,5 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 import { Stars } from "#/admin/components/stars";
 import { TitleFindRow } from "#/admin/components/titleFindRow";
 import {
@@ -10,157 +11,308 @@ import {
 	TableRow,
 } from "#/admin/components/ui/table";
 import {
+	type CatalogueQuery,
+	catalogueQuery,
 	catalogueSearchFrom,
 	catalogueSearchParams,
+	personTitlesSearch,
 } from "#/admin/lib/catalogueSearch";
 import {
 	choiceName,
+	formatPeopleCount,
 	formatRowCount,
 	formatShortDay,
 	formatStars,
+	roleName,
 } from "#/admin/lib/format";
-import { searchTitles } from "#/admin/server/staff/catalogueSearch";
+import {
+	searchPeople,
+	searchTitles,
+} from "#/admin/server/staff/catalogueSearch";
 import type {
+	PeopleFound,
+	PersonFound,
+	PersonTitleRow,
 	RowCopy,
 	TitleRow,
 	TitlesFound,
 } from "#/admin/server/staff/catalogueSearch.server";
 
 /**
- * The catalogue search: the Titles a Title number or words of their names or keywords find, a row
- * for each of their Releases with its Copies, so Staff can answer a customer without opening a
- * Title. The search is in the address, as the find row opens it, so a reload, a bookmark and Back
- * from a Title's page bring back its results. Words that find one Title open it. Or open a Copy by
- * its Copy label, or add a Title.
+ * The catalogue search: the Titles a Title number or words of their names or keywords find, or
+ * that a Person is credited on, a row for each of their Releases with its Copies, so Staff can
+ * answer a customer without opening a Title. Or the People words of their names find, to pick the
+ * one whose Titles to list. The search is in the address, as the find row opens it, so a reload, a
+ * bookmark and Back from a Title's page bring back its results. Words that find one Title open it,
+ * and words that find one Person list their Titles. Or open a Copy by its Copy label, or add a
+ * Title.
  */
 export const Route = createFileRoute("/_admin/_staff/titles/")({
 	validateSearch: (search: Record<string, unknown>) =>
 		catalogueSearchParams(catalogueSearchFrom(search)),
 	loaderDeps: ({ search }) => catalogueSearchFrom(search),
-	loader: async ({ deps }) => {
-		if (deps.words === "") {
+	loader: async ({ deps }): Promise<{ results: Results | null }> => {
+		const query = catalogueQuery(deps);
+		if (!query) {
 			return { results: null };
 		}
-		const found = await searchTitles({ data: deps });
+		if (query.searching === "people") {
+			const found = await searchPeople({ data: { words: query.words } });
+			if (found.found === "one") {
+				throw redirect({
+					to: "/titles",
+					search: catalogueSearchParams(personTitlesSearch(found.personId)),
+				});
+			}
+			return { results: { query, found } };
+		}
+		const found = await searchTitles({
+			data:
+				query.searching === "titles"
+					? { words: query.words }
+					: { personId: query.personId },
+		});
 		if (found.found === "one") {
 			throw redirect({
 				to: "/titles/$titleNumber",
 				params: { titleNumber: String(found.titleNumber) },
 			});
 		}
-		return { results: { words: deps.words, found } };
+		return { results: { query, found } };
 	},
 	component: Titles,
 });
 
-/** What a search that didn't open a Title shows, and the words typed for it. */
+/** What a search that didn't open a Title or a Person's Titles shows, and what it asked for. */
 type Results = {
-	words: string;
-	found: Exclude<TitlesFound, { found: "one" }>;
+	query: CatalogueQuery;
+	found:
+		| Exclude<TitlesFound, { found: "one" }>
+		| Exclude<PeopleFound, { found: "one" }>;
 };
 
 function Titles() {
-	const { words } = Route.useLoaderDeps();
+	const search = Route.useLoaderDeps();
 	const { results } = Route.useLoaderData();
+	// A Person's Titles show the Person's name in the box, as a search by it would find them.
+	const words =
+		results?.found.found === "personTitles"
+			? results.found.person.name
+			: search.words;
 
 	return (
 		<div className="space-y-6">
 			<h1 className="sr-only">Titles</h1>
 			{/* Keyed by the search, so the box shows the one whose results are under it. */}
-			<TitleFindRow key={words} words={words} autoFocus="title" />
+			<TitleFindRow
+				key={`${search.by} ${search.personId} ${words}`}
+				by={search.by}
+				words={words}
+				autoFocus="title"
+			/>
 			{results ? <Results {...results} /> : null}
 		</div>
 	);
 }
 
-function Results({ words, found }: Results) {
+function Results({ query, found }: Results) {
+	// The words searched for, which a Person's Titles have none of.
+	const words = query.searching === "personTitles" ? "" : query.words;
 	switch (found.found) {
 		case "none":
+			return <output className="block text-sm">{nothingFound(query)}</output>;
+		case "people":
 			return (
-				<output className="block text-sm">No Title matches “{words}”.</output>
+				<ResultsTable
+					heading={`${formatPeopleCount(found.peopleCount)} match “${words}”${moreThanListed(found.people.length, found.peopleCount)}`}
+					head={
+						<>
+							<TableHead>Person</TableHead>
+							<TableHead>Roles</TableHead>
+							<TableHead className="text-right">Titles</TableHead>
+						</>
+					}
+				>
+					{found.people.map((person) => (
+						<PersonLine key={person.personId} person={person} />
+					))}
+				</ResultsTable>
 			);
 		case "rows":
-			return <Rows words={words} rows={found.rows} rowCount={found.rowCount} />;
+			return (
+				<Rows
+					heading={`${formatRowCount(found.rowCount)} match “${words}”${moreThanListed(found.rows.length, found.rowCount)}`}
+					rows={found.rows}
+				/>
+			);
+		case "personTitles":
+			return found.rows.length === 0 ? (
+				<output className="block text-sm">
+					{found.person.name} is credited on no Title.
+				</output>
+			) : (
+				<Rows
+					heading={`${formatRowCount(found.rowCount)} for the Titles ${found.person.name} is credited on${moreThanListed(found.rows.length, found.rowCount, "")}`}
+					rows={found.rows}
+					withRoles
+				/>
+			);
 	}
 }
 
-/** The rows a search found, a Release or a Title with none each, under headers that stick. */
-function Rows({
-	words,
-	rows,
-	rowCount,
+/** What the Titles page says when a search finds nothing. */
+function nothingFound(query: CatalogueQuery): string {
+	switch (query.searching) {
+		case "titles":
+			return `No Title matches “${query.words}”.`;
+		case "people":
+			return `No Person matches “${query.words}”.`;
+		case "personTitles":
+			return "No Person in the catalogue has the id searched for.";
+	}
+}
+
+/**
+ * What a results heading adds when the search matched more than it lists, saying how to narrow
+ * it, by words unless told otherwise, or nothing when it lists every match.
+ */
+function moreThanListed(
+	listed: number,
+	matched: number,
+	howToNarrow = " Add words to narrow the search.",
+): string {
+	return matched > listed
+		? `: these are the first ${listed}.${howToNarrow}`
+		: "";
+}
+
+/**
+ * Results under their heading, in a table of up to 500 rows, so its column headers stick to the
+ * top of the window as it scrolls them, over the 1rem it pads its content by.
+ */
+function ResultsTable({
+	heading,
+	head,
+	children,
 }: {
-	words: string;
-	rows: TitleRow[];
-	rowCount: number;
+	heading: string;
+	/** The column headers. */
+	head: ReactNode;
+	/** The rows. */
+	children: ReactNode;
 }) {
 	return (
 		<section aria-labelledby="results" className="space-y-2">
 			<h2 id="results" className="text-sm text-muted-foreground">
-				{formatRowCount(rowCount)} match “{words}”
-				{rowCount > rows.length
-					? `: these are the first ${rows.length}. Add words to narrow the search.`
-					: null}
+				{heading}
 			</h2>
-			{/* Up to 500 rows, so their column headers stick to the top of the window as it scrolls
-			    them, over the 1rem it pads its content by. */}
 			<Table containerClassName="overflow-visible">
 				<TableHeader className="sticky -top-4 z-10">
-					<TableRow>
-						<TableHead>Title no.</TableHead>
-						<TableHead>Title</TableHead>
-						<TableHead>Format</TableHead>
-						<TableHead>Year</TableHead>
-						<TableHead>Certificate</TableHead>
-						<TableHead>Stars</TableHead>
-						<TableHead className="text-right">Rentals</TableHead>
-						<TableHead>Copies</TableHead>
-					</TableRow>
+					<TableRow>{head}</TableRow>
 				</TableHeader>
-				<TableBody>
-					{rows.map((row) => (
-						<TableRow
-							key={`${row.titleNumber} ${row.release?.format.code}`}
-							className="[&>td]:align-top"
-						>
-							<TableCell className="tabular-nums">{row.titleNumber}</TableCell>
-							<TableCell className="whitespace-normal">
-								<Link
-									to="/titles/$titleNumber"
-									params={{ titleNumber: String(row.titleNumber) }}
-									className="font-medium underline underline-offset-4"
-								>
-									{row.name}
-								</Link>
-							</TableCell>
-							<TableCell>
-								{row.release ? choiceName(row.release.format) : null}
-							</TableCell>
-							<TableCell className="tabular-nums">{row.yearMade}</TableCell>
-							<TableCell>
-								{row.certificate ? choiceName(row.certificate) : null}
-							</TableCell>
-							<TableCell>
-								{row.starRating === null ? null : (
-									<>
-										<Stars stars={row.starRating} outOf={5} />
-										<span className="sr-only">
-											{formatStars(row.starRating)}
-										</span>
-									</>
-								)}
-							</TableCell>
-							<TableCell className="text-right tabular-nums">
-								{row.allTimeRentalCount.toLocaleString("en-GB")}
-							</TableCell>
-							<TableCell>
-								<Copies release={row.release} />
-							</TableCell>
-						</TableRow>
-					))}
-				</TableBody>
+				<TableBody>{children}</TableBody>
 			</Table>
 		</section>
+	);
+}
+
+/** A Person a search found, linking to their Titles, with their Roles and how many Titles. */
+function PersonLine({ person }: { person: PersonFound }) {
+	return (
+		<TableRow>
+			<TableCell className="whitespace-normal">
+				<Link
+					to="/titles"
+					search={catalogueSearchParams(personTitlesSearch(person.personId))}
+					className="font-medium underline underline-offset-4"
+				>
+					{person.name}
+				</Link>
+			</TableCell>
+			<TableCell className="whitespace-normal">
+				{person.roles.map(roleName).join(", ")}
+			</TableCell>
+			<TableCell className="text-right tabular-nums">
+				{person.titleCount.toLocaleString("en-GB")}
+			</TableCell>
+		</TableRow>
+	);
+}
+
+/**
+ * The rows a search found, a Release or a Title with none each, with the Person's Roles on each
+ * Title for a Person's Titles.
+ */
+function Rows({
+	heading,
+	rows,
+	withRoles = false,
+}: {
+	heading: string;
+	rows: (TitleRow & Partial<Pick<PersonTitleRow, "roles">>)[];
+	withRoles?: boolean;
+}) {
+	return (
+		<ResultsTable
+			heading={heading}
+			head={
+				<>
+					<TableHead>Title no.</TableHead>
+					<TableHead>Title</TableHead>
+					<TableHead>Format</TableHead>
+					<TableHead>Year</TableHead>
+					<TableHead>Certificate</TableHead>
+					<TableHead>Stars</TableHead>
+					<TableHead className="text-right">Rentals</TableHead>
+					{withRoles ? <TableHead>Role</TableHead> : null}
+					<TableHead>Copies</TableHead>
+				</>
+			}
+		>
+			{rows.map((row) => (
+				<TableRow
+					key={`${row.titleNumber} ${row.release?.format.code}`}
+					className="[&>td]:align-top"
+				>
+					<TableCell className="tabular-nums">{row.titleNumber}</TableCell>
+					<TableCell className="whitespace-normal">
+						<Link
+							to="/titles/$titleNumber"
+							params={{ titleNumber: String(row.titleNumber) }}
+							className="font-medium underline underline-offset-4"
+						>
+							{row.name}
+						</Link>
+					</TableCell>
+					<TableCell>
+						{row.release ? choiceName(row.release.format) : null}
+					</TableCell>
+					<TableCell className="tabular-nums">{row.yearMade}</TableCell>
+					<TableCell>
+						{row.certificate ? choiceName(row.certificate) : null}
+					</TableCell>
+					<TableCell>
+						{row.starRating === null ? null : (
+							<>
+								<Stars stars={row.starRating} outOf={5} />
+								<span className="sr-only">{formatStars(row.starRating)}</span>
+							</>
+						)}
+					</TableCell>
+					<TableCell className="text-right tabular-nums">
+						{row.allTimeRentalCount.toLocaleString("en-GB")}
+					</TableCell>
+					{withRoles ? (
+						<TableCell className="whitespace-normal">
+							{row.roles?.map(roleName).join(", ")}
+						</TableCell>
+					) : null}
+					<TableCell>
+						<Copies release={row.release} />
+					</TableCell>
+				</TableRow>
+			))}
+		</ResultsTable>
 	);
 }
 
