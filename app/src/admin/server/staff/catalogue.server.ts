@@ -26,7 +26,7 @@ export {
 } from "./catalogue/titlePage.server";
 
 /** Which Titles a search keeps, for a query on `title`. */
-type TitleMatching = (
+export type TitleMatching = (
 	eb: ExpressionBuilder<DB, "title">,
 ) => Expression<SqlBool>;
 

@@ -5,29 +5,54 @@ import { Button } from "#/admin/components/ui/button";
 import { Field, FieldError, FieldLabel } from "#/admin/components/ui/field";
 import { Icon } from "#/admin/components/ui/icon";
 import { Input } from "#/admin/components/ui/input";
+import { Label } from "#/admin/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "#/admin/components/ui/radio-group";
 import cameraIcon from "#/admin/icons/camera.png";
 import {
 	catalogueSearchParams,
 	defaultCatalogueSearch,
+	parseSearchMode,
+	type SearchMode,
+	searchModes,
 } from "#/admin/lib/catalogueSearch";
 
+/** Each way of searching, as its radio button names it, and what to type for it. */
+const modeWording: Record<
+	SearchMode,
+	{ name: string; placeholder: string; nothingTyped: string }
+> = {
+	title: {
+		name: "Title",
+		placeholder: "Search Titles by name or Title number",
+		nothingTyped: "Type a Title number or words of its name to search for.",
+	},
+	person: {
+		name: "Person",
+		placeholder: "Search People by name",
+		nothingTyped: "Type words of a Person's name to search for.",
+	},
+};
+
 /**
- * The row at the top of the catalogue's pages: search the catalogue, open a Copy by its Copy
- * label, or add a Title. Searching goes to the Titles page with the search, which opens the Title
- * if only one matches.
+ * The row at the top of the catalogue's pages: search the catalogue by Title or by Person, open a
+ * Copy by its Copy label, or add a Title. Searching goes to the Titles page with the search, which
+ * opens the Title, or the Person's Titles, if only one matches.
  */
 export function TitleFindRow({
+	by = defaultCatalogueSearch.by,
 	words = defaultCatalogueSearch.words,
 	autoFocus,
 }: {
-	/** The words of the search the Titles page shows the results of, if any. */
+	/** How the search the Titles page shows the results of searches, if any. */
+	by?: SearchMode;
+	/** The words of that search, or the name of the Person whose Titles it lists. */
 	words?: string;
 	/** Which box the page puts the cursor in, if either. */
 	autoFocus?: "title" | "copy";
 }) {
 	return (
 		<div className="flex flex-wrap items-start gap-2">
-			<SearchTitles words={words} autoFocus={autoFocus === "title"} />
+			<SearchTitles by={by} words={words} autoFocus={autoFocus === "title"} />
 			<OpenCopy autoFocus={autoFocus === "copy"} />
 			<Button asChild>
 				<Link to="/titles/new">
@@ -39,22 +64,28 @@ export function TitleFindRow({
 	);
 }
 
-/** A Title number or words of a Title's name or keywords, typed to search the catalogue for. */
+/**
+ * A Title number or words of a Title's name or keywords, or words of a Person's names, typed to
+ * search the catalogue for, with two radio buttons beside them choosing which.
+ */
 function SearchTitles({
+	by,
 	words,
 	autoFocus,
 }: {
+	by: SearchMode;
 	words: string;
 	autoFocus: boolean;
 }) {
 	const navigate = useNavigate();
 	const form = useForm({
-		defaultValues: { words },
+		defaultValues: { by, words },
 		onSubmit: async ({ value }) => {
 			await navigate({
 				to: "/titles",
 				search: catalogueSearchParams({
 					...defaultCatalogueSearch,
+					by: value.by,
 					words: value.words.trim(),
 				}),
 			});
@@ -72,9 +103,9 @@ function SearchTitles({
 			<form.Field
 				name="words"
 				validators={{
-					onSubmit: ({ value }) =>
+					onSubmit: ({ value, fieldApi }) =>
 						value.trim() === ""
-							? "Type a Title number or words of its name to search for."
+							? modeWording[fieldApi.form.getFieldValue("by")].nothingTyped
 							: undefined,
 				}}
 			>
@@ -83,23 +114,59 @@ function SearchTitles({
 					return (
 						<Field className="gap-1">
 							<FieldLabel htmlFor="search-titles" className="sr-only">
-								Search Titles
+								Search the catalogue
 							</FieldLabel>
-							<div className="flex gap-2">
-								<Input
-									id="search-titles"
-									name={field.name}
-									autoComplete="off"
-									autoFocus={autoFocus}
-									placeholder="Search Titles by name or Title number"
-									aria-describedby={
-										errors.length > 0 ? "search-titles-errors" : undefined
-									}
-									value={field.state.value}
-									onBlur={field.handleBlur}
-									onChange={(event) => field.handleChange(event.target.value)}
-									aria-invalid={errors.length > 0}
-								/>
+							<div className="flex flex-wrap gap-x-3 gap-y-2">
+								<form.Subscribe selector={(state) => state.values.by}>
+									{(by) => (
+										<Input
+											id="search-titles"
+											name={field.name}
+											autoComplete="off"
+											autoFocus={autoFocus}
+											placeholder={modeWording[by].placeholder}
+											aria-describedby={
+												errors.length > 0 ? "search-titles-errors" : undefined
+											}
+											value={field.state.value}
+											onBlur={field.handleBlur}
+											onChange={(event) =>
+												field.handleChange(event.target.value)
+											}
+											aria-invalid={errors.length > 0}
+											className="min-w-0 flex-[1_1_200px]"
+										/>
+									)}
+								</form.Subscribe>
+								<form.Field name="by">
+									{(byField) => (
+										<RadioGroup
+											aria-label="Search by"
+											value={byField.state.value}
+											onValueChange={(value) => {
+												const picked = parseSearchMode(value);
+												if (picked) {
+													byField.handleChange(picked);
+												}
+											}}
+											className="flex items-center gap-3"
+										>
+											{searchModes.map((mode) => (
+												<Label
+													key={mode}
+													htmlFor={`search-by-${mode}`}
+													className="gap-1"
+												>
+													<RadioGroupItem
+														id={`search-by-${mode}`}
+														value={mode}
+													/>
+													{modeWording[mode].name}
+												</Label>
+											))}
+										</RadioGroup>
+									)}
+								</form.Field>
 								<form.Subscribe selector={(state) => state.isSubmitting}>
 									{(isSubmitting) => (
 										<Button

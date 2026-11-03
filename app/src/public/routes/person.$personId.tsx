@@ -1,6 +1,6 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
+import { parsePersonId } from "#/shared/personId";
 import { PosterGrid } from "../components/posterGrid";
-import { parsePersonId } from "../lib/personId";
 import { personPage } from "../server/people";
 
 /**

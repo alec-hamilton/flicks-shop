@@ -4,7 +4,7 @@ import {
 	notFound,
 	useRouter,
 } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { TitleReleases } from "#/admin/components/releases";
 import { Stars } from "#/admin/components/stars";
@@ -14,7 +14,16 @@ import { Button } from "#/admin/components/ui/button";
 import { PictureFrame } from "#/admin/components/ui/picture-frame";
 import { Toggle } from "#/admin/components/ui/toggle";
 import { useStaffFn } from "#/admin/components/useStaffFn";
-import { choiceName, formatDay, formatStars } from "#/admin/lib/format";
+import {
+	catalogueSearchParams,
+	personTitlesSearch,
+} from "#/admin/lib/catalogueSearch";
+import {
+	choiceName,
+	formatDay,
+	formatStars,
+	roleName,
+} from "#/admin/lib/format";
 import {
 	tmdbMatchName,
 	tmdbPageUrl,
@@ -255,18 +264,38 @@ function Summary({ title }: { title: TitlePageData }) {
 	);
 }
 
-/** Who's credited on the Title, Role by Role. */
+/** Who's credited on the Title, Role by Role, each Person linking to their Titles. */
 function CreditsLine({ credits }: { credits: RoleCredits[] }) {
 	if (credits.length === 0) {
 		return null;
 	}
-	const line = credits
-		.map(
-			({ role, people }) =>
-				`${role ?? "Other"}: ${people.map((person) => person.name).join(", ")}`,
-		)
-		.join(" · ");
-	return <p className="text-sm text-muted-foreground">{line}</p>;
+	return (
+		<p className="text-sm text-muted-foreground">
+			{credits.map(({ role, people }, index) => (
+				// By its People too, as every Role with no name is Other.
+				<Fragment
+					key={`${role} ${people.map((person) => person.personId).join(" ")}`}
+				>
+					{index > 0 ? " · " : null}
+					{roleName(role)}:{" "}
+					{people.map((person, index) => (
+						<Fragment key={person.personId}>
+							{index > 0 ? ", " : null}
+							<Link
+								to="/titles"
+								search={catalogueSearchParams(
+									personTitlesSearch(person.personId),
+								)}
+								className="underline underline-offset-4"
+							>
+								{person.name}
+							</Link>
+						</Fragment>
+					))}
+				</Fragment>
+			))}
+		</p>
+	);
 }
 
 /**
