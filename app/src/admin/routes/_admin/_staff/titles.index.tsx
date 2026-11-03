@@ -8,6 +8,8 @@ import type { ReactNode } from "react";
 import { SearchFilterBar } from "#/admin/components/searchFilterBar";
 import { Stars } from "#/admin/components/stars";
 import { TitleFindRow } from "#/admin/components/titleFindRow";
+import { Button } from "#/admin/components/ui/button";
+import { ArrowDownGlyph, ArrowUpGlyph } from "#/admin/components/ui/glyphs";
 import {
 	Table,
 	TableBody,
@@ -24,7 +26,9 @@ import {
 	catalogueSearchParams,
 	hasFilters,
 	personTitlesSearch,
-	type SearchFilters,
+	type SearchSort,
+	type SortColumn,
+	sortAfterClicking,
 } from "#/admin/lib/catalogueSearch";
 import {
 	choiceName,
@@ -52,10 +56,11 @@ import type {
  * The catalogue search: the Titles a Title number or words of their names or keywords find, or
  * that a Person is credited on, or with nothing typed the filters keep, a row for each of their
  * Releases the filters keep, with its Copies, so Staff can answer a customer without opening a
- * Title. Or the People words of their names find, to pick the one whose Titles to list. The search
- * is in the address, as the find row and the filters open it, so a reload, a bookmark and Back from
- * a Title's page bring back its results. Words that find one Title open it, and words that find one
- * Person list their Titles. Or open a Copy by its Copy label, or add a Title.
+ * Title, sorted by clicking a column header. Or the People words of their names find, to pick the
+ * one whose Titles to list. The search is in the address, as the find row, the filters and the
+ * headers open it, so a reload, a bookmark and Back from a Title's page bring back its results in
+ * their order. Words that find one Title open it, and words that find one Person list their
+ * Titles. Or open a Copy by its Copy label, or add a Title.
  */
 export const Route = createFileRoute("/_admin/_staff/titles/")({
 	validateSearch: (search: Record<string, unknown>) =>
@@ -73,7 +78,7 @@ export const Route = createFileRoute("/_admin/_staff/titles/")({
 
 /**
  * What the search finds, or null for no search, opening the one Title words find, or the Titles
- * of the one Person they find, narrowed by the filters.
+ * of the one Person they find, narrowed by the filters and sorted.
  */
 async function searchResults(search: CatalogueSearch): Promise<Results | null> {
 	const query = catalogueQuery(search);
@@ -86,7 +91,7 @@ async function searchResults(search: CatalogueSearch): Promise<Results | null> {
 			throw redirect({
 				to: "/titles",
 				search: catalogueSearchParams(
-					personTitlesSearch(found.personId, search.filters),
+					personTitlesSearch(found.personId, search),
 				),
 			});
 		}
@@ -95,8 +100,12 @@ async function searchResults(search: CatalogueSearch): Promise<Results | null> {
 	const found = await searchTitles({
 		data:
 			query.searching === "titles"
-				? { words: query.words, filters: query.filters }
-				: { personId: query.personId, filters: query.filters },
+				? { words: query.words, filters: query.filters, sort: query.sort }
+				: {
+						personId: query.personId,
+						filters: query.filters,
+						sort: query.sort,
+					},
 	});
 	if (found.found === "one") {
 		throw redirect({
@@ -135,6 +144,7 @@ function Titles() {
 					by={search.by}
 					words={words}
 					filters={search.filters}
+					sort={search.sort}
 					autoFocus="title"
 				/>
 				<SearchFilterBar
@@ -148,7 +158,18 @@ function Titles() {
 					}
 				/>
 			</div>
-			{results ? <Results {...results} filters={search.filters} /> : null}
+			{results ? (
+				<Results
+					{...results}
+					search={search}
+					onSort={(sort) =>
+						navigate({
+							to: "/titles",
+							search: catalogueSearchParams({ ...search, sort }),
+						})
+					}
+				/>
+			) : null}
 		</div>
 	);
 }
@@ -156,11 +177,15 @@ function Titles() {
 function Results({
 	query,
 	found,
-	filters,
+	search,
+	onSort,
 }: Results & {
-	/** The search's filters, which a Person's Titles linked to keep. */
-	filters: SearchFilters;
+	/** The search, whose filters and sort a Person's Titles linked to keep. */
+	search: CatalogueSearch;
+	/** Sorts the rows this way, as a column header clicked does. */
+	onSort: (sort: SearchSort) => void;
 }) {
+	const { filters } = search;
 	switch (found.found) {
 		case "none":
 			return <output className="block text-sm">{nothingFound(query)}</output>;
@@ -177,11 +202,7 @@ function Results({
 					}
 				>
 					{found.people.map((person) => (
-						<PersonLine
-							key={person.personId}
-							person={person}
-							filters={filters}
-						/>
+						<PersonLine key={person.personId} person={person} search={search} />
 					))}
 				</ResultsTable>
 			);
@@ -190,6 +211,8 @@ function Results({
 				<Rows
 					heading={`${formatRowCount(found.rowCount)} match ${searchedFor(query)}${moreThanListed(found.rows.length, found.rowCount, "words or filters")}`}
 					rows={found.rows}
+					sort={search.sort}
+					onSort={onSort}
 				/>
 			);
 		case "personTitles": {
@@ -204,6 +227,8 @@ function Results({
 				<Rows
 					heading={`${formatRowCount(found.rowCount)} for the Titles ${found.person.name} is credited on${filtered ? " that match the filters" : ""}${moreThanListed(found.rows.length, found.rowCount, "filters")}`}
 					rows={found.rows}
+					sort={search.sort}
+					onSort={onSort}
 					withRoles
 				/>
 			);
@@ -288,15 +313,15 @@ function ResultsTable({
 }
 
 /**
- * A Person a search found, linking to their Titles narrowed by the search's filters, with their
- * Roles and how many Titles.
+ * A Person a search found, linking to their Titles narrowed by the search's filters and sorted by
+ * its sort, with their Roles and how many Titles.
  */
 function PersonLine({
 	person,
-	filters,
+	search,
 }: {
 	person: PersonFound;
-	filters: SearchFilters;
+	search: CatalogueSearch;
 }) {
 	return (
 		<TableRow>
@@ -304,7 +329,7 @@ function PersonLine({
 				<Link
 					to="/titles"
 					search={catalogueSearchParams(
-						personTitlesSearch(person.personId, filters),
+						personTitlesSearch(person.personId, search),
 					)}
 					className="font-medium underline underline-offset-4"
 				>
@@ -322,30 +347,49 @@ function PersonLine({
 }
 
 /**
- * The rows a search found, a Release or a Title with none each, with the Person's Roles on each
- * Title for a Person's Titles.
+ * The rows a search found, a Release or a Title with none each, as sorted, with the Person's Roles
+ * on each Title for a Person's Titles. Each column they sort by has a header to click.
  */
 function Rows({
 	heading,
 	rows,
+	sort,
+	onSort,
 	withRoles = false,
 }: {
 	heading: string;
 	rows: (TitleRow & Partial<Pick<PersonTitleRow, "roles">>)[];
+	sort: SearchSort;
+	onSort: (sort: SearchSort) => void;
 	withRoles?: boolean;
 }) {
+	const sortable = { sort, onSort };
 	return (
 		<ResultsTable
 			heading={heading}
 			head={
 				<>
-					<TableHead>Title no.</TableHead>
-					<TableHead>Title</TableHead>
-					<TableHead>Format</TableHead>
-					<TableHead>Year</TableHead>
-					<TableHead>Certificate</TableHead>
-					<TableHead>Stars</TableHead>
-					<TableHead className="text-right">Rentals</TableHead>
+					<SortingHead column="titleNumber" {...sortable}>
+						Title no.
+					</SortingHead>
+					<SortingHead column="title" {...sortable}>
+						Title
+					</SortingHead>
+					<SortingHead column="format" {...sortable}>
+						Format
+					</SortingHead>
+					<SortingHead column="year" {...sortable}>
+						Year
+					</SortingHead>
+					<SortingHead column="certificate" {...sortable}>
+						Certificate
+					</SortingHead>
+					<SortingHead column="stars" {...sortable}>
+						Stars
+					</SortingHead>
+					<SortingHead column="rentals" alignRight {...sortable}>
+						Rentals
+					</SortingHead>
 					{withRoles ? <TableHead>Role</TableHead> : null}
 					<TableHead>Copies</TableHead>
 				</>
@@ -395,6 +439,53 @@ function Rows({
 				</TableRow>
 			))}
 		</ResultsTable>
+	);
+}
+
+/**
+ * A column header that is a button, as in Windows 95's Explorer, sorting the rows by its column, or
+ * the other way when they already are, with an arrow on the column they're sorted by that points
+ * up for A to Z or lowest first and down for Z to A or highest first.
+ */
+function SortingHead({
+	column,
+	sort,
+	onSort,
+	alignRight = false,
+	children,
+}: {
+	column: SortColumn;
+	sort: SearchSort;
+	onSort: (sort: SearchSort) => void;
+	/** Whether its column is right-aligned, as numbers that add up are. */
+	alignRight?: boolean;
+	/** Its name. */
+	children: ReactNode;
+}) {
+	const sorted = sort.column === column ? sort.order : null;
+	return (
+		<TableHead
+			className="p-0"
+			aria-sort={
+				sorted === null
+					? undefined
+					: sorted === "asc"
+						? "ascending"
+						: "descending"
+			}
+		>
+			<Button
+				type="button"
+				variant="outline"
+				size="sm"
+				onClick={() => onSort(sortAfterClicking(sort, column))}
+				className={`w-full gap-1.5 px-2.5 ${alignRight ? "justify-end" : "justify-start"}`}
+			>
+				{children}
+				{sorted === "asc" ? <ArrowUpGlyph /> : null}
+				{sorted === "desc" ? <ArrowDownGlyph /> : null}
+			</Button>
+		</TableHead>
 	);
 }
 

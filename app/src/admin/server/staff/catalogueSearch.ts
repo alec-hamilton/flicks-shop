@@ -1,5 +1,12 @@
 import { z } from "zod";
-import { maxCategories, noFilters, stocks } from "#/admin/lib/catalogueSearch";
+import {
+	defaultSort,
+	maxCategories,
+	noFilters,
+	sortColumns,
+	sortOrders,
+	stocks,
+} from "#/admin/lib/catalogueSearch";
 import * as catalogueSearch from "./catalogueSearch.server";
 import { staffFn } from "./staffFn";
 
@@ -17,16 +24,29 @@ const searchFilters = z
 	})
 	.prefault({});
 
+/** How a search's rows are sorted, in Title order, A to Z, when left out. */
+const searchSort = z
+	.object({ column: z.enum(sortColumns), order: z.enum(sortOrders) })
+	.default(defaultSort);
+
 /**
  * Searches the catalogue for Titles by Title number or words, or for a Person's Titles, narrowed
- * by the filters, listing a row for each Release they keep, or opening the one Title words found.
- * With no words, it lists the Titles the filters keep.
+ * by the filters, listing a row for each Release they keep, sorted, or opening the one Title words
+ * found. With no words, it lists the Titles the filters keep.
  */
 export const searchTitles = staffFn({ method: "GET" })
 	.validator(
 		z.union([
-			z.object({ words: z.string(), filters: searchFilters }),
-			z.object({ personId: z.number().int(), filters: searchFilters }),
+			z.object({
+				words: z.string(),
+				filters: searchFilters,
+				sort: searchSort,
+			}),
+			z.object({
+				personId: z.number().int(),
+				filters: searchFilters,
+				sort: searchSort,
+			}),
 		]),
 	)
 	.handler(({ data, context }) =>

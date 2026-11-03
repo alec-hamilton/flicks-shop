@@ -22,6 +22,8 @@ export type CatalogueSearch = {
 	personId: number | null;
 	/** What narrows the Titles found, or lists Titles with nothing typed. */
 	filters: SearchFilters;
+	/** How the Titles found are sorted. */
+	sort: SearchSort;
 };
 
 /**
@@ -59,6 +61,58 @@ export const noFilters: SearchFilters = {
 	stock: "any",
 };
 
+/**
+ * The columns Staff sort a search's rows by, clicking its header, in the order the results show
+ * them: Title number, Title, the default, Format, Year, Certificate, Stars and Rentals.
+ */
+export const sortColumns = [
+	"titleNumber",
+	"title",
+	"format",
+	"year",
+	"certificate",
+	"stars",
+	"rentals",
+] as const;
+
+export type SortColumn = (typeof sortColumns)[number];
+
+/** The ways a column sorts: A to Z or lowest first, or Z to A or highest first. */
+export const sortOrders = ["asc", "desc"] as const;
+
+export type SortOrder = (typeof sortOrders)[number];
+
+/** How a search's rows are sorted: by a column, either way. */
+export type SearchSort = { column: SortColumn; order: SortOrder };
+
+/** The rows in Title order, A to Z, until Staff choose another. */
+export const defaultSort: SearchSort = { column: "title", order: "asc" };
+
+/**
+ * The way a column sorts when Staff first click its header: highest first for Year, Stars and
+ * Rentals, so newest, best and most rented are each one click away, and A to Z or lowest first
+ * for the rest.
+ */
+function firstClickOrder(column: SortColumn): SortOrder {
+	return column === "year" || column === "stars" || column === "rentals"
+		? "desc"
+		: "asc";
+}
+
+/**
+ * The sort after Staff click this column's header, as in Windows 95's Explorer: the column already
+ * sorted reversed, or another sorted the way its first click sorts it.
+ */
+export function sortAfterClicking(
+	sort: SearchSort,
+	column: SortColumn,
+): SearchSort {
+	if (column === sort.column) {
+		return { column, order: sort.order === "asc" ? "desc" : "asc" };
+	}
+	return { column, order: firstClickOrder(column) };
+}
+
 /** The ways Staff search the catalogue: for Titles, the default, or for People. */
 export const searchModes = ["title", "person"] as const;
 
@@ -70,15 +124,26 @@ export const defaultCatalogueSearch: CatalogueSearch = {
 	words: "",
 	personId: null,
 	filters: noFilters,
+	sort: defaultSort,
 };
 
 /**
  * What a search asks the catalogue for: Titles by words, or by the filters alone with words "", a
- * Person's Titles, each narrowed by the filters, or People by words.
+ * Person's Titles, each narrowed by the filters and sorted, or People by words.
  */
 export type CatalogueQuery =
-	| { searching: "titles"; words: string; filters: SearchFilters }
-	| { searching: "personTitles"; personId: number; filters: SearchFilters }
+	| {
+			searching: "titles";
+			words: string;
+			filters: SearchFilters;
+			sort: SearchSort;
+	  }
+	| {
+			searching: "personTitles";
+			personId: number;
+			filters: SearchFilters;
+			sort: SearchSort;
+	  }
 	| { searching: "people"; words: string };
 
 /**
@@ -86,18 +151,23 @@ export type CatalogueQuery =
  * filter chosen. With nothing typed, the filters list Titles, however Staff search.
  */
 export function catalogueQuery(search: CatalogueSearch): CatalogueQuery | null {
-	const { filters } = search;
+	const { filters, sort } = search;
 	if (search.personId !== null) {
-		return { searching: "personTitles", personId: search.personId, filters };
+		return {
+			searching: "personTitles",
+			personId: search.personId,
+			filters,
+			sort,
+		};
 	}
 	if (search.words === "") {
 		return hasFilters(filters)
-			? { searching: "titles", words: "", filters }
+			? { searching: "titles", words: "", filters, sort }
 			: null;
 	}
 	return search.by === "person"
 		? { searching: "people", words: search.words }
-		: { searching: "titles", words: search.words, filters };
+		: { searching: "titles", words: search.words, filters, sort };
 }
 
 /** Whether any filter is chosen. */
@@ -112,14 +182,14 @@ export function hasFilters(filters: SearchFilters): boolean {
 }
 
 /**
- * The search that lists the Titles the Person with this id is credited on, narrowed by the filters
- * of the search they were picked from, if any.
+ * The search that lists the Titles the Person with this id is credited on, keeping the filters and
+ * the sort of the search they were picked from, if any.
  */
 export function personTitlesSearch(
 	personId: number,
-	filters: SearchFilters = noFilters,
+	{ filters, sort }: CatalogueSearch = defaultCatalogueSearch,
 ): CatalogueSearch {
-	return { ...defaultCatalogueSearch, by: "person", personId, filters };
+	return { ...defaultCatalogueSearch, by: "person", personId, filters, sort };
 }
 
 /** The search that lists the Titles these filters keep, with nothing typed. */
@@ -136,7 +206,8 @@ export function filteredSearch(
  * What a Titles page address's query parameters search for, read as nearly as they can be: the
  * first of any parameter that the search knows, the default for none, but Categories as the public
  * Browse page reads them, each once, the first 5, lowest first. A Person is read only when
- * searching by Person, and then the words aren't. Any other parameter is ignored.
+ * searching by Person, and then the words aren't. With no order, a column sorts the way its first
+ * click does. Any other parameter is ignored.
  */
 export function catalogueSearchFrom(
 	params: Record<string, unknown>,
@@ -145,6 +216,10 @@ export function catalogueSearchFrom(
 		valuesOf(params.by)
 			.map(parseSearchMode)
 			.find((by) => by !== null) ?? defaultCatalogueSearch.by;
+	const column =
+		valuesOf(params.sort)
+			.map(parseSortColumn)
+			.find((column) => column !== null) ?? defaultSort.column;
 	const personId =
 		by === "person"
 			? (valuesOf(params.person)
@@ -171,6 +246,13 @@ export function catalogueSearchFrom(
 					.map(parseStock)
 					.find((stock) => stock !== null) ?? noFilters.stock,
 		},
+		sort: {
+			column,
+			order:
+				valuesOf(params.order)
+					.map(parseSortOrder)
+					.find((order) => order !== null) ?? firstClickOrder(column),
+		},
 	};
 }
 
@@ -184,6 +266,16 @@ export function parseStock(text: string): Stock | null {
 	return stocks.find((stock) => stock === text) ?? null;
 }
 
+/** The column the text names, as an address gives it, or null if it names none. */
+function parseSortColumn(text: string): SortColumn | null {
+	return sortColumns.find((column) => column === text) ?? null;
+}
+
+/** The way of sorting the text names, as an address gives it, or null if it names none. */
+function parseSortOrder(text: string): SortOrder | null {
+	return sortOrders.find((order) => order === text) ?? null;
+}
+
 /** The first of a parameter's values that isn't blank, as a code, or null for none. */
 function firstCodeOf(param: unknown): string | null {
 	return valuesOf(param).find((code) => code !== "") ?? null;
@@ -191,7 +283,7 @@ function firstCodeOf(param: unknown): string | null {
 
 /**
  * The Titles page address's query parameters, in its canonical form: each left out when it's the
- * default.
+ * default, the sort's order when it's the way its column's first click sorts it.
  */
 export type CatalogueSearchParams = {
 	/** The way of searching. */
@@ -210,6 +302,10 @@ export type CatalogueSearchParams = {
 	format?: string;
 	/** The Stock kept. */
 	stock?: Stock;
+	/** The column sorted by. */
+	sort?: SortColumn;
+	/** The way it's sorted, left out when it's the way its first click sorts it. */
+	order?: SortOrder;
 };
 
 /** The query parameters of the search's canonical address. */
@@ -241,6 +337,13 @@ export function catalogueSearchParams(
 	}
 	if (filters.stock !== noFilters.stock) {
 		params.stock = filters.stock;
+	}
+	const { sort } = search;
+	if (sort.column !== defaultSort.column) {
+		params.sort = sort.column;
+	}
+	if (sort.order !== firstClickOrder(sort.column)) {
+		params.order = sort.order;
 	}
 	return params;
 }
