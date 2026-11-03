@@ -26,6 +26,13 @@ export const visiting: VisitMember = {
 	surname: "Testerton",
 };
 
+/** A Member other than the one at the counter, as when Staff answer the phone. */
+export const someoneElse: VisitMember = {
+	memberNumber: 4412,
+	forenames: "Alex",
+	surname: "Madeupson",
+};
+
 /** A Copy as the label box finds it: in stock, £3 and due back on 22 October unless given otherwise. */
 export function copy(
 	copyLabel: string,
@@ -56,6 +63,18 @@ export function noCopy(copyLabel: string): LabelFound {
 }
 
 export const damaged: Refusal = { refused: "notInStock", copyState: "Damaged" };
+
+/**
+ * Out to Member 4412, `someoneElse`, since 10 October, due back on the 12th at £2 a day overdue:
+ * three days Overdue today, the 15th.
+ */
+export const outToSomeoneElse: Refusal = {
+	refused: "out",
+	member: someoneElse,
+	outDate: "2026-10-10",
+	dueDate: "2026-10-12",
+	overdueRatePence: 200,
+};
 
 /**
  * A Copy the Member has Out, as their page lists it: out on 5 October, due back on the 12th, at

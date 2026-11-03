@@ -12,13 +12,13 @@ import {
 	balanceAfter,
 	confirmationOf,
 	type LineChange,
+	type MembersVisit,
 	type NeverReturnedEnding,
 	type PaymentChange,
 	type ReturnChange,
 	type Sent,
 	summaryOf,
 	toSettle,
-	type Visit,
 	type VisitEvent,
 } from "#/admin/lib/visit";
 import { changeCopyState } from "#/admin/server/staff/copies";
@@ -38,7 +38,7 @@ import { useStaffFn } from "./useStaffFn";
  * refused, none of it. The visit is on the day it started: returns are on it unless Staff set an
  * earlier day. Any call that fails for a reason nobody planned for shows the error toast.
  */
-export function useVisit(visit: Visit, balance: Balance) {
+export function useVisit(visit: MembersVisit, balance: Balance) {
 	const router = useRouter();
 	const openVisit = useOpenVisit();
 	const find = useStaffFn(findCopies, "Couldn't look up the Copy labels");

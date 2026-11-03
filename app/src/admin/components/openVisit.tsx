@@ -1,16 +1,12 @@
 import { createContext, type ReactNode, useContext, useReducer } from "react";
-import {
-	type MembersPageEvent,
-	openVisitAfter,
-	type Visit,
-} from "#/admin/lib/visit";
+import { openVisitAfter, type PageEvent, type Visit } from "#/admin/lib/visit";
 
 /** The window's open visit, and what a Staff page can have happen to it. */
 type OpenVisitHere = {
 	/** The open visit, or null for none yet: one holding nothing isn't open (`holdsAnything`). */
 	open: Visit | null;
-	/** Has something happen to the visit a Member's page has (`openVisitAfter`). */
-	dispatch: (event: MembersPageEvent) => void;
+	/** Has something happen to the visit a page has (`openVisitAfter`). */
+	dispatch: (event: PageEvent) => void;
 	/** Discards the open visit, from wherever the window shows it. */
 	discard: () => void;
 };

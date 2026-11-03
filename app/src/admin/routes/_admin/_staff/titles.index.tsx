@@ -5,6 +5,7 @@ import {
 	useNavigate,
 } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { AddToVisit } from "#/admin/components/addToVisit";
 import { SearchFilterBar } from "#/admin/components/searchFilterBar";
 import { Stars } from "#/admin/components/stars";
 import { TitleFindRow } from "#/admin/components/titleFindRow";
@@ -55,12 +56,13 @@ import type {
 /**
  * The catalogue search: the Titles a Title number or words of their names or keywords find, or
  * that a Person is credited on, or with nothing typed the filters keep, a row for each of their
- * Releases the filters keep, with its Copies, so Staff can answer a customer without opening a
- * Title, sorted by clicking a column header. Or the People words of their names find, to pick the
- * one whose Titles to list. The search is in the address, as the find row, the filters and the
- * headers open it, so a reload, a bookmark and Back from a Title's page bring back its results in
- * their order. Words that find one Title open it, and words that find one Person list their
- * Titles. Or open a Copy by its Copy label, or add a Title.
+ * Releases the filters keep, with its Copies, so Staff can answer a customer and add the Copies
+ * they pick to the visit without opening a Title, sorted by clicking a column header. Or the
+ * People words of their names find, to pick the one whose Titles to list. The search is in the
+ * address, as the find row, the filters and the headers open it, so a reload, a bookmark and Back
+ * from a Title's page bring back its results in their order. Words that find one Title open it,
+ * and words that find one Person list their Titles. Or open a Copy by its Copy label, or add a
+ * Title.
  */
 export const Route = createFileRoute("/_admin/_staff/titles/")({
 	validateSearch: (search: Record<string, unknown>) =>
@@ -490,9 +492,9 @@ function SortingHead({
 }
 
 /**
- * A row's Copies, one a line: each in stock On the shelf or Out with its Due date, and the rest
- * greyed out with their Copy states. A Release with none in stock says so, and a Title with no
- * Release has a dash, which screen readers read as no Releases.
+ * A row's Copies, one a line: each in stock a button adding it to the visit, On the shelf or Out
+ * with its Due date, and the rest greyed out with their Copy states. A Release with none in stock
+ * says so, and a Title with no Release has a dash, which screen readers read as no Releases.
  */
 function Copies({ release }: { release: TitleRow["release"] }) {
 	if (!release) {
@@ -510,7 +512,7 @@ function Copies({ release }: { release: TitleRow["release"] }) {
 		<div>
 			{inStock ? null : <p className="text-muted-foreground">none in stock</p>}
 			{release.copies.length > 0 ? (
-				<ul>
+				<ul className="space-y-1">
 					{release.copies.map((copy) => (
 						<li key={copy.copyLabel}>
 							<CopyLine copy={copy} />
@@ -522,26 +524,34 @@ function Copies({ release }: { release: TitleRow["release"] }) {
 	);
 }
 
-/** A Copy as a row lists it: its Copy label, then On the shelf, Out and when due, or its Copy state. */
+/**
+ * A Copy as a row lists it: its Copy label, then On the shelf, Out and when due, or its Copy state,
+ * a button adding it to the visit while it's in stock.
+ */
 function CopyLine({ copy }: { copy: RowCopy }) {
 	switch (copy.is) {
 		case "onTheShelf":
 			return (
-				<>
-					{copy.copyLabel} <span className="text-success">On the shelf</span>
-				</>
+				<AddToVisit
+					copyLabel={copy.copyLabel}
+					size="xs"
+					where={<span className="text-success">On the shelf</span>}
+				/>
 			);
 		case "out":
 			return (
-				<>
-					{copy.copyLabel}{" "}
-					<span className="text-info">
-						Out,{" "}
-						{copy.dueDate
-							? `due ${formatShortDay(copy.dueDate)}`
-							: "no due date"}
-					</span>
-				</>
+				<AddToVisit
+					copyLabel={copy.copyLabel}
+					size="xs"
+					where={
+						<span className="text-info">
+							Out,{" "}
+							{copy.dueDate
+								? `due ${formatShortDay(copy.dueDate)}`
+								: "no due date"}
+						</span>
+					}
+				/>
 			);
 		case "notInStock":
 			return (

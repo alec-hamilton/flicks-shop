@@ -197,8 +197,9 @@ function StaffLayout() {
 }
 
 /**
- * The open visit, while it holds anything: whose it is, linking back to it on their page, how many
- * Copies are going out and coming back, and Discard visit.
+ * The open visit, while it holds anything: whose it is, linking back to it on their page, or no
+ * Member yet, linking to the Counter to find them, how many Copies are going out and coming back,
+ * and Discard visit.
  */
 function OpenVisitPanel() {
 	const { open, discard } = useOpenVisit();
@@ -209,12 +210,16 @@ function OpenVisitPanel() {
 	return (
 		// Whole, as who's signed in can be cut short instead.
 		<StatusBarPanel className="shrink-0 gap-3">
-			<Link
-				to="/members/$memberNumber"
-				params={{ memberNumber: String(member.memberNumber) }}
-			>
-				Visit: {memberNameAndNumber(member)}
-			</Link>
+			{member ? (
+				<Link
+					to="/members/$memberNumber"
+					params={{ memberNumber: String(member.memberNumber) }}
+				>
+					Visit: {memberNameAndNumber(member)}
+				</Link>
+			) : (
+				<Link to="/">Visit: no Member yet</Link>
+			)}
 			<span>
 				{open.lines.length} going out,{" "}
 				{open.returns.length + open.neverReturned.length} coming back

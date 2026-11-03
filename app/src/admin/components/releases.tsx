@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { AddCopies } from "#/admin/components/addCopies";
+import { AddToVisit } from "#/admin/components/addToVisit";
 import { copyStateVariant } from "#/admin/components/copyStateBadge";
 import { Badge } from "#/admin/components/ui/badge";
 import {
@@ -45,8 +46,9 @@ import { RemoveRelease } from "./releases/removeRelease";
 
 /**
  * A Title's Releases, each with its terms, which Staff can change, and its Copies, with who has
- * each one Out, each opening its Copy's page. Staff add a Release in a Format it has none in, and
- * Copies to a Release, and remove a Release with no Copies.
+ * each one Out, each opening its Copy's page and each in stock with Add to visit. Staff add a
+ * Release in a Format it has none in, and Copies to a Release, and remove a Release with no
+ * Copies.
  */
 export function TitleReleases({
 	titleNumber,
@@ -127,6 +129,9 @@ function Release({
 								<TableHead>Out to</TableHead>
 								<TableHead>Bought</TableHead>
 								<TableHead className="text-right">Screen ratio</TableHead>
+								<TableHead>
+									<span className="sr-only">Add to visit</span>
+								</TableHead>
 							</TableRow>
 						</TableHeader>
 						<TableBody>
@@ -177,8 +182,8 @@ function Terms({
 
 /**
  * A Copy's row: its Copy state, and Out while it's rented, with who has it and when it's due, or
- * on the shelf while it's in stock, then when it was bought and its screen ratio. A Retired one is
- * muted.
+ * on the shelf while it's in stock, then when it was bought, its screen ratio and, while it's in
+ * stock, Add to visit. A Retired one is muted.
  */
 function CopyRow({ copy }: { copy: ReleaseCopy }) {
 	const { out } = copy;
@@ -228,6 +233,11 @@ function CopyRow({ copy }: { copy: ReleaseCopy }) {
 			</TableCell>
 			<TableCell className="text-right tabular-nums">
 				{copy.screenRatio ? `${copy.screenRatio}:1` : null}
+			</TableCell>
+			<TableCell className="text-right">
+				{copyState === "in_stock" ? (
+					<AddToVisit copyLabel={copy.copyLabel} size="xs" />
+				) : null}
 			</TableCell>
 		</TableRow>
 	);

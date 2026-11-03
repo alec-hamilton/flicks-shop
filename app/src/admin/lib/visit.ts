@@ -1,5 +1,6 @@
-// A Member's visit to the counter as the window holds it until Staff confirm or discard it, and
-// what happens to it: pure, so OpenVisitProvider holds it and its tests run it without a page.
+// A visit to the counter as the window holds it until Staff confirm or discard it, a Member's or
+// one with no Member yet, and what happens to it: pure, so OpenVisitProvider holds it and its
+// tests run it without a page.
 
 import { type Balance, balanceOf, penceOf } from "#/admin/lib/balance";
 import {
@@ -213,7 +214,11 @@ export type VisitMember = {
 };
 
 export type Visit = {
-	member: VisitMember;
+	/**
+	 * Whose it is: the Member at the counter, or null for no Member yet, as when Staff add Copies
+	 * a customer picks before they find their card.
+	 */
+	member: VisitMember | null;
 	/**
 	 * The day the visit started on, in Bristol as YYYY-MM-DD, as the Member's page had it: it keeps
 	 * it while it's open.
@@ -260,6 +265,11 @@ export type VisitEvent =
 	| { type: "endedAsNeverReturned"; copy: CopyOut; ending: NeverReturnedEnding }
 	| { type: "neverReturnedUndone"; copyLabel: string }
 	| { type: "found"; labels: LabelFound[] }
+	/**
+	 * The next Member's page opened took over a visit with no Member yet, which becomes theirs,
+	 * keeping everything in it and the day it started on. A Member's visit stays theirs.
+	 */
+	| { type: "takenOver"; member: VisitMember }
 	| { type: "lineChanged"; copyLabel: string; change: LineChange }
 	| { type: "lineRemoved"; copyLabel: string }
 	/** Staff put a line's Copy back in stock with the Copy state change, so it can go out. */
@@ -307,15 +317,36 @@ const noMoneyOrNotes = {
 	noteChanges: [],
 } as const satisfies Partial<Visit>;
 
+/** A Member's visit, as their page has it. */
+export type MembersVisit = Visit & { member: VisitMember };
+
 /** A Member's visit on a day, in Bristol as YYYY-MM-DD, before anything is typed. */
-export function visitOn(member: VisitMember, today: string): Visit {
+export function visitOn(member: VisitMember, today: string): MembersVisit {
+	return { member: whoseOf(member), ...nothingYetOn(today) };
+}
+
+/** Just whose a visit is, though their page has more. */
+function whoseOf(member: VisitMember): VisitMember {
 	return {
-		// Just whose it is, though their page has more.
-		member: {
-			memberNumber: member.memberNumber,
-			forenames: member.forenames,
-			surname: member.surname,
-		},
+		memberNumber: member.memberNumber,
+		forenames: member.forenames,
+		surname: member.surname,
+	};
+}
+
+/** A visit with no Member yet as a Member's, keeping everything in it. */
+function takenOverBy(visit: Visit, member: VisitMember): MembersVisit {
+	return { ...visit, member: whoseOf(member) };
+}
+
+/** A visit with no Member yet on a day, in Bristol as YYYY-MM-DD, before anything is added. */
+function visitWithNoMemberOn(today: string): Visit {
+	return { member: null, ...nothingYetOn(today) };
+}
+
+/** What a visit on a day, in Bristol as YYYY-MM-DD, holds before anything is typed. */
+function nothingYetOn(today: string): Omit<Visit, "member"> {
+	return {
 		today,
 		returns: [],
 		neverReturned: [],
@@ -346,38 +377,71 @@ export function holdsAnything(visit: Visit): boolean {
 
 /**
  * The visit a Member's page has, from the window's open visit, or null for none: theirs, if it's
- * open, as Staff left it; or none while someone else's is, as the page shows that it's open
- * instead. With none open, it's the window's visit if that's theirs from the page's day, so labels
- * no Copy has still show, and otherwise a new one for them on the page's day.
+ * open, as Staff left it; one with no Member yet, taken over as theirs (`takenOver`); or none
+ * while someone else's is, as the page shows that it's open instead. With none open, it's the
+ * window's visit if that's theirs from the page's day, so labels no Copy has still show, and
+ * otherwise a new one for them on the page's day.
  */
 export function visitOnMembersPage(
 	open: Visit | null,
 	member: VisitMember,
 	today: string,
-): Visit | null {
-	const theirs = open?.member.memberNumber === member.memberNumber;
-	if (open && holdsAnything(open)) {
-		return theirs ? open : null;
+): MembersVisit | null {
+	if (open && isOpenWithNoMember(open)) {
+		return takenOverBy(open, member);
 	}
-	return open && theirs && open.today === today ? open : visitOn(member, today);
+	if (open && holdsAnything(open)) {
+		return isTheirs(open, member) ? open : null;
+	}
+	return open && isTheirs(open, member) && open.today === today
+		? open
+		: visitOn(member, today);
 }
 
-/** Something that happens to the visit a Member's page has, which has them and the day it is. */
-export type MembersPageEvent = {
-	member: VisitMember;
+/**
+ * Whether the window's open visit has no Member yet, so the next Member's page opened takes it
+ * over: one holding anything, as one holding nothing isn't open.
+ */
+export function isOpenWithNoMember(open: Visit | null): boolean {
+	return open !== null && open.member === null && holdsAnything(open);
+}
+
+/** Whether a visit is this Member's. */
+function isTheirs(visit: Visit, member: VisitMember): visit is MembersVisit {
+	return visit.member?.memberNumber === member.memberNumber;
+}
+
+/**
+ * The visit a page other than a Member's has, from the window's open visit: the open one, whoever's
+ * it is, as Add to visit adds Copies to it and the status bar discards it, or with none open, a new
+ * one with no Member yet on the day it is.
+ */
+function visitElsewhere(open: Visit | null, today: string): Visit {
+	return open && holdsAnything(open) ? open : visitWithNoMemberOn(today);
+}
+
+/**
+ * Something that happens to the visit a page has, on the day it is: on a Member's page, which has
+ * them (`visitOnMembersPage`), or, with null for the Member, on any other page, as Add to visit
+ * and the status bar have it (`visitElsewhere`).
+ */
+export type PageEvent = {
+	member: VisitMember | null;
 	today: string;
 	event: VisitEvent;
 };
 
 /**
- * The window's one open visit, or null for none yet, after something happens on a Member's page
- * to the visit it has (`visitOnMembersPage`): nothing, if it has none.
+ * The window's one open visit, or null for none yet, after something happens on a page to the
+ * visit it has: nothing, if it has none.
  */
 export function openVisitAfter(
 	open: Visit | null,
-	{ member, today, event }: MembersPageEvent,
+	{ member, today, event }: PageEvent,
 ): Visit | null {
-	const visit = visitOnMembersPage(open, member, today);
+	const visit = member
+		? visitOnMembersPage(open, member, today)
+		: visitElsewhere(open, today);
 	return visit ? visitAfter(visit, event) : open;
 }
 
@@ -543,6 +607,8 @@ export function visitAfter(visit: Visit, event: VisitEvent): Visit {
 					visit.status.is === "confirming" ? visit.status : { is: "open" },
 			};
 		}
+		case "takenOver":
+			return visit.member === null ? takenOverBy(visit, event.member) : visit;
 		case "lineChanged":
 			return {
 				...visit,
@@ -699,7 +765,7 @@ export function visitAfter(visit: Visit, event: VisitEvent): Visit {
 		case "failed":
 			return { ...visit, status: { is: "failed", problem: event.problem } };
 		case "discarded":
-			return visitOn(visit.member, visit.today);
+			return { member: visit.member, ...nothingYetOn(visit.today) };
 	}
 }
 

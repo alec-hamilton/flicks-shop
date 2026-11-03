@@ -44,8 +44,11 @@ export function DiscardVisit({
 				<DialogHeader destructive>
 					<DialogTitle>Discard the visit?</DialogTitle>
 					<DialogDescription>
-						Nothing in {memberNameOrNumber(visit.member)}'s visit is recorded,
-						and it can't be got back.
+						Nothing in{" "}
+						{visit.member
+							? `${memberNameOrNumber(visit.member)}'s visit`
+							: "the visit"}{" "}
+						is recorded, and it can't be got back.
 					</DialogDescription>
 				</DialogHeader>
 				<DialogFooter>
