@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-router";
 import { Fragment, type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { FilteredLink } from "#/admin/components/filteredLink";
 import { TitleReleases } from "#/admin/components/releases";
 import { Stars } from "#/admin/components/stars";
 import { TitleFindRow } from "#/admin/components/titleFindRow";
@@ -17,6 +18,7 @@ import { useStaffFn } from "#/admin/components/useStaffFn";
 import {
 	catalogueSearchParams,
 	personTitlesSearch,
+	type SearchFilters,
 } from "#/admin/lib/catalogueSearch";
 import {
 	choiceName,
@@ -122,7 +124,15 @@ function TitlePage() {
 						<ol aria-label="Categories" className="flex flex-wrap gap-1.5">
 							{title.categories.map((category) => (
 								<li key={category.id}>
-									<Badge variant="secondary">{category.name}</Badge>
+									<Badge asChild variant="secondary">
+										<FilteredLink
+											filters={{ categoryIds: [category.id] }}
+											// Close under the text, as the badge clips what's below its padding.
+											className="underline"
+										>
+											{category.name}
+										</FilteredLink>
+									</Badge>
 								</li>
 							))}
 						</ol>
@@ -244,10 +254,25 @@ function Summary({ title }: { title: TitlePageData }) {
 		},
 	];
 	if (title.mainLanguage) {
-		parts.push({ key: "language", part: choiceName(title.mainLanguage) });
+		parts.push({
+			key: "language",
+			part: (
+				<FilteredLink filters={{ languageCode: title.mainLanguage.code }}>
+					{choiceName(title.mainLanguage)}
+				</FilteredLink>
+			),
+		});
 	}
 	if (title.countries.length > 0) {
-		parts.push({ key: "countries", part: names(title.countries) });
+		parts.push({
+			key: "countries",
+			part: (
+				<FilteredLinks
+					choices={title.countries}
+					filters={(code) => ({ countryCode: code })}
+				/>
+			),
+		});
 	}
 	if (title.sortTitle && title.sortTitle !== title.name) {
 		parts.push({ key: "sortsAs", part: `Sorts as “${title.sortTitle}”` });
@@ -313,7 +338,15 @@ function Particulars({ title }: { title: TitlePageData }) {
 	if (title.otherLanguages.length > 0) {
 		parts.push({
 			key: "otherLanguages",
-			part: `Other Languages: ${names(title.otherLanguages)}`,
+			part: (
+				<>
+					Other Languages:{" "}
+					<FilteredLinks
+						choices={title.otherLanguages}
+						filters={(code) => ({ languageCode: code })}
+					/>
+				</>
+			),
 		});
 	}
 	parts.push({
@@ -349,7 +382,24 @@ function Particulars({ title }: { title: TitlePageData }) {
 	);
 }
 
-/** Choices as Staff read them in a list: their names, in order, separated by commas. */
-function names(choices: Choice[]): string {
-	return choices.map(choiceName).join(", ");
+/**
+ * Countries or Languages as Staff read them in a list: their names, in order, separated by commas,
+ * each linking to the catalogue search filtered by it alone.
+ */
+function FilteredLinks({
+	choices,
+	filters,
+}: {
+	choices: Choice[];
+	/** The filter a choice's link searches by, from its code. */
+	filters: (code: string) => Partial<SearchFilters>;
+}) {
+	return choices.map((choice, index) => (
+		<Fragment key={choice.code}>
+			{index > 0 ? ", " : null}
+			<FilteredLink filters={filters(choice.code)}>
+				{choiceName(choice)}
+			</FilteredLink>
+		</Fragment>
+	));
 }

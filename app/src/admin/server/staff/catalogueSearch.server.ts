@@ -1,8 +1,17 @@
 import { sql } from "kysely";
 import { jsonArrayFrom } from "kysely/helpers/postgres";
+import { hasFilters, type SearchFilters } from "#/admin/lib/catalogueSearch";
+import { choiceName } from "#/admin/lib/format";
 import {
+	formatFamilies,
+	formatsInFamily,
+	inAFormatFamily,
+} from "#/admin/lib/formatFamilies";
+import {
+	type CategoryChoice,
 	type Choice,
 	type TitleMatching,
+	titleFormChoices,
 	titleSortOrder,
 	titlesSearched,
 } from "./catalogue.server";
@@ -11,16 +20,18 @@ import { dayInBristolOf } from "./days";
 import { contains, searchWords } from "./search";
 import { personName } from "./tmdbLookup.server";
 
-/** What a Title search searches for. */
+/** What a Title search searches for, narrowed by the filters. */
 export type TitleSearch =
-	/** A Title number, or words of a Title's name or keywords. */
-	| { words: string }
-	/** A Person's Titles: those they're credited on. */
-	| { personId: number };
+	/** A Title number, or words of a Title's name or keywords, or none, for the filters alone. */
+	(
+		| { words: string }
+		/** A Person's Titles: those they're credited on. */
+		| { personId: number }
+	) & { filters: SearchFilters };
 
 /** What a Title search found. */
 export type TitlesFound =
-	/** Only ever by words: a Person's Titles are always listed. */
+	/** Only ever by words: a Person's Titles, and the filters alone, always list. */
 	| { found: "one"; titleNumber: number }
 	| {
 			found: "rows";
@@ -37,7 +48,7 @@ export type TitlesFound =
 			rows: PersonTitleRow[];
 			rowCount: number;
 	  }
-	/** No Title matches the words, or no Person has the id. */
+	/** No Title matches the words and the filters, or no Person has the id. */
 	| { found: "none" };
 
 /** One of a Title's Releases a search found, or the Title, if it has none. */
@@ -80,19 +91,26 @@ const mostListed = 500;
 
 /**
  * Finds the Titles a search names, as `titlesSearched` matches them, keywords and all, or that a
- * Person is credited on, and lists a row for each of their Releases, or for a Title with none,
- * unless words found just one Title.
+ * Person is credited on, or with no words but a filter every Title, and lists a row for each of
+ * their Releases the filters keep, or for a Title with none, unless words found just one Title.
+ * With no words and no filter, it finds none.
  */
 export async function searchTitles(
 	db: ShopStaffDatabase,
 	search: TitleSearch,
 ): Promise<TitlesFound> {
 	if ("personId" in search) {
-		return await personTitles(db, search.personId);
+		return await personTitles(db, search.personId, search.filters);
+	}
+	if (search.words.trim() === "" && hasFilters(search.filters)) {
+		const matched = await matchingRows(db, everyTitle, search.filters);
+		return matched.length === 0
+			? { found: "none" }
+			: { found: "rows", ...(await titleRows(db, matched)) };
 	}
 	const matched = await titlesSearched(
 		search.words,
-		(matching) => matchingRows(db, matching),
+		(matching) => matchingRows(db, matching, search.filters),
 		{ keywords: true },
 	);
 	const [first] = matched;
@@ -109,10 +127,14 @@ export async function searchTitles(
 	return { found: "rows", ...(await titleRows(db, matched)) };
 }
 
+/** Keeps every Title, for the filters alone to narrow. */
+const everyTitle: TitleMatching = (eb) => eb.and([]);
+
 /** The rows of the Titles the Person with this id is credited on, or none if no Person has it. */
 async function personTitles(
 	db: ShopStaffDatabase,
 	personId: number,
+	filters: SearchFilters,
 ): Promise<TitlesFound> {
 	const person = await db
 		.selectFrom("person")
@@ -122,14 +144,17 @@ async function personTitles(
 	if (!person) {
 		return { found: "none" };
 	}
-	const matched = await matchingRows(db, (eb) =>
-		eb.exists(
-			eb
-				.selectFrom("credit")
-				.select("credit.person_id")
-				.whereRef("credit.title_number", "=", "title.title_number")
-				.where("credit.person_id", "=", personId),
-		),
+	const matched = await matchingRows(
+		db,
+		(eb) =>
+			eb.exists(
+				eb
+					.selectFrom("credit")
+					.select("credit.person_id")
+					.whereRef("credit.title_number", "=", "title.title_number")
+					.where("credit.person_id", "=", personId),
+			),
+		filters,
 	);
 	const { rows, rowCount } = await titleRows(db, matched);
 	const roles = await creditedRoles(db, personId);
@@ -145,10 +170,20 @@ async function personTitles(
 }
 
 /**
- * The first 500 rows a matching keeps, a Release or a Title with none each, in Title order, then
- * by Title number, then by Format, each with how many match in all.
+ * The first 500 rows a matching and the filters keep, a Release or a Title with none each, in
+ * Title order, then by Title number, then by Format, each with how many match in all.
  */
-function matchingRows(db: ShopStaffDatabase, matching: TitleMatching) {
+function matchingRows(
+	db: ShopStaffDatabase,
+	matching: TitleMatching,
+	{
+		categoryIds,
+		countryCode,
+		languageCode,
+		formatFamily,
+		stock,
+	}: SearchFilters,
+) {
 	return db
 		.selectFrom("title")
 		.leftJoin("certification", "certification.code", "title.certification_code")
@@ -169,6 +204,77 @@ function matchingRows(db: ShopStaffDatabase, matching: TitleMatching) {
 			eb.fn.countAll<string>().over().as("row_count"),
 		])
 		.where(matching)
+		.where((eb) => {
+			const kept = categoryIds.map((categoryId) =>
+				eb.exists(
+					eb
+						.selectFrom("title_category")
+						.select("title_category.category_id")
+						.whereRef("title_category.title_number", "=", "title.title_number")
+						.where("title_category.category_id", "=", categoryId),
+				),
+			);
+			if (countryCode !== null) {
+				kept.push(
+					eb.exists(
+						eb
+							.selectFrom("title_country")
+							.select("title_country.country_code")
+							.whereRef("title_country.title_number", "=", "title.title_number")
+							.where("title_country.country_code", "=", countryCode),
+					),
+				);
+			}
+			if (languageCode !== null) {
+				kept.push(
+					eb.exists(
+						eb
+							.selectFrom("title_language")
+							.select("title_language.language_code")
+							.whereRef(
+								"title_language.title_number",
+								"=",
+								"title.title_number",
+							)
+							.where("title_language.language_code", "=", languageCode),
+					),
+				);
+			}
+			if (formatFamily !== null) {
+				// None for a Title with no Release.
+				const formats = formatsInFamily(formatFamily);
+				kept.push(
+					formats.length > 0
+						? eb("release.format_code", "in", formats)
+						: eb.lit(false),
+				);
+			}
+			if (stock !== "any") {
+				// A Copy in stock, kept only while not Out for On the shelf now. None for a Title with
+				// no Release.
+				const inStock = eb.exists(
+					eb
+						.selectFrom("copy")
+						.select("copy.id")
+						.whereRef("copy.release_id", "=", "release.id")
+						.where("copy.copy_state_code", "=", "in_stock")
+						.$if(stock === "onTheShelf", (copies) =>
+							copies.where(({ not, exists, selectFrom }) =>
+								not(
+									exists(
+										selectFrom("shop.rental as out")
+											.select("out.id")
+											.whereRef("out.copy_id", "=", "copy.id")
+											.where("out.ending", "is", null),
+									),
+								),
+							),
+						),
+				);
+				kept.push(stock === "noneInStock" ? eb.not(inStock) : inStock);
+			}
+			return eb.and(kept);
+		})
 		.orderBy(titleSortOrder)
 		.orderBy("title.title_number")
 		.orderBy("format.description", (order) => order.asc().nullsLast())
@@ -285,6 +391,49 @@ async function releaseCopies(
 		byRelease.set(copy.release_id, ofRelease);
 	}
 	return byRelease;
+}
+
+/** What Staff filter a search by, each in the order its filter lists them. */
+export type SearchFilterChoices = {
+	/** By name. */
+	categories: CategoryChoice[];
+	/** By name, then those with none, by code. */
+	countries: Choice[];
+	/** By name, then those with none, by code. */
+	languages: Choice[];
+	/** The Format families, then each Format none of them holds, as a family of its own, by name. */
+	formatFamilies: FormatFamilyChoice[];
+};
+
+/** A Format family, by the key a search holds it by, with its name as Staff read it. */
+export type FormatFamilyChoice = { key: string; name: string };
+
+/**
+ * The Categories, Countries and Languages to filter a search by, as the Title form has them, and
+ * the Format families, with each Format in the catalogue that none of them holds as a family of its
+ * own, under its own name.
+ */
+export async function searchFilterChoices(
+	db: ShopStaffDatabase,
+): Promise<SearchFilterChoices> {
+	const { categories, countries, languages } = await titleFormChoices(db);
+	const formats = await db
+		.selectFrom("format")
+		.select(["code", "description"])
+		.orderBy(sql`coalesce(description, code)`)
+		.orderBy("code")
+		.execute();
+	return {
+		categories,
+		countries,
+		languages,
+		formatFamilies: [
+			...formatFamilies.map(({ key, name }) => ({ key, name })),
+			...formats
+				.filter((format) => !inAFormatFamily(format.code))
+				.map((format) => ({ key: format.code, name: choiceName(format) })),
+		],
+	};
 }
 
 /** What a Person search found. */
