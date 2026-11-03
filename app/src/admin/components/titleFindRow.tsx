@@ -1,39 +1,26 @@
-import { useForm } from "@tanstack/react-form";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
+import {
+	SearchByRadios,
+	searchWordsProblem,
+	useCatalogueSearchForm,
+} from "#/admin/components/catalogueSearchForm";
 import { OpenCopy } from "#/admin/components/openCopy";
 import { Button } from "#/admin/components/ui/button";
 import { Field, FieldError, FieldLabel } from "#/admin/components/ui/field";
 import { Icon } from "#/admin/components/ui/icon";
 import { Input } from "#/admin/components/ui/input";
-import { Label } from "#/admin/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "#/admin/components/ui/radio-group";
 import cameraIcon from "#/admin/icons/camera.png";
 import {
-	catalogueSearchParams,
 	defaultCatalogueSearch,
-	hasFilters,
-	parseSearchMode,
 	type SearchFilters,
 	type SearchMode,
 	type SearchSort,
-	searchModes,
 } from "#/admin/lib/catalogueSearch";
 
-/** Each way of searching, as its radio button names it, and what to type for it. */
-const modeWording: Record<
-	SearchMode,
-	{ name: string; placeholder: string; nothingTyped: string }
-> = {
-	title: {
-		name: "Title",
-		placeholder: "Search Titles by name or Title number",
-		nothingTyped: "Type a Title number or words of its name to search for.",
-	},
-	person: {
-		name: "Person",
-		placeholder: "Search People by name",
-		nothingTyped: "Type words of a Person's name to search for.",
-	},
+/** What the box says to type for each way of searching. */
+const placeholders: Record<SearchMode, string> = {
+	title: "Search Titles by name or Title number",
+	person: "Search People by name",
 };
 
 /**
@@ -98,22 +85,7 @@ function SearchTitles({
 	sort: SearchSort;
 	autoFocus: boolean;
 }) {
-	const navigate = useNavigate();
-	const form = useForm({
-		defaultValues: { by, words },
-		onSubmit: async ({ value }) => {
-			await navigate({
-				to: "/titles",
-				search: catalogueSearchParams({
-					...defaultCatalogueSearch,
-					by: value.by,
-					words: value.words.trim(),
-					filters,
-					sort,
-				}),
-			});
-		},
-	});
+	const form = useCatalogueSearchForm({ by, words, filters, sort });
 
 	return (
 		<form
@@ -127,9 +99,11 @@ function SearchTitles({
 				name="words"
 				validators={{
 					onSubmit: ({ value, fieldApi }) =>
-						value.trim() === "" && !hasFilters(filters)
-							? modeWording[fieldApi.form.getFieldValue("by")].nothingTyped
-							: undefined,
+						searchWordsProblem(
+							fieldApi.form.getFieldValue("by"),
+							value,
+							filters,
+						),
 				}}
 			>
 				{(field) => {
@@ -147,7 +121,7 @@ function SearchTitles({
 											name={field.name}
 											autoComplete="off"
 											autoFocus={autoFocus}
-											placeholder={modeWording[by].placeholder}
+											placeholder={placeholders[by]}
 											aria-describedby={
 												errors.length > 0 ? "search-titles-errors" : undefined
 											}
@@ -163,31 +137,10 @@ function SearchTitles({
 								</form.Subscribe>
 								<form.Field name="by">
 									{(byField) => (
-										<RadioGroup
-											aria-label="Search by"
+										<SearchByRadios
 											value={byField.state.value}
-											onValueChange={(value) => {
-												const picked = parseSearchMode(value);
-												if (picked) {
-													byField.handleChange(picked);
-												}
-											}}
-											className="flex items-center gap-3"
-										>
-											{searchModes.map((mode) => (
-												<Label
-													key={mode}
-													htmlFor={`search-by-${mode}`}
-													className="gap-1"
-												>
-													<RadioGroupItem
-														id={`search-by-${mode}`}
-														value={mode}
-													/>
-													{modeWording[mode].name}
-												</Label>
-											))}
-										</RadioGroup>
+											onChange={byField.handleChange}
+										/>
 									)}
 								</form.Field>
 								<form.Subscribe selector={(state) => state.isSubmitting}>

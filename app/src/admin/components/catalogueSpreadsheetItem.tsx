@@ -1,6 +1,8 @@
 import { useCloseNavMenu } from "#/admin/components/nav";
 import { DropdownMenuItem } from "#/admin/components/ui/dropdown-menu";
+import { Icon } from "#/admin/components/ui/icon";
 import { useCatalogueSpreadsheetDownload } from "#/admin/components/useCatalogueSpreadsheetDownload";
+import floppyDriveIcon from "#/admin/icons/floppy_drive_3_5.png";
 
 /** The Catalogue menu's item downloading the catalogue spreadsheet. */
 export function CatalogueSpreadsheetItem() {
@@ -8,8 +10,8 @@ export function CatalogueSpreadsheetItem() {
 	const close = useCloseNavMenu();
 	return (
 		<DropdownMenuItem
-			// Its text lines up with the pages' above it, past their icons.
-			className="pl-10"
+			// Its icon takes the gutter, as the pages' above it do.
+			className="gap-2 pl-2"
 			disabled={making}
 			onSelect={(event) => {
 				// The menu stays open, saying the spreadsheet's being made, until it's downloading.
@@ -17,6 +19,7 @@ export function CatalogueSpreadsheetItem() {
 				void download().then(close);
 			}}
 		>
+			<Icon src={floppyDriveIcon} />
 			{making ? "Making the spreadsheet…" : "Download catalogue CSV"}
 		</DropdownMenuItem>
 	);

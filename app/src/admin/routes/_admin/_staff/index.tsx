@@ -1,6 +1,11 @@
 import { useForm } from "@tanstack/react-form";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
+import {
+	SearchByRadios,
+	searchWordsProblem,
+	useCatalogueSearchForm,
+} from "#/admin/components/catalogueSearchForm";
 import { PageHeading } from "#/admin/components/pageHeading";
 import { Alert, AlertDescription } from "#/admin/components/ui/alert";
 import { Badge } from "#/admin/components/ui/badge";
@@ -31,6 +36,11 @@ import {
 import { useStaffFn } from "#/admin/components/useStaffFn";
 import usersIcon from "#/admin/icons/users.png";
 import {
+	defaultCatalogueSearch,
+	noFilters,
+	type SearchMode,
+} from "#/admin/lib/catalogueSearch";
+import {
 	formatAddressOnOneLine,
 	formatDay,
 	formatMemberCount,
@@ -51,7 +61,8 @@ import { findMember } from "#/admin/server/staff/members";
  * The home screen: find a Member by Member number, or by words of their name, address, email or
  * phone number. One match opens that Member; several are listed under the cards to pick from, or
  * just those surnamed a word typed when too many match. Or type a Copy label to return it: its
- * Member's page opens with it ticked to return.
+ * Member's page opens with it ticked to return. Or search the catalogue by Title or by Person, for
+ * a customer asking after a film: the Titles page opens with what it found.
  */
 export const Route = createFileRoute("/_admin/_staff/")({
 	loader: async () => ({ today: await today() }),
@@ -71,10 +82,13 @@ function Home() {
 	return (
 		<div className="space-y-6">
 			<PageHeading aside={formatDay(loaded.today)}>Counter</PageHeading>
-			{/* Side by side, the two boxes are always as tall as each other. */}
-			<div className="grid grid-cols-[repeat(auto-fit,minmax(min(340px,100%),1fr))] gap-6">
+			{/* Two columns filled down each in turn: Find a Member over Return a Copy, with Find a
+			    Title beside Find a Member and as tall as it. On a narrow screen, all three in a
+			    column, in the order Tab takes them. */}
+			<div className="grid gap-6 md:grid-flow-col md:grid-cols-2 md:grid-rows-[auto_auto]">
 				<FindMember results={results} onResults={setResults} />
 				<ReturnCopy />
+				<FindTitle />
 			</div>
 			{results?.search.found === "several" ? (
 				<Matches
@@ -306,8 +320,8 @@ function ReturnCopy() {
 
 	return (
 		<Card className="h-full">
-			{/* As tall as Find a Member's header, with its Add a Member button, so the two boxes'
-			    inputs line up. */}
+			{/* As tall as Find a Member's header, with its Add a Member button, as every card's on the
+			    counter is. */}
 			<CardHeader className="min-h-8 border-b">
 				<CardTitle className="text-lg leading-8">
 					<h2>Return a Copy</h2>
@@ -388,6 +402,107 @@ function ReturnCopy() {
 						</Message>
 					)
 				) : null}
+			</CardContent>
+		</Card>
+	);
+}
+
+/** The card's label for its box, and an example for the box, for each way of searching. */
+const findTitleWording: Record<SearchMode, { label: string; example: string }> =
+	{
+		title: {
+			label: "Title number, name or keywords",
+			example: "e.g. 20345 or brief encounter",
+		},
+		person: { label: "Person's name", example: "e.g. celia johnson" },
+	};
+
+/**
+ * Searches the catalogue by Title or by Person, as the catalogue's pages do: the Titles page opens
+ * with what it found, or the Title, or the Person's Titles, if only one matches.
+ */
+function FindTitle() {
+	const form = useCatalogueSearchForm(defaultCatalogueSearch);
+
+	return (
+		<Card className="h-full">
+			{/* As tall as Find a Member's header, with its Add a Member button, so the two boxes'
+			    inputs line up. */}
+			<CardHeader className="min-h-8 border-b">
+				<CardTitle className="text-lg leading-8">
+					<h2>Find a Title</h2>
+				</CardTitle>
+			</CardHeader>
+			<CardContent>
+				<form
+					onSubmit={(event) => {
+						event.preventDefault();
+						void form.handleSubmit();
+					}}
+				>
+					<form.Field
+						name="words"
+						validators={{
+							onSubmit: ({ value, fieldApi }) =>
+								searchWordsProblem(
+									fieldApi.form.getFieldValue("by"),
+									value,
+									noFilters,
+								),
+						}}
+					>
+						{(field) => (
+							<form.Subscribe selector={(state) => state.values.by}>
+								{(by) => (
+									<Field className="gap-2">
+										<FieldLabel htmlFor={field.name}>
+											{findTitleWording[by].label}
+										</FieldLabel>
+										<div className="flex gap-2">
+											<Input
+												id={field.name}
+												name={field.name}
+												autoComplete="off"
+												placeholder={findTitleWording[by].example}
+												value={field.state.value}
+												onBlur={field.handleBlur}
+												onChange={(event) =>
+													field.handleChange(event.target.value)
+												}
+												aria-invalid={field.state.meta.errors.length > 0}
+												className={bigInput}
+											/>
+											<form.Subscribe selector={(state) => state.isSubmitting}>
+												{(isSubmitting) => (
+													<Button
+														type="submit"
+														disabled={isSubmitting}
+														className={bigButton}
+													>
+														Find
+													</Button>
+												)}
+											</form.Subscribe>
+										</div>
+										<form.Field name="by">
+											{(byField) => (
+												<SearchByRadios
+													value={byField.state.value}
+													onChange={byField.handleChange}
+												/>
+											)}
+										</form.Field>
+										<FieldError
+											errors={field.state.meta.errors.map((message) => ({
+												message,
+											}))}
+										/>
+									</Field>
+								)}
+							</form.Subscribe>
+						)}
+					</form.Field>
+				</form>
 			</CardContent>
 		</Card>
 	);

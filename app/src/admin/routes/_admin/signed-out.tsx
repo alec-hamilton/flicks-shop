@@ -3,6 +3,7 @@ import { Button } from "#/admin/components/ui/button";
 import { Icon } from "#/admin/components/ui/icon";
 import { TitleBar, TitleBarText, Window } from "#/admin/components/ui/window";
 import keyPadlockIcon from "#/admin/icons/key_padlock.png";
+import keyWinIcon from "#/admin/icons/key_win.png";
 
 /** Where the admin sends anyone it won't serve: a message box in the middle of the desktop. */
 export const Route = createFileRoute("/_admin/signed-out")({
@@ -37,6 +38,7 @@ function SignedOut() {
 						<div className="flex justify-center pt-1">
 							<Button asChild variant="default">
 								<a href="/cdn-cgi/access/logout">
+									<Icon src={keyWinIcon} />
 									Sign out of Cloudflare Access
 								</a>
 							</Button>
