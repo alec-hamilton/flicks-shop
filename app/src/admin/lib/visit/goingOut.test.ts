@@ -9,6 +9,7 @@ import {
 	found,
 	lineLabels,
 	noCopy,
+	outToSomeoneElse,
 	ticked,
 	today,
 	visitAfterAll,
@@ -26,18 +27,6 @@ import {
 	type VisitEvent,
 	visitAfter,
 } from "../visit";
-
-/**
- * Out to Member 4412 since 10 October, due back on the 12th at £2 a day overdue: three days
- * Overdue today, the 15th.
- */
-const outToSomeoneElse: Refusal = {
-	refused: "out",
-	member: { memberNumber: 4412, forenames: "Alex", surname: "Madeupson" },
-	outDate: "2026-10-10",
-	dueDate: "2026-10-12",
-	overdueRatePence: 200,
-};
 
 describe("finding labels", () => {
 	test("adds each Copy found as a line, at its price in pounds and its Due date, in the order found", () => {

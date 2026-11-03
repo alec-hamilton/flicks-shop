@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import type { LabelFound } from "#/admin/server/staff/counter.server";
 import {
 	copy,
 	copyOut,
@@ -8,7 +9,9 @@ import {
 	lineLabels,
 	memberNote,
 	noCopy,
+	outToSomeoneElse,
 	returnLabels,
+	someoneElse,
 	ticked,
 	today,
 	visitAfterAll,
@@ -16,30 +19,36 @@ import {
 } from "#/admin/testing/visit";
 import {
 	holdsAnything,
-	type MembersPageEvent,
+	isOpenWithNoMember,
 	openVisitAfter,
+	type PageEvent,
 	type Visit,
 	type VisitEvent,
 	type VisitMember,
+	visitAfter,
 	visitOn,
 	visitOnMembersPage,
 } from "../visit";
-
-/** A Member other than the one at the counter, as when Staff answer the phone. */
-const someoneElse: VisitMember = {
-	memberNumber: 4412,
-	forenames: "Alex",
-	surname: "Madeupson",
-};
 
 /** Something happening on a Member's page, on a day: today, unless given otherwise. */
 function onPageOf(
 	member: VisitMember,
 	event: VisitEvent,
 	day = today,
-): MembersPageEvent {
+): PageEvent {
 	return { member, today: day, event };
 }
+
+/**
+ * Add to visit on a page other than a Member's, such as the search, finding what the label box
+ * finds for the Copy's label, on a day: today, unless given otherwise.
+ */
+function addedElsewhere(label: LabelFound, day = today): PageEvent {
+	return { member: null, today: day, event: found(label) };
+}
+
+/** The Member visiting's page taking over a visit with no Member yet, as it opens. */
+const takenOver: VisitEvent = { type: "takenOver", member: visiting };
 
 describe("whose the visit is", () => {
 	test("is the Member whose page started it, whatever happens to it", () => {
@@ -135,6 +144,178 @@ describe("the window's open visit", () => {
 	});
 });
 
+describe("a visit with no Member yet", () => {
+	test("is what Add to visit starts with no visit open, on the day it is, with the Copy found", () => {
+		const open = openVisitAfter(
+			null,
+			addedElsewhere(copy("1234-XA"), "2026-10-16"),
+		);
+
+		expect(open).toMatchObject({ member: null, today: "2026-10-16" });
+		expect(open && lineLabels(open)).toEqual(["1234-XA"]);
+	});
+
+	test("is what Add to visit starts in place of a Member's visit holding nothing, as that isn't open", () => {
+		const open = openVisitAfter(
+			visitAfterAll(found(noCopy("1234-XQ"))),
+			addedElsewhere(copy("1234-XA")),
+		);
+
+		expect(open?.member).toBeNull();
+		expect(open && lineLabels(open)).toEqual(["1234-XA"]);
+	});
+
+	test("takes each Copy Add to visit finds once, and the labels no Copy has, as the label box does", () => {
+		const open = [
+			addedElsewhere(copy("1234-XA")),
+			addedElsewhere(copy("1234-XB")),
+			addedElsewhere(copy("1234-XA")),
+			addedElsewhere(noCopy("1234-XQ")),
+		].reduce<Visit | null>(openVisitAfter, null);
+
+		expect(open?.member).toBeNull();
+		expect(open && lineLabels(open)).toEqual(["1234-XA", "1234-XB"]);
+		expect(open?.notFound.map((label) => label.copyLabel)).toEqual(["1234-XQ"]);
+	});
+
+	test("keeps why a Copy can't go out, refusals and all, as the label box does", () => {
+		const open = openVisitAfter(
+			null,
+			addedElsewhere(copy("1234-XA", { refusal: outToSomeoneElse })),
+		);
+
+		expect(open?.lines.map((line) => line.refusal)).toEqual([outToSomeoneElse]);
+	});
+});
+
+describe("being taken over", () => {
+	/** A visit with no Member yet, holding a Copy added from the search on the 15th. */
+	const noMemberYet = openVisitAfter(null, addedElsewhere(copy("1234-XA")));
+
+	test("by the next Member's page opened, a visit with no Member becomes theirs, keeping everything in it and the day it started on", () => {
+		expect(
+			openVisitAfter(noMemberYet, onPageOf(visiting, takenOver, "2026-10-16")),
+		).toEqual({ ...noMemberYet, member: visiting });
+	});
+
+	test("makes a visit with no Member the Member's, keeping everything in it", () => {
+		expect(noMemberYet && visitAfter(noMemberYet, takenOver)).toEqual({
+			...noMemberYet,
+			member: visiting,
+		});
+	});
+
+	test.each<[string, boolean, Visit | null]>([
+		["no visit", false, null],
+		[
+			"a visit with no Member yet holding nothing",
+			false,
+			openVisitAfter(null, addedElsewhere(noCopy("1234-XQ"))),
+		],
+		["a visit with no Member yet holding a Copy", true, noMemberYet],
+		["a Member's visit", false, visitAfterAll(found(copy("1234-XA")))],
+	])("as a Member's page opens with %s open: %s", (_, takesOver, open) => {
+		expect(isOpenWithNoMember(open)).toBe(takesOver);
+	});
+
+	test("their page shows it as theirs straight away, as it opens", () => {
+		expect(visitOnMembersPage(noMemberYet, visiting, "2026-10-16")).toEqual({
+			...noMemberYet,
+			member: visiting,
+		});
+	});
+
+	test("by whatever happens first on a Member's page, as when a lookup finishes there", () => {
+		const open = openVisitAfter(
+			noMemberYet,
+			onPageOf(visiting, found(copy("1234-XB"))),
+		);
+
+		expect(open?.member).toEqual(visiting);
+		expect(open && lineLabels(open)).toEqual(["1234-XA", "1234-XB"]);
+	});
+
+	test("leaves it theirs, so another Member's page opened next has none, as it shows the banner", () => {
+		const open = openVisitAfter(noMemberYet, onPageOf(visiting, takenOver));
+
+		expect(visitOnMembersPage(open, someoneElse, today)).toBeNull();
+	});
+
+	test("doesn't happen to a Member's visit, which stays theirs", () => {
+		const open = visitAfterAll(found(copy("1234-XA")));
+
+		expect(
+			openVisitAfter(
+				open,
+				onPageOf(visiting, { type: "takenOver", member: someoneElse }),
+			),
+		).toBe(open);
+	});
+
+	test("doesn't happen to a visit with no Member holding nothing, which gives way to the Member's own on their page's day", () => {
+		const open = openVisitAfter(null, addedElsewhere(noCopy("1234-XQ")));
+
+		expect(visitOnMembersPage(open, visiting, "2026-10-16")).toEqual(
+			visitOn(visiting, "2026-10-16"),
+		);
+	});
+
+	test("keeps an Out Copy's line, for the Member taking it over to book it in from whoever has it", () => {
+		const open = [
+			addedElsewhere(copy("1234-XA", { refusal: outToSomeoneElse })),
+			onPageOf(visiting, takenOver),
+			onPageOf(visiting, {
+				type: "bookedInFromOtherMember",
+				copyLabel: "1234-XA",
+				returnedDate: today,
+			}),
+		].reduce<Visit | null>(openVisitAfter, null);
+
+		expect(open?.returns).toMatchObject([
+			{ copy: { copyLabel: "1234-XA" }, otherMember: someoneElse },
+		]);
+		expect(open && lineLabels(open)).toEqual(["1234-XA"]);
+	});
+});
+
+describe("a Copy ticked back in after a takeover", () => {
+	test("is ticked in on the visit the Member's page took over, as Return a Copy opens it, on the day it started", () => {
+		const open = [
+			addedElsewhere(copy("1234-XA")),
+			// Return a Copy opens their page, which takes the visit over and ticks the Copy in on it.
+			onPageOf(visiting, ticked(copyOut("1234-XB")), "2026-10-16"),
+		].reduce<Visit | null>(openVisitAfter, null);
+
+		expect(open).toMatchObject({ member: visiting, today });
+		expect(open && lineLabels(open)).toEqual(["1234-XA"]);
+		expect(open && returnLabels(open)).toEqual(["1234-XB"]);
+	});
+
+	test("is ticked in on it once it's taken over, too", () => {
+		const open = [
+			addedElsewhere(copy("1234-XA")),
+			onPageOf(visiting, takenOver),
+			onPageOf(visiting, ticked(copyOut("1234-XB"))),
+		].reduce<Visit | null>(openVisitAfter, null);
+
+		expect(open?.member).toEqual(visiting);
+		expect(open && lineLabels(open)).toEqual(["1234-XA"]);
+		expect(open && returnLabels(open)).toEqual(["1234-XB"]);
+	});
+});
+
+describe("Add to visit with a Member's visit open", () => {
+	test("adds the Copy found to it, on the day it started", () => {
+		const open = openVisitAfter(
+			visitAfterAll(found(copy("1234-XA"))),
+			addedElsewhere(copy("1234-XB"), "2026-10-16"),
+		);
+
+		expect(open).toMatchObject({ member: visiting, today });
+		expect(open && lineLabels(open)).toEqual(["1234-XA", "1234-XB"]);
+	});
+});
+
 describe("a visit", () => {
 	test.each<[string, VisitEvent[]]>([
 		["nothing", []],
@@ -202,6 +383,18 @@ describe("discarding the visit", () => {
 
 		expect(discarded).toEqual(visitOn(visiting, today));
 		expect(holdsAnything(discarded)).toBe(false);
+	});
+
+	test("with no Member yet, from the status bar, leaves no visit open", () => {
+		const open = openVisitAfter(null, addedElsewhere(copy("1234-XA")));
+		const discarded = openVisitAfter(open, {
+			member: null,
+			today,
+			event: { type: "discarded" },
+		});
+
+		expect(discarded?.member).toBeNull();
+		expect(discarded && holdsAnything(discarded)).toBe(false);
 	});
 });
 

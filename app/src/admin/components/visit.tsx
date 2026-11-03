@@ -10,8 +10,8 @@ import { cn } from "#/admin/lib/utils";
 import {
 	copiesListed,
 	isGoingOut,
+	type MembersVisit,
 	returnedDateProblem,
-	type Visit as VisitOnPage,
 } from "#/admin/lib/visit";
 import type { CopyOut } from "#/admin/server/staff/memberDirectory.server";
 import type { MemberNote } from "#/admin/server/staff/notes.server";
@@ -40,7 +40,7 @@ export function Visit({
 	notes,
 }: {
 	/** The visit their page has (`visitOnMembersPage`). */
-	visit: VisitOnPage;
+	visit: MembersVisit;
 	/** The Copies the Member has Out, as their page lists them. */
 	copiesOut: CopyOut[];
 	/** The Member's Balance, as their page has it. */

@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
+import { AddToVisit } from "#/admin/components/addToVisit";
 import { copyStateVariant } from "#/admin/components/copyStateBadge";
 import { Eyebrow } from "#/admin/components/eyebrow";
 import { TitleFindRow } from "#/admin/components/titleFindRow";
@@ -57,9 +58,9 @@ import type { Note } from "#/admin/server/staff/notes.server";
 
 /**
  * A Copy's page: its Title, its Release and whether it's Out, with its Copy state, which Staff
- * change, and the notes about it. A Copy added by mistake, never rented and with no notes, can be
- * removed. Its address has the Copy label as written, so one typed in any case or without its
- * hyphen goes there.
+ * change, and the notes about it, and Add to visit while it's in stock. A Copy added by mistake,
+ * never rented and with no notes, can be removed. Its address has the Copy label as written, so
+ * one typed in any case or without its hyphen goes there.
  */
 export const Route = createFileRoute("/_admin/_staff/copies/$copyLabel")({
 	beforeLoad: ({ params }) => {
@@ -125,6 +126,9 @@ function CopyPage() {
 					) : (
 						<span className="text-muted-foreground">Not Out</span>
 					)}
+					{copy.copyState.code === "in_stock" ? (
+						<AddToVisit copyLabel={copy.copyLabel} />
+					) : null}
 				</div>
 			</header>
 

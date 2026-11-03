@@ -44,7 +44,12 @@ import {
 } from "#/admin/lib/format";
 import { parseMemberNumber } from "#/admin/lib/memberNumber";
 import { cn } from "#/admin/lib/utils";
-import { type Visit as OpenVisit, visitOnMembersPage } from "#/admin/lib/visit";
+import {
+	isOpenWithNoMember,
+	type Visit as OpenVisit,
+	type VisitMember,
+	visitOnMembersPage,
+} from "#/admin/lib/visit";
 import type {
 	CopyOut,
 	MemberPage as MemberPageData,
@@ -56,8 +61,8 @@ import type { BalanceEntry } from "#/admin/server/staff/money.server";
 /**
  * A Member's page: who they are and their Balance, then tabs for their visit to the counter, with
  * the Copies they have Out and their notes beside it, their whole rental history, and their Balance
- * entries. With `?return=<Copy label>`, as the home screen opens it, that Copy Out is ticked back in
- * on the visit the page has.
+ * entries. It takes over a visit with no Member yet as it opens. With `?return=<Copy label>`, as
+ * the home screen opens it, that Copy Out is ticked back in on the visit the page has.
  */
 export const Route = createFileRoute("/_admin/_staff/members/$memberNumber")({
 	validateSearch: z.object({ return: z.string().optional() }),
@@ -94,9 +99,22 @@ function MemberPage() {
 	const returningCopy = member.copiesOut.find(
 		(copy) => copy.copyLabel === returning,
 	);
+	// A visit with no Member yet, which the page shows as theirs already, becomes theirs in the
+	// window too, so it stays theirs wherever Staff go next.
+	const takingOver = isOpenWithNoMember(open);
+	useEffect(() => {
+		if (takingOver) {
+			dispatch({
+				member,
+				today: member.today,
+				event: { type: "takenOver", member },
+			});
+		}
+	}, [takingOver, member, dispatch]);
 	const visitDay = visit?.today;
-	// The Copy to return is ticked back in once the page has a visit, a new one or theirs already
-	// open, so not while someone else's is, and leaves the address, so it's ticked in only once.
+	// The Copy to return is ticked back in once the page has a visit, a new one, theirs already
+	// open or one with no Member yet it takes over, so not while someone else's is, and leaves the
+	// address, so it's ticked in only once.
 	useEffect(() => {
 		if (returningCopy && visitDay !== undefined) {
 			dispatch({
@@ -158,8 +176,12 @@ function MemberPage() {
 							balance={member.balance}
 							notes={member.notes}
 						/>
-					) : open ? (
-						<SomeoneElsesVisit visit={open} onDiscard={discard} />
+					) : open?.member ? (
+						<SomeoneElsesVisit
+							visit={open}
+							member={open.member}
+							onDiscard={discard}
+						/>
 					) : null}
 				</TabsContent>
 
@@ -248,9 +270,12 @@ function MemberHeader({
  */
 function SomeoneElsesVisit({
 	visit,
+	member,
 	onDiscard,
 }: {
 	visit: OpenVisit;
+	/** Whose it is. */
+	member: VisitMember;
 	onDiscard: () => void;
 }) {
 	return (
@@ -258,16 +283,14 @@ function SomeoneElsesVisit({
 			<AlertDescription className="gap-3">
 				<p>
 					A visit for someone else,{" "}
-					<span className="font-semibold">
-						{memberNameAndNumber(visit.member)}
-					</span>
-					, is open. Go back to it, or discard it to start one here.
+					<span className="font-semibold">{memberNameAndNumber(member)}</span>,
+					is open. Go back to it, or discard it to start one here.
 				</p>
 				<div className="flex flex-wrap gap-2">
 					<Button asChild variant="outline">
 						<Link
 							to="/members/$memberNumber"
-							params={{ memberNumber: String(visit.member.memberNumber) }}
+							params={{ memberNumber: String(member.memberNumber) }}
 						>
 							Back to it
 						</Link>
