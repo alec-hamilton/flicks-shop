@@ -207,3 +207,13 @@ _Avoid_: Cart, transaction, basket
 **Backup**:
 A copy of everything the shop records, taken each night and kept apart from the shop's database for 30 days, from which the shop's data can be brought back. The old system's last copy, which the new one was built from, is the legacy backup.
 _Avoid_: Snapshot, dump, export
+
+### Privacy
+
+**Privacy notice**:
+The shop's statement of what it records about the people it deals with, why, for how long and who else handles it. One notice covers Members, the shop's other customers and website visitors, but not Staff.
+_Avoid_: Privacy policy
+
+**Erasure**:
+Removing a Member at their request, with everything the shop records about them: their details, notes, Rentals and Balance entries. It waits until they have nothing Out and a Balance of zero, and Titles' All-time rental counts keep their Rentals.
+_Avoid_: Deleting a Member, anonymisation
