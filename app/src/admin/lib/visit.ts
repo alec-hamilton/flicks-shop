@@ -270,6 +270,12 @@ export type VisitEvent =
 	 * keeping everything in it and the day it started on. A Member's visit stays theirs.
 	 */
 	| { type: "takenOver"; member: VisitMember }
+	/**
+	 * Staff moved the visit to another Member, as when it was started on the wrong one: it becomes
+	 * theirs, keeping its lines, the labels typed that no Copy has and the day it started on, and
+	 * drops the rest (`droppedByMove`).
+	 */
+	| { type: "moved"; member: VisitMember }
 	| { type: "lineChanged"; copyLabel: string; change: LineChange }
 	| { type: "lineRemoved"; copyLabel: string }
 	/** Staff put a line's Copy back in stock with the Copy state change, so it can go out. */
@@ -375,6 +381,70 @@ export function holdsAnything(visit: Visit): boolean {
 	);
 }
 
+/** Something moving a visit to another Member drops, as Move it here lists it. */
+export type DroppedByMove =
+	/**
+	 * A Copy Out ticked back in, or one Out to another Member, booked in from them, as `Return` has
+	 * it: its line stays, refused as Out to them again.
+	 */
+	| { dropped: "return"; copy: CopyOut; otherMember: OtherMember | null }
+	/** A Copy Out whose Rental is ended as Never returned. */
+	| { dropped: "neverReturned"; copy: CopyOut }
+	/**
+	 * The payment typed, in pence: negative for a refund, 0 for only a note, or null if what's typed
+	 * isn't an amount.
+	 */
+	| { dropped: "payment"; amountPence: number | null }
+	/** The adjustment, in pence: negative for a charge. */
+	| { dropped: "adjustment"; amountPence: number }
+	/** The note about the Member. */
+	| { dropped: "memberNote" }
+	/** The changes to the Member's notes, how many. */
+	| { dropped: "noteChanges"; count: number };
+
+/**
+ * What moving a visit to another Member drops (`moved`), as Move it here lists it before moving
+ * it: all but its lines and the labels typed that no Copy has, so its returns, Never returned
+ * endings, payment, adjustment, note about its Member and changes to their notes. Spaces typed
+ * don't count, as in `holdsAnything`.
+ */
+export function droppedByMove(visit: Visit): DroppedByMove[] {
+	const { payment, adjustment, noteChanges } = visit;
+	return [
+		...visit.returns.map((ret) => ({
+			dropped: "return" as const,
+			copy: ret.copy,
+			otherMember: ret.otherMember,
+		})),
+		...visit.neverReturned.map((ending) => ({
+			dropped: "neverReturned" as const,
+			copy: ending.copy,
+		})),
+		...(payment.amount.trim() !== "" || payment.note.trim() !== ""
+			? [
+					{
+						dropped: "payment" as const,
+						amountPence: amountPence(payment.amount, parseSignedPounds),
+					},
+				]
+			: []),
+		...(adjustment
+			? [
+					{
+						dropped: "adjustment" as const,
+						amountPence: adjustment.amountPence,
+					},
+				]
+			: []),
+		...(visit.memberNote.trim() !== ""
+			? [{ dropped: "memberNote" as const }]
+			: []),
+		...(noteChanges.length > 0
+			? [{ dropped: "noteChanges" as const, count: noteChanges.length }]
+			: []),
+	];
+}
+
 /**
  * The visit a Member's page has, from the window's open visit, or null for none: theirs, if it's
  * open, as Staff left it; one with no Member yet, taken over as theirs (`takenOver`); or none
@@ -447,7 +517,8 @@ export function openVisitAfter(
 
 /**
  * What changes the payment, adjustment, note about the Member or changes to their notes, none of
- * which change while a confirm is under way, so a confirm recorded clears just what it sent.
+ * which change while a confirm is under way, so a confirm recorded clears just what it sent, and
+ * moving the visit, which the confirm sends as its first Member's.
  */
 const heldWhileConfirming = new Set<VisitEvent["type"]>([
 	"paymentChanged",
@@ -458,6 +529,7 @@ const heldWhileConfirming = new Set<VisitEvent["type"]>([
 	"noteEdited",
 	"noteDeleted",
 	"noteChangeUndone",
+	"moved",
 ]);
 
 /** The visit after something happens to it. */
@@ -609,6 +681,18 @@ export function visitAfter(visit: Visit, event: VisitEvent): Visit {
 		}
 		case "takenOver":
 			return visit.member === null ? takenOverBy(visit, event.member) : visit;
+		case "moved":
+			return isTheirs(visit, event.member)
+				? visit
+				: {
+						...visit,
+						member: whoseOf(event.member),
+						returns: [],
+						neverReturned: [],
+						...noMoneyOrNotes,
+						// What was said about confirming it for them is past.
+						status: { is: "open" },
+					};
 		case "lineChanged":
 			return {
 				...visit,

@@ -18,6 +18,7 @@ import {
 	visiting,
 } from "#/admin/testing/visit";
 import {
+	droppedByMove,
 	holdsAnything,
 	isOpenWithNoMember,
 	openVisitAfter,
@@ -299,6 +300,196 @@ describe("a Copy ticked back in after a takeover", () => {
 		].reduce<Visit | null>(openVisitAfter, null);
 
 		expect(open?.member).toEqual(visiting);
+		expect(open && lineLabels(open)).toEqual(["1234-XA"]);
+		expect(open && returnLabels(open)).toEqual(["1234-XB"]);
+	});
+});
+
+describe("being moved", () => {
+	/** Move it here, on another Member's page's banner, moving the visit to them. */
+	const movedHere: VisitEvent = { type: "moved", member: someoneElse };
+
+	test("makes it the other Member's, keeping its lines with their prices, Due dates and notes, the labels no Copy has and the day it started on", () => {
+		const moved = visitAfterAll(
+			found(copy("1234-XA"), copy("1234-XB"), noCopy("1234-XQ")),
+			{ type: "lineChanged", copyLabel: "1234-XA", change: { price: "2.50" } },
+			{
+				type: "lineChanged",
+				copyLabel: "1234-XB",
+				change: { dueDate: "2026-10-29", note: "Two weeks, as agreed. JB" },
+			},
+			movedHere,
+		);
+
+		expect(moved).toMatchObject({ member: someoneElse, today });
+		expect(moved.lines).toMatchObject([
+			{
+				copy: { copyLabel: "1234-XA" },
+				price: "2.50",
+				dueDate: "2026-10-22",
+				note: "",
+			},
+			{
+				copy: { copyLabel: "1234-XB" },
+				price: "3.00",
+				dueDate: "2026-10-29",
+				note: "Two weeks, as agreed. JB",
+			},
+		]);
+		expect(moved.notFound.map((label) => label.copyLabel)).toEqual(["1234-XQ"]);
+	});
+
+	test("drops what was the first Member's own: returns, Never returned endings, note changes, payment, adjustment and note about them, and Copies booked in from another Member, whose lines are refused again", () => {
+		const lines = [
+			copy("1234-XA"),
+			copy("1234-XD", { refusal: outToSomeoneElse }),
+		];
+		const moved = visitAfterAll(
+			found(...lines),
+			{
+				type: "bookedInFromOtherMember",
+				copyLabel: "1234-XD",
+				returnedDate: today,
+			},
+			ticked(copyOut("1234-XB")),
+			endedAsNeverReturned(copyOut("1234-XC")),
+			{ type: "paymentChanged", change: { amount: "5", note: "Cash. JB" } },
+			{ type: "adjusted", adjustment: { amountPence: 100, note: "Lost. JB" } },
+			{ type: "adjustmentChecked", checked: true },
+			{ type: "memberNoteChanged", note: "Prefers Blu-ray. JB" },
+			{ type: "noteDeleted", note: memberNote(7) },
+			movedHere,
+		);
+
+		expect(moved).toEqual({
+			...visitOn(someoneElse, today),
+			lines: visitAfterAll(found(...lines)).lines,
+		});
+	});
+
+	test("leaves behind what was said about confirming it for the first Member", () => {
+		const moved = visitAfterAll(
+			found(copy("1234-XA")),
+			{
+				type: "failed",
+				problem: "No Member has number 4411 any more, so nothing was recorded.",
+			},
+			movedHere,
+		);
+
+		expect(moved.status).toEqual({ is: "open" });
+	});
+
+	test("doesn't happen while a confirm is under way, which sends it as the first Member's", () => {
+		const confirming = visitAfterAll(found(copy("1234-XA")), {
+			type: "confirming",
+		});
+
+		expect(visitAfter(confirming, movedHere)).toBe(confirming);
+	});
+
+	test("from the banner, makes the window's open visit the other Member's, which their page shows as theirs and the first Member's as someone else's", () => {
+		const open = [
+			onPageOf(visiting, found(copy("1234-XA"))),
+			// Move it here, on the other Member's page's banner, moves the open visit.
+			onPageOf(visiting, movedHere),
+		].reduce<Visit | null>(openVisitAfter, null);
+
+		expect(open?.member).toEqual(someoneElse);
+		expect(visitOnMembersPage(open, someoneElse, today)).toBe(open);
+		expect(visitOnMembersPage(open, visiting, today)).toBeNull();
+	});
+
+	test("to the Member it's for already changes nothing", () => {
+		const open = visitAfterAll(
+			found(copy("1234-XA")),
+			ticked(copyOut("1234-XB")),
+		);
+
+		expect(visitAfter(open, { type: "moved", member: visiting })).toBe(open);
+	});
+});
+
+describe("what moving the visit drops", () => {
+	test("is all but its lines, with whom a Copy booked in from another Member was booked in from, as Move it here lists it before moving it", () => {
+		expect(
+			droppedByMove(
+				visitAfterAll(
+					found(
+						copy("1234-XA"),
+						copy("1234-XD", { refusal: outToSomeoneElse }),
+					),
+					ticked(copyOut("1234-XB")),
+					{
+						type: "bookedInFromOtherMember",
+						copyLabel: "1234-XD",
+						returnedDate: today,
+					},
+					endedAsNeverReturned(copyOut("1234-XC")),
+					{
+						type: "paymentChanged",
+						change: { amount: "-5", note: "Cash. JB" },
+					},
+					{
+						type: "adjusted",
+						adjustment: { amountPence: 100, note: "Lost. JB" },
+					},
+					{ type: "memberNoteChanged", note: "Prefers Blu-ray. JB" },
+					{ type: "noteDeleted", note: memberNote(7) },
+					{
+						type: "noteEdited",
+						note: memberNote(8),
+						text: "Can rent Alien free.",
+					},
+				),
+			),
+		).toMatchObject([
+			{ dropped: "return", copy: copyOut("1234-XB"), otherMember: null },
+			{
+				dropped: "return",
+				copy: { copyLabel: "1234-XD" },
+				otherMember: someoneElse,
+			},
+			{ dropped: "neverReturned", copy: copyOut("1234-XC") },
+			{ dropped: "payment", amountPence: -500 },
+			{ dropped: "adjustment", amountPence: 100 },
+			{ dropped: "memberNote" },
+			{ dropped: "noteChanges", count: 2 },
+		]);
+	});
+
+	test.each<[string, VisitEvent[]]>([
+		["only lines", [found(copy("1234-XA"))]],
+		[
+			"lines and labels no Copy has",
+			[found(copy("1234-XA"), noCopy("1234-XQ"))],
+		],
+		[
+			"lines and only spaces typed for its payment and note",
+			[
+				found(copy("1234-XA")),
+				{ type: "paymentChanged", change: { amount: " ", note: " " } },
+				{ type: "memberNoteChanged", note: "  " },
+			],
+		],
+	])("is nothing for a visit holding %s, so Move it here moves it straight away", (_, events) => {
+		expect(droppedByMove(visitAfterAll(...events))).toEqual([]);
+	});
+});
+
+describe("a Copy ticked back in after a move", () => {
+	test("is ticked in on the moved visit, as Return a Copy opened the Member's page with it while someone else's was open", () => {
+		const returning = copyOut("1234-XB");
+		const open = [
+			onPageOf(visiting, found(copy("1234-XA"))),
+			// Return a Copy opens their page, which shows the banner instead.
+			onPageOf(someoneElse, ticked(returning)),
+			// Move it here, on the banner.
+			onPageOf(visiting, { type: "moved", member: someoneElse }),
+			onPageOf(someoneElse, ticked(returning)),
+		].reduce<Visit | null>(openVisitAfter, null);
+
+		expect(open?.member).toEqual(someoneElse);
 		expect(open && lineLabels(open)).toEqual(["1234-XA"]);
 		expect(open && returnLabels(open)).toEqual(["1234-XB"]);
 	});

@@ -2,6 +2,7 @@ import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { DiscardVisit } from "#/admin/components/discardVisit";
+import { MoveVisitHere } from "#/admin/components/moveVisit";
 import { useOpenVisit } from "#/admin/components/openVisit";
 import { Alert, AlertDescription } from "#/admin/components/ui/alert";
 import { Badge } from "#/admin/components/ui/badge";
@@ -94,7 +95,7 @@ function MemberPage() {
 	const { return: returning } = Route.useSearch();
 	const navigate = Route.useNavigate();
 	const [tab, setTab] = useState<MemberTab>("visit");
-	const { open, dispatch, discard } = useOpenVisit();
+	const { open, dispatch, discard, moveTo } = useOpenVisit();
 	const visit = visitOnMembersPage(open, member, member.today);
 	const returningCopy = member.copiesOut.find(
 		(copy) => copy.copyLabel === returning,
@@ -113,8 +114,8 @@ function MemberPage() {
 	}, [takingOver, member, dispatch]);
 	const visitDay = visit?.today;
 	// The Copy to return is ticked back in once the page has a visit, a new one, theirs already
-	// open or one with no Member yet it takes over, so not while someone else's is, and leaves the
-	// address, so it's ticked in only once.
+	// open, one with no Member yet it takes over or someone else's moved here, so not while
+	// someone else's is, and leaves the address, so it's ticked in only once.
 	useEffect(() => {
 		if (returningCopy && visitDay !== undefined) {
 			dispatch({
@@ -180,6 +181,8 @@ function MemberPage() {
 						<SomeoneElsesVisit
 							visit={open}
 							member={open.member}
+							here={member}
+							onMove={() => moveTo(member)}
 							onDiscard={discard}
 						/>
 					) : null}
@@ -266,16 +269,22 @@ function MemberHeader({
 
 /**
  * Someone else's visit, open and holding something, so the page has no visit of its own: Back to
- * it opens their page, and Discard visit leaves this one free to start the Member's.
+ * it opens their page, Move it here makes it the Member's, keeping only its Copies going out, and
+ * Discard visit leaves this one free to start the Member's.
  */
 function SomeoneElsesVisit({
 	visit,
 	member,
+	here,
+	onMove,
 	onDiscard,
 }: {
 	visit: OpenVisit;
 	/** Whose it is. */
 	member: VisitMember;
+	/** The Member whose page it is. */
+	here: VisitMember;
+	onMove: () => void;
 	onDiscard: () => void;
 }) {
 	return (
@@ -284,7 +293,7 @@ function SomeoneElsesVisit({
 				<p>
 					A visit for someone else,{" "}
 					<span className="font-semibold">{memberNameAndNumber(member)}</span>,
-					is open. Go back to it, or discard it to start one here.
+					is open. Go back to it, move it here, or discard it to start one here.
 				</p>
 				<div className="flex flex-wrap gap-2">
 					<Button asChild variant="outline">
@@ -295,6 +304,12 @@ function SomeoneElsesVisit({
 							Back to it
 						</Link>
 					</Button>
+					<MoveVisitHere
+						visit={visit}
+						from={member}
+						to={here}
+						onMove={onMove}
+					/>
 					<DiscardVisit visit={visit} onDiscard={onDiscard} />
 				</div>
 			</AlertDescription>

@@ -1,5 +1,11 @@
 import { createContext, type ReactNode, useContext, useReducer } from "react";
-import { openVisitAfter, type PageEvent, type Visit } from "#/admin/lib/visit";
+import {
+	openVisitAfter,
+	type PageEvent,
+	type Visit,
+	type VisitEvent,
+	type VisitMember,
+} from "#/admin/lib/visit";
 
 /** The window's open visit, and what a Staff page can have happen to it. */
 type OpenVisitHere = {
@@ -9,6 +15,8 @@ type OpenVisitHere = {
 	dispatch: (event: PageEvent) => void;
 	/** Discards the open visit, from wherever the window shows it. */
 	discard: () => void;
+	/** Moves the open visit to another Member, from their page (`moved`). */
+	moveTo: (member: VisitMember) => void;
 };
 
 const OpenVisitContext = createContext<OpenVisitHere | null>(null);
@@ -20,17 +28,17 @@ const OpenVisitContext = createContext<OpenVisitHere | null>(null);
  */
 export function OpenVisitProvider({ children }: { children: ReactNode }) {
 	const [open, dispatch] = useReducer(openVisitAfter, null);
-	const discard = () => {
+	// To the open visit itself, as its own Member's page has it, whichever page Staff are on.
+	const dispatchToOpen = (event: VisitEvent) => {
 		if (open) {
-			dispatch({
-				member: open.member,
-				today: open.today,
-				event: { type: "discarded" },
-			});
+			dispatch({ member: open.member, today: open.today, event });
 		}
 	};
+	const discard = () => dispatchToOpen({ type: "discarded" });
+	const moveTo = (member: VisitMember) =>
+		dispatchToOpen({ type: "moved", member });
 	return (
-		<OpenVisitContext value={{ open, dispatch, discard }}>
+		<OpenVisitContext value={{ open, dispatch, discard, moveTo }}>
 			{children}
 		</OpenVisitContext>
 	);
