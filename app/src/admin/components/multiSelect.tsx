@@ -36,6 +36,7 @@ export function MultiSelect<Key extends string | number>({
 	noun,
 	picked,
 	choices,
+	max,
 	hint,
 	errors = [],
 	onChange,
@@ -47,6 +48,8 @@ export function MultiSelect<Key extends string | number>({
 	picked: Key[];
 	/** Each by its key, with its name as Staff read it, in the order the list shows them. */
 	choices: { key: Key; name: string }[];
+	/** The most that can be picked, if any. */
+	max?: number;
 	/** Shown under it. */
 	hint?: string;
 	/** What's wrong with what's picked, shown under it. */
@@ -57,6 +60,7 @@ export function MultiSelect<Key extends string | number>({
 		noun,
 		picked,
 		choices,
+		max,
 		hint,
 		errors,
 		onChange,
@@ -116,6 +120,11 @@ export function MultiSelect<Key extends string | number>({
 							aria-label={`Find a ${noun}`}
 							placeholder={`Type to find a ${noun}`}
 						/>
+						{multiSelect.full ? (
+							<p className="px-2 pt-2">
+								Up to {max} at once: remove one to choose another.
+							</p>
+						) : null}
 						<CommandList>
 							<CommandEmpty>
 								No {noun} has “{multiSelect.search.value}” in its name.
@@ -128,6 +137,7 @@ export function MultiSelect<Key extends string | number>({
 											key={choice.key}
 											value={String(choice.key)}
 											keywords={[choice.name]}
+											disabled={multiSelect.full && !isPicked}
 											onSelect={() => multiSelect.toggle(choice.key)}
 										>
 											<span

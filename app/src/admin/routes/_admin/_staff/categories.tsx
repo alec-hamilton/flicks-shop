@@ -1,6 +1,7 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
+import { FilteredLink } from "#/admin/components/filteredLink";
 import { PageHeading } from "#/admin/components/pageHeading";
 import { problemWith } from "#/admin/components/textField";
 import { Button } from "#/admin/components/ui/button";
@@ -45,8 +46,9 @@ import type {
 } from "#/admin/server/staff/categories.server";
 
 /**
- * Every Category, by name, with how many Titles are in it, for Staff to add, rename and delete.
- * Titles are put in Categories on the Title form.
+ * Every Category, by name, with how many Titles are in it, for Staff to add, rename and delete,
+ * each linking to the catalogue search filtered by it. Titles are put in Categories on the Title
+ * form.
  */
 export const Route = createFileRoute("/_admin/_staff/categories")({
 	loader: () => categories(),
@@ -81,7 +83,9 @@ function Categories() {
 						{listed.map((category) => (
 							<TableRow key={category.id}>
 								<TableCell className="whitespace-normal">
-									{category.name}
+									<FilteredLink filters={{ categoryIds: [category.id] }}>
+										{category.name}
+									</FilteredLink>
 								</TableCell>
 								<TableCell className="text-right tabular-nums">
 									{category.titleCount.toLocaleString("en-GB")}

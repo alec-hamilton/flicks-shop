@@ -1,4 +1,7 @@
+import { categoryIdsFrom } from "#/shared/categoryIds";
 import { parseSearch, stringifySearch } from "./search";
+
+export { maxCategories } from "#/shared/categoryIds";
 
 /**
  * The ways browse can sort Titles: newest to rent, the default, by the latest bought date of the
@@ -60,15 +63,7 @@ export function browseFrom(params: Record<string, unknown>): Browse {
 		.map(wholeNumberFrom1)
 		.find((size) => size !== null);
 	return {
-		categoryIds: [
-			...new Set(
-				valuesOf(params.category)
-					.map(wholeNumberFrom1)
-					.filter((id) => id !== null),
-			),
-		]
-			.slice(0, maxCategories)
-			.sort((one, other) => one - other),
+		categoryIds: categoryIdsFrom(valuesOf(params.category)),
 		languageCode:
 			valuesOf(params.language).find((code) => code !== "") ??
 			defaultBrowse.languageCode,
@@ -158,10 +153,7 @@ export function lastBatch(titleCount: number): number {
 	return Math.max(1, Math.ceil(titleCount / batchSize));
 }
 
-/** The most Categories browse filters by at once. */
-export const maxCategories = 5;
-
-/** The largest number a Category id, page or page size can be, as Postgres stores an integer. */
+/** The largest number a page or page size can be, as Postgres stores an integer. */
 const largestInteger = 2_147_483_647;
 
 /** A parameter's values, as the public router reads them: none, one, or several. */

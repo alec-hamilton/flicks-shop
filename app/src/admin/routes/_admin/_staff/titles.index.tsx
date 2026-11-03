@@ -1,5 +1,11 @@
-import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import {
+	createFileRoute,
+	Link,
+	redirect,
+	useNavigate,
+} from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { SearchFilterBar } from "#/admin/components/searchFilterBar";
 import { Stars } from "#/admin/components/stars";
 import { TitleFindRow } from "#/admin/components/titleFindRow";
 import {
@@ -12,10 +18,13 @@ import {
 } from "#/admin/components/ui/table";
 import {
 	type CatalogueQuery,
+	type CatalogueSearch,
 	catalogueQuery,
 	catalogueSearchFrom,
 	catalogueSearchParams,
+	hasFilters,
 	personTitlesSearch,
+	type SearchFilters,
 } from "#/admin/lib/catalogueSearch";
 import {
 	choiceName,
@@ -26,6 +35,7 @@ import {
 	roleName,
 } from "#/admin/lib/format";
 import {
+	searchFilterChoices,
 	searchPeople,
 	searchTitles,
 } from "#/admin/server/staff/catalogueSearch";
@@ -40,48 +50,62 @@ import type {
 
 /**
  * The catalogue search: the Titles a Title number or words of their names or keywords find, or
- * that a Person is credited on, a row for each of their Releases with its Copies, so Staff can
- * answer a customer without opening a Title. Or the People words of their names find, to pick the
- * one whose Titles to list. The search is in the address, as the find row opens it, so a reload, a
- * bookmark and Back from a Title's page bring back its results. Words that find one Title open it,
- * and words that find one Person list their Titles. Or open a Copy by its Copy label, or add a
- * Title.
+ * that a Person is credited on, or with nothing typed the filters keep, a row for each of their
+ * Releases the filters keep, with its Copies, so Staff can answer a customer without opening a
+ * Title. Or the People words of their names find, to pick the one whose Titles to list. The search
+ * is in the address, as the find row and the filters open it, so a reload, a bookmark and Back from
+ * a Title's page bring back its results. Words that find one Title open it, and words that find one
+ * Person list their Titles. Or open a Copy by its Copy label, or add a Title.
  */
 export const Route = createFileRoute("/_admin/_staff/titles/")({
 	validateSearch: (search: Record<string, unknown>) =>
 		catalogueSearchParams(catalogueSearchFrom(search)),
 	loaderDeps: ({ search }) => catalogueSearchFrom(search),
-	loader: async ({ deps }): Promise<{ results: Results | null }> => {
-		const query = catalogueQuery(deps);
-		if (!query) {
-			return { results: null };
-		}
-		if (query.searching === "people") {
-			const found = await searchPeople({ data: { words: query.words } });
-			if (found.found === "one") {
-				throw redirect({
-					to: "/titles",
-					search: catalogueSearchParams(personTitlesSearch(found.personId)),
-				});
-			}
-			return { results: { query, found } };
-		}
-		const found = await searchTitles({
-			data:
-				query.searching === "titles"
-					? { words: query.words }
-					: { personId: query.personId },
-		});
-		if (found.found === "one") {
-			throw redirect({
-				to: "/titles/$titleNumber",
-				params: { titleNumber: String(found.titleNumber) },
-			});
-		}
-		return { results: { query, found } };
+	loader: async ({ deps }) => {
+		const [results, choices] = await Promise.all([
+			searchResults(deps),
+			searchFilterChoices(),
+		]);
+		return { results, choices };
 	},
 	component: Titles,
 });
+
+/**
+ * What the search finds, or null for no search, opening the one Title words find, or the Titles
+ * of the one Person they find, narrowed by the filters.
+ */
+async function searchResults(search: CatalogueSearch): Promise<Results | null> {
+	const query = catalogueQuery(search);
+	if (!query) {
+		return null;
+	}
+	if (query.searching === "people") {
+		const found = await searchPeople({ data: { words: query.words } });
+		if (found.found === "one") {
+			throw redirect({
+				to: "/titles",
+				search: catalogueSearchParams(
+					personTitlesSearch(found.personId, search.filters),
+				),
+			});
+		}
+		return { query, found };
+	}
+	const found = await searchTitles({
+		data:
+			query.searching === "titles"
+				? { words: query.words, filters: query.filters }
+				: { personId: query.personId, filters: query.filters },
+	});
+	if (found.found === "one") {
+		throw redirect({
+			to: "/titles/$titleNumber",
+			params: { titleNumber: String(found.titleNumber) },
+		});
+	}
+	return { query, found };
+}
 
 /** What a search that didn't open a Title or a Person's Titles shows, and what it asked for. */
 type Results = {
@@ -93,7 +117,8 @@ type Results = {
 
 function Titles() {
 	const search = Route.useLoaderDeps();
-	const { results } = Route.useLoaderData();
+	const { results, choices } = Route.useLoaderData();
+	const navigate = useNavigate();
 	// A Person's Titles show the Person's name in the box, as a search by it would find them.
 	const words =
 		results?.found.found === "personTitles"
@@ -103,28 +128,46 @@ function Titles() {
 	return (
 		<div className="space-y-6">
 			<h1 className="sr-only">Titles</h1>
-			{/* Keyed by the search, so the box shows the one whose results are under it. */}
-			<TitleFindRow
-				key={`${search.by} ${search.personId} ${words}`}
-				by={search.by}
-				words={words}
-				autoFocus="title"
-			/>
-			{results ? <Results {...results} /> : null}
+			<div className="space-y-3">
+				{/* Keyed by the search, so the box shows the one whose results are under it. */}
+				<TitleFindRow
+					key={`${search.by} ${search.personId} ${words}`}
+					by={search.by}
+					words={words}
+					filters={search.filters}
+					autoFocus="title"
+				/>
+				<SearchFilterBar
+					filters={search.filters}
+					choices={choices}
+					onChange={(filters) =>
+						navigate({
+							to: "/titles",
+							search: catalogueSearchParams({ ...search, filters }),
+						})
+					}
+				/>
+			</div>
+			{results ? <Results {...results} filters={search.filters} /> : null}
 		</div>
 	);
 }
 
-function Results({ query, found }: Results) {
-	// The words searched for, which a Person's Titles have none of.
-	const words = query.searching === "personTitles" ? "" : query.words;
+function Results({
+	query,
+	found,
+	filters,
+}: Results & {
+	/** The search's filters, which a Person's Titles linked to keep. */
+	filters: SearchFilters;
+}) {
 	switch (found.found) {
 		case "none":
 			return <output className="block text-sm">{nothingFound(query)}</output>;
 		case "people":
 			return (
 				<ResultsTable
-					heading={`${formatPeopleCount(found.peopleCount)} match “${words}”${moreThanListed(found.people.length, found.peopleCount)}`}
+					heading={`${formatPeopleCount(found.peopleCount)} match ${searchedFor(query)}${moreThanListed(found.people.length, found.peopleCount, "words")}`}
 					head={
 						<>
 							<TableHead>Person</TableHead>
@@ -134,29 +177,57 @@ function Results({ query, found }: Results) {
 					}
 				>
 					{found.people.map((person) => (
-						<PersonLine key={person.personId} person={person} />
+						<PersonLine
+							key={person.personId}
+							person={person}
+							filters={filters}
+						/>
 					))}
 				</ResultsTable>
 			);
 		case "rows":
 			return (
 				<Rows
-					heading={`${formatRowCount(found.rowCount)} match “${words}”${moreThanListed(found.rows.length, found.rowCount)}`}
+					heading={`${formatRowCount(found.rowCount)} match ${searchedFor(query)}${moreThanListed(found.rows.length, found.rowCount, "words or filters")}`}
 					rows={found.rows}
 				/>
 			);
-		case "personTitles":
+		case "personTitles": {
+			const filtered = hasFilters(filters);
 			return found.rows.length === 0 ? (
 				<output className="block text-sm">
-					{found.person.name} is credited on no Title.
+					{filtered
+						? `None of the Titles ${found.person.name} is credited on match the filters.`
+						: `${found.person.name} is credited on no Title.`}
 				</output>
 			) : (
 				<Rows
-					heading={`${formatRowCount(found.rowCount)} for the Titles ${found.person.name} is credited on${moreThanListed(found.rows.length, found.rowCount, "")}`}
+					heading={`${formatRowCount(found.rowCount)} for the Titles ${found.person.name} is credited on${filtered ? " that match the filters" : ""}${moreThanListed(found.rows.length, found.rowCount, "filters")}`}
 					rows={found.rows}
 					withRoles
 				/>
 			);
+		}
+	}
+}
+
+/**
+ * What a search matched, as the page says it: the words typed, the filters, or both. A Person's
+ * Titles are found by neither, so have nothing to say.
+ */
+function searchedFor(query: CatalogueQuery): string {
+	switch (query.searching) {
+		case "titles":
+			if (query.words === "") {
+				return "the filters";
+			}
+			return hasFilters(query.filters)
+				? `“${query.words}” and the filters`
+				: `“${query.words}”`;
+		case "people":
+			return `“${query.words}”`;
+		case "personTitles":
+			return "";
 	}
 }
 
@@ -164,25 +235,25 @@ function Results({ query, found }: Results) {
 function nothingFound(query: CatalogueQuery): string {
 	switch (query.searching) {
 		case "titles":
-			return `No Title matches “${query.words}”.`;
+			return `No Title matches ${searchedFor(query)}.`;
 		case "people":
-			return `No Person matches “${query.words}”.`;
+			return `No Person matches ${searchedFor(query)}.`;
 		case "personTitles":
 			return "No Person in the catalogue has the id searched for.";
 	}
 }
 
 /**
- * What a results heading adds when the search matched more than it lists, saying how to narrow
- * it, by words unless told otherwise, or nothing when it lists every match.
+ * What a results heading adds when the search matched more than it lists, saying what to add to
+ * narrow it, or nothing when it lists every match.
  */
 function moreThanListed(
 	listed: number,
 	matched: number,
-	howToNarrow = " Add words to narrow the search.",
+	toAdd: "words" | "filters" | "words or filters",
 ): string {
 	return matched > listed
-		? `: these are the first ${listed}.${howToNarrow}`
+		? `: these are the first ${listed}. Add ${toAdd} to narrow the search.`
 		: "";
 }
 
@@ -216,14 +287,25 @@ function ResultsTable({
 	);
 }
 
-/** A Person a search found, linking to their Titles, with their Roles and how many Titles. */
-function PersonLine({ person }: { person: PersonFound }) {
+/**
+ * A Person a search found, linking to their Titles narrowed by the search's filters, with their
+ * Roles and how many Titles.
+ */
+function PersonLine({
+	person,
+	filters,
+}: {
+	person: PersonFound;
+	filters: SearchFilters;
+}) {
 	return (
 		<TableRow>
 			<TableCell className="whitespace-normal">
 				<Link
 					to="/titles"
-					search={catalogueSearchParams(personTitlesSearch(person.personId))}
+					search={catalogueSearchParams(
+						personTitlesSearch(person.personId, filters),
+					)}
 					className="font-medium underline underline-offset-4"
 				>
 					{person.name}

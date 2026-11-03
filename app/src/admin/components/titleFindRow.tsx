@@ -11,7 +11,9 @@ import cameraIcon from "#/admin/icons/camera.png";
 import {
 	catalogueSearchParams,
 	defaultCatalogueSearch,
+	hasFilters,
 	parseSearchMode,
+	type SearchFilters,
 	type SearchMode,
 	searchModes,
 } from "#/admin/lib/catalogueSearch";
@@ -36,23 +38,32 @@ const modeWording: Record<
 /**
  * The row at the top of the catalogue's pages: search the catalogue by Title or by Person, open a
  * Copy by its Copy label, or add a Title. Searching goes to the Titles page with the search, which
- * opens the Title, or the Person's Titles, if only one matches.
+ * opens the Title, or the Person's Titles, if only one matches, keeping the filters of the search
+ * the Titles page shows.
  */
 export function TitleFindRow({
 	by = defaultCatalogueSearch.by,
 	words = defaultCatalogueSearch.words,
+	filters = defaultCatalogueSearch.filters,
 	autoFocus,
 }: {
 	/** How the search the Titles page shows the results of searches, if any. */
 	by?: SearchMode;
 	/** The words of that search, or the name of the Person whose Titles it lists. */
 	words?: string;
+	/** The filters of that search, which a search from the row keeps. */
+	filters?: SearchFilters;
 	/** Which box the page puts the cursor in, if either. */
 	autoFocus?: "title" | "copy";
 }) {
 	return (
 		<div className="flex flex-wrap items-start gap-2">
-			<SearchTitles by={by} words={words} autoFocus={autoFocus === "title"} />
+			<SearchTitles
+				by={by}
+				words={words}
+				filters={filters}
+				autoFocus={autoFocus === "title"}
+			/>
 			<OpenCopy autoFocus={autoFocus === "copy"} />
 			<Button asChild>
 				<Link to="/titles/new">
@@ -66,15 +77,18 @@ export function TitleFindRow({
 
 /**
  * A Title number or words of a Title's name or keywords, or words of a Person's names, typed to
- * search the catalogue for, with two radio buttons beside them choosing which.
+ * search the catalogue for, with two radio buttons beside them choosing which. With a filter
+ * chosen, nothing typed lists the Titles the filters keep.
  */
 function SearchTitles({
 	by,
 	words,
+	filters,
 	autoFocus,
 }: {
 	by: SearchMode;
 	words: string;
+	filters: SearchFilters;
 	autoFocus: boolean;
 }) {
 	const navigate = useNavigate();
@@ -87,6 +101,7 @@ function SearchTitles({
 					...defaultCatalogueSearch,
 					by: value.by,
 					words: value.words.trim(),
+					filters,
 				}),
 			});
 		},
@@ -104,7 +119,7 @@ function SearchTitles({
 				name="words"
 				validators={{
 					onSubmit: ({ value, fieldApi }) =>
-						value.trim() === ""
+						value.trim() === "" && !hasFilters(filters)
 							? modeWording[fieldApi.form.getFieldValue("by")].nothingTyped
 							: undefined,
 				}}

@@ -1,4 +1,7 @@
+import { categoryIdsFrom } from "#/shared/categoryIds";
 import { parsePersonId } from "#/shared/personId";
+
+export { maxCategories } from "#/shared/categoryIds";
 
 /**
  * What Staff search the catalogue for on the Titles page, which its address holds, so a reload, a
@@ -17,6 +20,43 @@ export type CatalogueSearch = {
 	 * Person's Titles, and then with no words, which don't narrow them.
 	 */
 	personId: number | null;
+	/** What narrows the Titles found, or lists Titles with nothing typed. */
+	filters: SearchFilters;
+};
+
+/**
+ * What narrows a search's Titles, whether by words or a Person's, and what Staff browse by with
+ * nothing typed: a Title must match every filter chosen.
+ */
+export type SearchFilters = {
+	/** Up to 5 Categories by id, lowest first: a Title must be in all of them. */
+	categoryIds: number[];
+	/** A Country by ISO code, which must be one a Title was made in, or null for any. */
+	countryCode: string | null;
+	/** A Language by code, which must be one of a Title's Languages, or null for any. */
+	languageCode: string | null;
+	/** A Format family by key, which a Release's Format must be in, or null for any. */
+	formatFamily: string | null;
+	/** Which Releases the Stock keeps. */
+	stock: Stock;
+};
+
+/**
+ * The Stock a search keeps: Any, the default; In stock, a Release with a Copy in stock, On the
+ * shelf or Out; On the shelf now, one with a Copy in stock that isn't Out; or None in stock, one
+ * with no Copy in stock, and a Title with no Release.
+ */
+export const stocks = ["any", "inStock", "onTheShelf", "noneInStock"] as const;
+
+export type Stock = (typeof stocks)[number];
+
+/** The filters with nothing chosen, keeping every Title. */
+export const noFilters: SearchFilters = {
+	categoryIds: [],
+	countryCode: null,
+	languageCode: null,
+	formatFamily: null,
+	stock: "any",
 };
 
 /** The ways Staff search the catalogue: for Titles, the default, or for People. */
@@ -29,35 +69,73 @@ export const defaultCatalogueSearch: CatalogueSearch = {
 	by: "title",
 	words: "",
 	personId: null,
+	filters: noFilters,
 };
 
-/** What a search asks the catalogue for: Titles by words, a Person's Titles, or People by words. */
+/**
+ * What a search asks the catalogue for: Titles by words, or by the filters alone with words "", a
+ * Person's Titles, each narrowed by the filters, or People by words.
+ */
 export type CatalogueQuery =
-	| { searching: "titles"; words: string }
-	| { searching: "personTitles"; personId: number }
+	| { searching: "titles"; words: string; filters: SearchFilters }
+	| { searching: "personTitles"; personId: number; filters: SearchFilters }
 	| { searching: "people"; words: string };
 
-/** What the search asks the catalogue for, or null for nothing, with nothing typed and no Person. */
+/**
+ * What the search asks the catalogue for, or null for nothing, with nothing typed, no Person and no
+ * filter chosen. With nothing typed, the filters list Titles, however Staff search.
+ */
 export function catalogueQuery(search: CatalogueSearch): CatalogueQuery | null {
+	const { filters } = search;
 	if (search.personId !== null) {
-		return { searching: "personTitles", personId: search.personId };
+		return { searching: "personTitles", personId: search.personId, filters };
 	}
 	if (search.words === "") {
-		return null;
+		return hasFilters(filters)
+			? { searching: "titles", words: "", filters }
+			: null;
 	}
 	return search.by === "person"
 		? { searching: "people", words: search.words }
-		: { searching: "titles", words: search.words };
+		: { searching: "titles", words: search.words, filters };
 }
 
-/** The search that lists the Titles the Person with this id is credited on. */
-export function personTitlesSearch(personId: number): CatalogueSearch {
-	return { ...defaultCatalogueSearch, by: "person", personId };
+/** Whether any filter is chosen. */
+export function hasFilters(filters: SearchFilters): boolean {
+	return (
+		filters.categoryIds.length > 0 ||
+		filters.countryCode !== null ||
+		filters.languageCode !== null ||
+		filters.formatFamily !== null ||
+		filters.stock !== noFilters.stock
+	);
+}
+
+/**
+ * The search that lists the Titles the Person with this id is credited on, narrowed by the filters
+ * of the search they were picked from, if any.
+ */
+export function personTitlesSearch(
+	personId: number,
+	filters: SearchFilters = noFilters,
+): CatalogueSearch {
+	return { ...defaultCatalogueSearch, by: "person", personId, filters };
+}
+
+/** The search that lists the Titles these filters keep, with nothing typed. */
+export function filteredSearch(
+	filters: Partial<SearchFilters>,
+): CatalogueSearch {
+	return {
+		...defaultCatalogueSearch,
+		filters: { ...noFilters, ...filters },
+	};
 }
 
 /**
  * What a Titles page address's query parameters search for, read as nearly as they can be: the
- * first of any parameter that the search knows, the default for none. A Person is read only when
+ * first of any parameter that the search knows, the default for none, but Categories as the public
+ * Browse page reads them, each once, the first 5, lowest first. A Person is read only when
  * searching by Person, and then the words aren't. Any other parameter is ignored.
  */
 export function catalogueSearchFrom(
@@ -83,12 +161,32 @@ export function catalogueSearchFrom(
 						.find((words) => words !== "") ?? defaultCatalogueSearch.words)
 				: defaultCatalogueSearch.words,
 		personId,
+		filters: {
+			categoryIds: categoryIdsFrom(valuesOf(params.category)),
+			countryCode: firstCodeOf(params.country),
+			languageCode: firstCodeOf(params.language),
+			formatFamily: firstCodeOf(params.format),
+			stock:
+				valuesOf(params.stock)
+					.map(parseStock)
+					.find((stock) => stock !== null) ?? noFilters.stock,
+		},
 	};
 }
 
 /** The way of searching the text names, as an address or a control gives it, or null if it names none. */
 export function parseSearchMode(text: string): SearchMode | null {
 	return searchModes.find((mode) => mode === text) ?? null;
+}
+
+/** The Stock the text names, as an address or a control gives it, or null if it names none. */
+export function parseStock(text: string): Stock | null {
+	return stocks.find((stock) => stock === text) ?? null;
+}
+
+/** The first of a parameter's values that isn't blank, as a code, or null for none. */
+function firstCodeOf(param: unknown): string | null {
+	return valuesOf(param).find((code) => code !== "") ?? null;
 }
 
 /**
@@ -102,6 +200,16 @@ export type CatalogueSearchParams = {
 	q?: string;
 	/** The Person's id, as a number, so the router writes it unquoted. */
 	person?: number;
+	/** The Categories' ids, lowest first. */
+	category?: number[];
+	/** The Country's ISO code. */
+	country?: string;
+	/** The Language's code. */
+	language?: string;
+	/** The Format family's key. */
+	format?: string;
+	/** The Stock kept. */
+	stock?: Stock;
 };
 
 /** The query parameters of the search's canonical address. */
@@ -117,6 +225,22 @@ export function catalogueSearchParams(
 	}
 	if (search.personId !== null) {
 		params.person = search.personId;
+	}
+	const { filters } = search;
+	if (filters.categoryIds.length > 0) {
+		params.category = filters.categoryIds;
+	}
+	if (filters.countryCode !== null) {
+		params.country = filters.countryCode;
+	}
+	if (filters.languageCode !== null) {
+		params.language = filters.languageCode;
+	}
+	if (filters.formatFamily !== null) {
+		params.format = filters.formatFamily;
+	}
+	if (filters.stock !== noFilters.stock) {
+		params.stock = filters.stock;
 	}
 	return params;
 }

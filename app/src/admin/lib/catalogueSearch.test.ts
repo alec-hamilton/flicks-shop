@@ -5,6 +5,11 @@ import {
 	catalogueSearchFrom,
 	catalogueSearchParams,
 	defaultCatalogueSearch,
+	filteredSearch,
+	noFilters,
+	personTitlesSearch,
+	type SearchFilters,
+	type Stock,
 } from "./catalogueSearch";
 
 describe("reading the Titles page's address", () => {
@@ -13,6 +18,7 @@ describe("reading the Titles page's address", () => {
 			by: "title",
 			words: "",
 			personId: null,
+			filters: noFilters,
 		});
 	});
 
@@ -28,6 +34,7 @@ describe("reading the Titles page's address", () => {
 			by: "person",
 			words: "jason",
 			personId: null,
+			filters: noFilters,
 		});
 	});
 
@@ -61,13 +68,14 @@ describe("reading the Titles page's address", () => {
 			by: "person",
 			words: "",
 			personId: 4321,
+			filters: noFilters,
 		});
 	});
 
 	test("reads a Person's Titles without the words, as they don't narrow them", () => {
 		expect(
 			catalogueSearchFrom({ by: "person", q: "jason", person: 4321 }),
-		).toEqual({ by: "person", words: "", personId: 4321 });
+		).toEqual({ by: "person", words: "", personId: 4321, filters: noFilters });
 	});
 
 	test("reads no Person when searching by Title", () => {
@@ -89,6 +97,7 @@ describe("reading the Titles page's address", () => {
 			by: "person",
 			words: "",
 			personId,
+			filters: noFilters,
 		});
 	});
 
@@ -105,6 +114,107 @@ describe("reading the Titles page's address", () => {
 	});
 });
 
+describe("reading the filters from the Titles page's address", () => {
+	test("with none, filters by nothing, keeping Titles in any Stock", () => {
+		expect(catalogueSearchFrom({}).filters).toEqual({
+			categoryIds: [],
+			countryCode: null,
+			languageCode: null,
+			formatFamily: null,
+			stock: "any",
+		});
+	});
+
+	test("reads each filter", () => {
+		expect(
+			catalogueSearchFrom({
+				category: [12, 7],
+				country: "IR",
+				language: "FAR",
+				format: "vhs",
+				stock: "onTheShelf",
+			}).filters,
+		).toEqual({
+			categoryIds: [7, 12],
+			countryCode: "IR",
+			languageCode: "FAR",
+			formatFamily: "vhs",
+			stock: "onTheShelf",
+		});
+	});
+
+	test("reads the filters with the words typed and the Person whose Titles are listed", () => {
+		expect(catalogueSearchFrom({ q: "jason", country: "GB" })).toEqual({
+			...defaultCatalogueSearch,
+			words: "jason",
+			filters: { ...noFilters, countryCode: "GB" },
+		});
+		expect(
+			catalogueSearchFrom({ by: "person", person: 4321, format: "blu-ray" }),
+		).toEqual({
+			by: "person",
+			words: "",
+			personId: 4321,
+			filters: { ...noFilters, formatFamily: "blu-ray" },
+		});
+	});
+
+	test.each<[string, Record<string, unknown>, number[]]>([
+		["one typed into the address, read as a number", { category: 12 }, [12]],
+		["one typed in as text", { category: "12" }, [12]],
+		["one with leading zeros", { category: "012" }, [12]],
+		["each once", { category: [12, 7, 12] }, [7, 12]],
+		[
+			"the first 5, lowest first",
+			{ category: [9, 8, 7, 6, 5, 4, 3] },
+			[5, 6, 7, 8, 9],
+		],
+		["those that are ids", { category: ["horror", 0, 1.5, -3, 12] }, [12]],
+		["none for something that isn't one", { category: { id: 12 } }, []],
+	])("reads the Categories: %s", (_, params, categoryIds) => {
+		expect(catalogueSearchFrom(params).filters.categoryIds).toEqual(
+			categoryIds,
+		);
+	});
+
+	test.each<[string, Record<string, unknown>, string | null]>([
+		["the first of several", { country: ["IR", "FR"] }, "IR"],
+		["the first that isn't blank", { country: ["", "FR"] }, "FR"],
+		["none for something that isn't one", { country: { code: "IR" } }, null],
+	])("reads the Country: %s", (_, params, countryCode) => {
+		expect(catalogueSearchFrom(params).filters.countryCode).toBe(countryCode);
+	});
+
+	test.each<[string, Record<string, unknown>, string | null]>([
+		["the first of several", { language: ["FAR", "FRE"] }, "FAR"],
+		["the first that isn't blank", { language: ["", "FRE"] }, "FRE"],
+		["one typed in as a number", { language: 12 }, "12"],
+	])("reads the Language: %s", (_, params, languageCode) => {
+		expect(catalogueSearchFrom(params).filters.languageCode).toBe(languageCode);
+	});
+
+	test.each<[string, Record<string, unknown>, string | null]>([
+		["the first of several", { format: ["vhs", "dvd"] }, "vhs"],
+		["the first that isn't blank", { format: ["", "dvd"] }, "dvd"],
+		["one typed in as a number", { format: 3 }, "3"],
+	])("reads the Format family: %s", (_, params, formatFamily) => {
+		expect(catalogueSearchFrom(params).filters.formatFamily).toBe(formatFamily);
+	});
+
+	test.each<[string, Record<string, unknown>, Stock]>([
+		["In stock", { stock: "inStock" }, "inStock"],
+		["On the shelf now", { stock: "onTheShelf" }, "onTheShelf"],
+		["None in stock", { stock: "noneInStock" }, "noneInStock"],
+		["Any", { stock: "any" }, "any"],
+		["the first that is a choice", { stock: ["all", "inStock"] }, "inStock"],
+		["Any for a choice that isn't one", { stock: "available" }, "any"],
+		["Any for one in capitals", { stock: "INSTOCK" }, "any"],
+		["Any for something that isn't one", { stock: { in: true } }, "any"],
+	])("reads the Stock: %s", (_, params, stock) => {
+		expect(catalogueSearchFrom(params).filters.stock).toBe(stock);
+	});
+});
+
 describe("writing a search back to the address", () => {
 	test("writes the words typed", () => {
 		expect(
@@ -118,6 +228,7 @@ describe("writing a search back to the address", () => {
 				by: "person",
 				words: "jason",
 				personId: null,
+				filters: noFilters,
 			}),
 		).toEqual({ by: "person", q: "jason" });
 	});
@@ -128,43 +239,197 @@ describe("writing a search back to the address", () => {
 
 	test("writes a Person's Titles", () => {
 		expect(
-			catalogueSearchParams({ by: "person", words: "", personId: 4321 }),
+			catalogueSearchParams({
+				by: "person",
+				words: "",
+				personId: 4321,
+				filters: noFilters,
+			}),
 		).toEqual({ by: "person", person: 4321 });
+	});
+
+	test("writes each filter", () => {
+		expect(
+			catalogueSearchParams({
+				...defaultCatalogueSearch,
+				filters: {
+					categoryIds: [7, 12],
+					countryCode: "IR",
+					languageCode: "FAR",
+					formatFamily: "vhs",
+					stock: "noneInStock",
+				},
+			}),
+		).toEqual({
+			category: [7, 12],
+			country: "IR",
+			language: "FAR",
+			format: "vhs",
+			stock: "noneInStock",
+		});
+	});
+
+	test("leaves out each filter at its default", () => {
+		expect(
+			catalogueSearchParams({
+				...defaultCatalogueSearch,
+				words: "jason",
+				filters: { ...noFilters, formatFamily: "blu-ray" },
+			}),
+		).toEqual({ q: "jason", format: "blu-ray" });
 	});
 
 	test.each<[string, CatalogueSearch]>([
 		["by Title", { ...defaultCatalogueSearch, words: "1984" }],
-		["by Person", { by: "person", words: "jason", personId: null }],
-		["a Person's Titles", { by: "person", words: "", personId: 4321 }],
+		[
+			"by Title, filtered",
+			{
+				...defaultCatalogueSearch,
+				words: "1984",
+				filters: {
+					categoryIds: [3, 12],
+					countryCode: "GB",
+					languageCode: "ENG",
+					formatFamily: "dvd",
+					stock: "inStock",
+				},
+			},
+		],
+		[
+			"by filters alone",
+			{
+				...defaultCatalogueSearch,
+				filters: { ...noFilters, countryCode: "IR", stock: "onTheShelf" },
+			},
+		],
+		[
+			"a Person's Titles, filtered",
+			{
+				by: "person",
+				words: "",
+				personId: 4321,
+				filters: { ...noFilters, formatFamily: "blu-ray", stock: "onTheShelf" },
+			},
+		],
+		[
+			"by Person",
+			{ by: "person", words: "jason", personId: null, filters: noFilters },
+		],
+		[
+			"a Person's Titles",
+			{ by: "person", words: "", personId: 4321, filters: noFilters },
+		],
 	])("writes what reading it gives back, searching %s", (_, search) => {
 		expect(catalogueSearchFrom(catalogueSearchParams(search))).toEqual(search);
 	});
 });
 
 describe("what a search asks the catalogue for", () => {
+	const iranOnTheShelf: SearchFilters = {
+		...noFilters,
+		countryCode: "IR",
+		stock: "onTheShelf",
+	};
+
 	test.each<[string, CatalogueSearch, ReturnType<typeof catalogueQuery>]>([
 		[
 			"Titles, by the words typed",
 			{ ...defaultCatalogueSearch, words: "third man" },
-			{ searching: "titles", words: "third man" },
+			{ searching: "titles", words: "third man", filters: noFilters },
+		],
+		[
+			"Titles, by the words typed and the filters",
+			{
+				...defaultCatalogueSearch,
+				words: "third man",
+				filters: iranOnTheShelf,
+			},
+			{ searching: "titles", words: "third man", filters: iranOnTheShelf },
+		],
+		[
+			"Titles, by the filters alone, with nothing typed",
+			{ ...defaultCatalogueSearch, filters: iranOnTheShelf },
+			{ searching: "titles", words: "", filters: iranOnTheShelf },
+		],
+		[
+			"Titles, by a filter of Stock alone",
+			{
+				...defaultCatalogueSearch,
+				filters: { ...noFilters, stock: "noneInStock" },
+			},
+			{
+				searching: "titles",
+				words: "",
+				filters: { ...noFilters, stock: "noneInStock" },
+			},
+		],
+		[
+			"Titles, by the filters alone, with nothing typed when searching by Person",
+			{ by: "person", words: "", personId: null, filters: iranOnTheShelf },
+			{ searching: "titles", words: "", filters: iranOnTheShelf },
 		],
 		[
 			"People, by the words typed when searching by Person",
-			{ by: "person", words: "jason", personId: null },
+			{ by: "person", words: "jason", personId: null, filters: noFilters },
+			{ searching: "people", words: "jason" },
+		],
+		[
+			"People, by the words typed when searching by Person, whatever the filters",
+			{ by: "person", words: "jason", personId: null, filters: iranOnTheShelf },
 			{ searching: "people", words: "jason" },
 		],
 		[
 			"a Person's Titles",
-			{ by: "person", words: "", personId: 4321 },
-			{ searching: "personTitles", personId: 4321 },
+			{ by: "person", words: "", personId: 4321, filters: noFilters },
+			{ searching: "personTitles", personId: 4321, filters: noFilters },
+		],
+		[
+			"a Person's Titles, by the filters",
+			{ by: "person", words: "", personId: 4321, filters: iranOnTheShelf },
+			{ searching: "personTitles", personId: 4321, filters: iranOnTheShelf },
 		],
 		["nothing, with nothing typed", defaultCatalogueSearch, null],
 		[
 			"nothing, with nothing typed when searching by Person",
-			{ by: "person", words: "", personId: null },
+			{ by: "person", words: "", personId: null, filters: noFilters },
 			null,
 		],
 	])("is %s", (_, search, query) => {
 		expect(catalogueQuery(search)).toEqual(query);
+	});
+});
+
+describe("the search a Person's Titles link to", () => {
+	test("lists their Titles, unfiltered", () => {
+		expect(personTitlesSearch(4321)).toEqual({
+			by: "person",
+			words: "",
+			personId: 4321,
+			filters: noFilters,
+		});
+	});
+
+	test("keeps the filters of the search it was picked from", () => {
+		expect(
+			personTitlesSearch(4321, { ...noFilters, formatFamily: "blu-ray" }),
+		).toEqual({
+			by: "person",
+			words: "",
+			personId: 4321,
+			filters: { ...noFilters, formatFamily: "blu-ray" },
+		});
+	});
+});
+
+describe("the search a Category, Country or Language links to", () => {
+	test("is filtered by it alone, with nothing typed", () => {
+		expect(filteredSearch({ categoryIds: [12] })).toEqual({
+			...defaultCatalogueSearch,
+			filters: { ...noFilters, categoryIds: [12] },
+		});
+		expect(filteredSearch({ countryCode: "IR" })).toEqual({
+			...defaultCatalogueSearch,
+			filters: { ...noFilters, countryCode: "IR" },
+		});
 	});
 });
