@@ -9,6 +9,7 @@ import {
 	ticked,
 	today,
 	visitAfterAll,
+	visiting,
 } from "#/admin/testing/visit";
 import {
 	amountToPay,
@@ -26,12 +27,12 @@ import {
 
 describe("the visit's status", () => {
 	test("starts open", () => {
-		expect(visitOn(today).status).toEqual({ is: "open" });
+		expect(visitOn(visiting, today).status).toEqual({ is: "open" });
 	});
 
 	test.each<[string, VisitEvent[], VisitStatus]>([
 		[
-			"a confirm recorded leaves it open, as Staff are told what it recorded apart from it",
+			"a confirm recorded shows nothing, as Staff are told what it recorded apart from it",
 			[
 				found(copy("1234-XA")),
 				{ type: "confirming" },
@@ -123,7 +124,7 @@ describe("what a visit comes to", () => {
 		someLines: (Line | undefined)[] = [],
 	): Visit {
 		return {
-			...visitOn(today),
+			...visitOn(visiting, today),
 			returns: someReturns.filter((ret) => ret !== undefined),
 			lines: someLines.filter((line) => line !== undefined),
 		};

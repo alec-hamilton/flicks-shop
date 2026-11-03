@@ -1,5 +1,4 @@
 import { useRouter } from "@tanstack/react-router";
-import { useReducer } from "react";
 import { toast } from "sonner";
 import type { Balance } from "#/admin/lib/balance";
 import {
@@ -19,48 +18,41 @@ import {
 	type Sent,
 	summaryOf,
 	toSettle,
-	visitAfter,
-	visitOn,
+	type Visit,
+	type VisitEvent,
 } from "#/admin/lib/visit";
 import { changeCopyState } from "#/admin/server/staff/copies";
 import { confirmVisit, findCopies } from "#/admin/server/staff/counter";
 import type { Visit as VisitToConfirm } from "#/admin/server/staff/counter.server";
 import type { CopyOut } from "#/admin/server/staff/memberDirectory.server";
 import type { MemberNote } from "#/admin/server/staff/notes.server";
+import { useOpenVisit } from "./openVisit";
 import { useStaffFn } from "./useStaffFn";
 
 /**
- * A Member's visit to the counter, held in the browser until Staff confirm it: the Copies Out
- * ticked back in or whose Rentals are ended as Never returned, its lines, the labels typed that no
- * Copy has, its payment, adjustment, note about the Member and changes to their notes, where it
- * stands, what it comes to, the amount for a Member with `balance` to pay, and what Staff can do
- * to it. Confirming records all of it or, if anything is refused, none of it. The visit is on
- * `today`: returns are on it unless Staff set an earlier day, and it starts with `returning`
- * ticked back in, if given. Any call that fails for a reason nobody planned for shows the error
- * toast.
+ * The visit a Member's page has (`visitOnMembersPage`), held in the window until Staff confirm or
+ * discard it: the Copies Out ticked back in or whose Rentals are ended as Never returned, its
+ * lines, the labels typed that no Copy has, its payment, adjustment, note about the Member and
+ * changes to their notes, where it stands, what it comes to, the amount for a Member with
+ * `balance` to pay, and what Staff can do to it. Confirming records all of it or, if anything is
+ * refused, none of it. The visit is on the day it started: returns are on it unless Staff set an
+ * earlier day. Any call that fails for a reason nobody planned for shows the error toast.
  */
-export function useVisit(
-	memberNumber: number,
-	today: string,
-	returning: CopyOut | undefined,
-	balance: Balance,
-) {
+export function useVisit(visit: Visit, balance: Balance) {
 	const router = useRouter();
+	const openVisit = useOpenVisit();
 	const find = useStaffFn(findCopies, "Couldn't look up the Copy labels");
 	const record = useStaffFn(confirmVisit, "Couldn't confirm the visit");
 	const changeState = useStaffFn(
 		changeCopyState,
 		"Couldn't put the Copy back in stock",
 	);
-	const [visit, dispatch] = useReducer(visitAfter, returning, (copy) =>
-		copy
-			? visitAfter(visitOn(today), {
-					type: "returnTicked",
-					copy,
-					returnedDate: today,
-				})
-			: visitOn(today),
-	);
+	const { member, today } = visit;
+	const { memberNumber } = member;
+	// To the Member's visit wherever Staff are when it happens, as a lookup may finish after they
+	// leave the page.
+	const dispatch = (event: VisitEvent) =>
+		openVisit.dispatch({ member, today, event });
 
 	return {
 		...visit,
@@ -72,7 +64,7 @@ export function useVisit(
 		/** What Staff settle with the Member before confirming (`toSettle`). */
 		toSettle: toSettle(visit, balance),
 
-		/** Ticks a Copy Out back in, returned today unless Staff set an earlier day. */
+		/** Ticks a Copy Out back in, returned on the visit's day unless Staff set an earlier day. */
 		tickReturn(copy: CopyOut) {
 			dispatch({ type: "returnTicked", copy, returnedDate: today });
 		},
@@ -86,8 +78,8 @@ export function useVisit(
 		},
 
 		/**
-		 * Books a line's Copy, Out to another Member, in from them, returned today unless Staff set an
-		 * earlier day, so it can go out to this one.
+		 * Books a line's Copy, Out to another Member, in from them, returned on the visit's day unless
+		 * Staff set an earlier day, so it can go out to this one.
 		 */
 		bookInFromOtherMember(copyLabel: string) {
 			dispatch({
@@ -183,6 +175,11 @@ export function useVisit(
 
 		undoNoteChange(noteId: number) {
 			dispatch({ type: "noteChangeUndone", noteId });
+		},
+
+		/** Discards the visit, so nothing in it is recorded and it's no longer open. */
+		discard() {
+			dispatch({ type: "discarded" });
 		},
 
 		/**

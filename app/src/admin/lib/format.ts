@@ -81,6 +81,21 @@ export function memberNameOrNumber(member: {
 	return memberName(member) || `Member ${member.memberNumber}`;
 }
 
+/**
+ * A Member's name and Member number on one line, or the number alone for a Member with no name:
+ * Alex Madeupson (4411), or Member 4411.
+ */
+export function memberNameAndNumber(member: {
+	memberNumber: number;
+	forenames: string | null;
+	surname: string | null;
+}): string {
+	const name = memberName(member);
+	return name
+		? `${name} (${member.memberNumber})`
+		: `Member ${member.memberNumber}`;
+}
+
 /** A Member's phone numbers, those they have, each with which phone it is: mobile, home, then work. */
 export function phonesOf(member: {
 	mobilePhone: string | null;

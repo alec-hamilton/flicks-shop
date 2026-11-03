@@ -1,5 +1,5 @@
-// A Member's visit to the counter as the browser holds it until Staff confirm it, and what
-// happens to it: pure, so useVisit holds it and its tests run it without a page.
+// A Member's visit to the counter as the window holds it until Staff confirm or discard it, and
+// what happens to it: pure, so OpenVisitProvider holds it and its tests run it without a page.
 
 import { type Balance, balanceOf, penceOf } from "#/admin/lib/balance";
 import {
@@ -205,8 +205,19 @@ export type VisitStatus =
 	 */
 	| { is: "failed"; problem: string };
 
+/** Whose a visit is: the Member at the counter, as their page has them. */
+export type VisitMember = {
+	memberNumber: number;
+	forenames: string | null;
+	surname: string | null;
+};
+
 export type Visit = {
-	/** The day of the visit, in Bristol as YYYY-MM-DD, as the Member's page has it. */
+	member: VisitMember;
+	/**
+	 * The day the visit started on, in Bristol as YYYY-MM-DD, as the Member's page had it: it keeps
+	 * it while it's open.
+	 */
 	today: string;
 	/** The Copies Out the Member brought back, in the order ticked. */
 	returns: Return[];
@@ -280,7 +291,9 @@ export type VisitEvent =
 	 * nothing was recorded.
 	 */
 	| { type: "confirmFailed" }
-	| { type: "failed"; problem: string };
+	| { type: "failed"; problem: string }
+	/** Staff discarded the visit, so it holds nothing and isn't open. */
+	| { type: "discarded" };
 
 /**
  * What a visit's payment, adjustment, note about the Member and changes to their notes are before
@@ -294,9 +307,15 @@ const noMoneyOrNotes = {
 	noteChanges: [],
 } as const satisfies Partial<Visit>;
 
-/** A visit on a day, in Bristol as YYYY-MM-DD, before anything is typed. */
-export function visitOn(today: string): Visit {
+/** A Member's visit on a day, in Bristol as YYYY-MM-DD, before anything is typed. */
+export function visitOn(member: VisitMember, today: string): Visit {
 	return {
+		// Just whose it is, though their page has more.
+		member: {
+			memberNumber: member.memberNumber,
+			forenames: member.forenames,
+			surname: member.surname,
+		},
 		today,
 		returns: [],
 		neverReturned: [],
@@ -305,6 +324,61 @@ export function visitOn(today: string): Visit {
 		...noMoneyOrNotes,
 		status: { is: "open" },
 	};
+}
+
+/**
+ * Whether a visit holds anything, so is open: lines, returns, Never returned endings, a payment or
+ * its note, an adjustment, a note about the Member or changes to their notes. Labels no Copy has
+ * and spaces typed don't count.
+ */
+export function holdsAnything(visit: Visit): boolean {
+	return (
+		visit.lines.length > 0 ||
+		visit.returns.length > 0 ||
+		visit.neverReturned.length > 0 ||
+		visit.payment.amount.trim() !== "" ||
+		visit.payment.note.trim() !== "" ||
+		visit.adjustment !== null ||
+		visit.memberNote.trim() !== "" ||
+		visit.noteChanges.length > 0
+	);
+}
+
+/**
+ * The visit a Member's page has, from the window's open visit, or null for none: theirs, if it's
+ * open, as Staff left it; or none while someone else's is, as the page shows that it's open
+ * instead. With none open, it's the window's visit if that's theirs from the page's day, so labels
+ * no Copy has still show, and otherwise a new one for them on the page's day.
+ */
+export function visitOnMembersPage(
+	open: Visit | null,
+	member: VisitMember,
+	today: string,
+): Visit | null {
+	const theirs = open?.member.memberNumber === member.memberNumber;
+	if (open && holdsAnything(open)) {
+		return theirs ? open : null;
+	}
+	return open && theirs && open.today === today ? open : visitOn(member, today);
+}
+
+/** Something that happens to the visit a Member's page has, which has them and the day it is. */
+export type MembersPageEvent = {
+	member: VisitMember;
+	today: string;
+	event: VisitEvent;
+};
+
+/**
+ * The window's one open visit, or null for none yet, after something happens on a Member's page
+ * to the visit it has (`visitOnMembersPage`): nothing, if it has none.
+ */
+export function openVisitAfter(
+	open: Visit | null,
+	{ member, today, event }: MembersPageEvent,
+): Visit | null {
+	const visit = visitOnMembersPage(open, member, today);
+	return visit ? visitAfter(visit, event) : open;
 }
 
 /**
@@ -624,6 +698,8 @@ export function visitAfter(visit: Visit, event: VisitEvent): Visit {
 			return { ...visit, status: { is: "open" } };
 		case "failed":
 			return { ...visit, status: { is: "failed", problem: event.problem } };
+		case "discarded":
+			return visitOn(visit.member, visit.today);
 	}
 }
 

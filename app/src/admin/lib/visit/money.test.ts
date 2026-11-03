@@ -5,6 +5,7 @@ import {
 	found,
 	today,
 	visitAfterAll,
+	visiting,
 } from "#/admin/testing/visit";
 import {
 	adjustmentFrom,
@@ -18,7 +19,10 @@ import {
 
 describe("a payment", () => {
 	test("starts with nothing typed, and is sent in pence with its note, even with nothing rented or returned", () => {
-		expect(visitOn(today).payment).toMatchObject({ amount: "", note: "" });
+		expect(visitOn(visiting, today).payment).toMatchObject({
+			amount: "",
+			note: "",
+		});
 
 		const visit = visitAfterAll({
 			type: "paymentChanged",
@@ -186,7 +190,7 @@ describe("an adjustment added to the visit", () => {
 	const adjustment = { amountPence: -250, note: "Lost case. JB" };
 
 	test("is sent, even with nothing else to confirm, until Staff remove it", () => {
-		expect(visitOn(today).adjustment).toBeNull();
+		expect(visitOn(visiting, today).adjustment).toBeNull();
 
 		const added = visitAfterAll({ type: "adjusted", adjustment });
 		const removed = visitAfter(added, { type: "adjusted", adjustment: null });
@@ -271,7 +275,7 @@ describe("an adjustment added to the visit", () => {
 
 describe("a note about the Member", () => {
 	test("starts with nothing typed, and is sent as typed, even with nothing else to confirm", () => {
-		expect(visitOn(today).memberNote).toBe("");
+		expect(visitOn(visiting, today).memberNote).toBe("");
 
 		const visit = visitAfterAll({
 			type: "memberNoteChanged",
@@ -317,8 +321,8 @@ describe("confirming money and a note", () => {
 		});
 
 		expect(visit).toMatchObject({
-			payment: visitOn(today).payment,
-			adjustment: visitOn(today).adjustment,
+			payment: visitOn(visiting, today).payment,
+			adjustment: visitOn(visiting, today).adjustment,
 			memberNote: "",
 		});
 	});

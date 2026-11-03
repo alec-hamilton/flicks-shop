@@ -11,6 +11,7 @@ import {
 	copiesListed,
 	isGoingOut,
 	returnedDateProblem,
+	type Visit as VisitOnPage,
 } from "#/admin/lib/visit";
 import type { CopyOut } from "#/admin/server/staff/memberDirectory.server";
 import type { MemberNote } from "#/admin/server/staff/notes.server";
@@ -28,30 +29,26 @@ import { ThisVisit } from "./visit/thisVisit";
  * Copies Out they brought back, end the Rentals of any the shop has stopped expecting back as
  * Never returned, check each return's day and Overdue fee and each line's price and Due date with
  * them, take a payment, add an adjustment or a note about the Member, edit or delete their notes,
- * and confirm once (`useVisit`). In two columns from wide screens up: what the visit does on the
- * left, and on the right the Copies Out to tick, the Member's notes and what the visit comes to.
+ * and confirm once, or discard it (`useVisit`). In two columns from wide screens up: what the
+ * visit does on the left, and on the right the Copies Out to tick, the Member's notes and what the
+ * visit comes to.
  */
 export function Visit({
-	memberNumber,
+	visit: onPage,
 	copiesOut,
-	today,
-	returning,
 	balance,
 	notes,
 }: {
-	memberNumber: number;
+	/** The visit their page has (`visitOnMembersPage`). */
+	visit: VisitOnPage;
 	/** The Copies the Member has Out, as their page lists them. */
 	copiesOut: CopyOut[];
-	/** The day it is in Bristol, as YYYY-MM-DD, as their page has it. */
-	today: string;
-	/** A Copy Out to tick back in from the start, as when its label was typed on the home screen. */
-	returning: CopyOut | undefined;
 	/** The Member's Balance, as their page has it. */
 	balance: Balance;
 	/** The Member's notes, as their page has them. */
 	notes: MemberNote[];
 }) {
-	const visit = useVisit(memberNumber, today, returning, balance);
+	const visit = useVisit(onPage, balance);
 	// A confirm under way sends these as they are, so they hold still until it's done.
 	const confirming = visit.status.is === "confirming";
 	const ticked = new Map(visit.returns.map((ret) => [ret.copy.copyLabel, ret]));
@@ -97,7 +94,7 @@ export function Visit({
 									key={ret.copy.copyLabel}
 									ret={ret}
 									dateProblem={returnedDateProblem(visit, ret)}
-									today={today}
+									today={visit.today}
 									onChange={(change) =>
 										visit.changeReturn(ret.copy.copyLabel, change)
 									}
@@ -120,7 +117,7 @@ export function Visit({
 
 				<GoingOut
 					visit={visit}
-					memberNumber={memberNumber}
+					memberNumber={visit.member.memberNumber}
 					onPutInStock={(copyLabel) => {
 						setFailedAt("lines");
 						return visit.putInStock(copyLabel);
@@ -178,6 +175,7 @@ export function Visit({
 						setFailedAt("confirm");
 						void visit.confirm();
 					}}
+					onDiscard={visit.discard}
 				/>
 			</div>
 		</div>
