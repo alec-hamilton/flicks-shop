@@ -9,6 +9,8 @@
 /docs/*
 !/docs/agents/
 !/docs/adr/
+# The procedure for privacy requests, which names no Member or Staff.
+!/docs/privacy/
 
 # The catalogue pipeline: Supabase schema, pipeline code and tests, override files.
 !/supabase/

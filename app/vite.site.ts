@@ -45,7 +45,7 @@ const sites = {
 		optimizeDeps: { include: ["cmdk", "cn", "radix-ui"] },
 		// No devtools: the public website shows none.
 		plugins: () => [],
-		// The old site's static pages, whose text is in code, and robots.txt. None reads the catalogue.
+		// The static pages, whose text is in code, and robots.txt. None reads the catalogue.
 		prerendered: [...staticPages, "/robots.txt"],
 	},
 } satisfies Record<string, SiteSettings>;
