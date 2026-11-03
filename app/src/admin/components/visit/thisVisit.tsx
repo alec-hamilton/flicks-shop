@@ -1,4 +1,5 @@
 import { type ReactNode, useRef, useState } from "react";
+import { DiscardVisit } from "#/admin/components/discardVisit";
 import { Alert, AlertDescription } from "#/admin/components/ui/alert";
 import { Button } from "#/admin/components/ui/button";
 import {
@@ -39,13 +40,14 @@ import type { VisitHere } from "../useVisit";
  * What the visit comes to: the Member's Balance before it, what each kind of thing in it adds to
  * what they owe or takes off, and their Balance after it, then what it does to the Member's notes,
  * then Confirm, which opens what to settle with the Member first, with why it can't be confirmed
- * yet or why confirming was refused.
+ * yet or why confirming was refused, and Discard visit.
  */
 export function ThisVisit({
 	visit,
 	balance,
 	problem,
 	onConfirm,
+	onDiscard,
 }: {
 	visit: VisitTotalled &
 		VisitToSettle &
@@ -55,6 +57,7 @@ export function ThisVisit({
 	/** Why confirming was refused, if it just was. */
 	problem: string | null;
 	onConfirm: () => void;
+	onDiscard: () => void;
 }) {
 	const confirming = visit.status.is === "confirming";
 	const [settling, setSettling] = useState(false);
@@ -142,6 +145,7 @@ export function ThisVisit({
 						}}
 					/>
 				</Dialog>
+				<DiscardVisit visit={visit} onDiscard={onDiscard} className="w-full" />
 			</CardContent>
 		</Card>
 	);

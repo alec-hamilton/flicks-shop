@@ -1,11 +1,14 @@
 import {
 	createFileRoute,
+	Link,
 	Outlet,
 	redirect,
 	useLocation,
 } from "@tanstack/react-router";
 import { CatalogueSpreadsheetItem } from "#/admin/components/catalogueSpreadsheetItem";
+import { DiscardVisit } from "#/admin/components/discardVisit";
 import { NavItem, NavMenu, NavMenuItem } from "#/admin/components/nav";
+import { OpenVisitProvider, useOpenVisit } from "#/admin/components/openVisit";
 import { OptionsMenu } from "#/admin/components/optionsMenu";
 import { DropdownMenuSeparator } from "#/admin/components/ui/dropdown-menu";
 import { Icon } from "#/admin/components/ui/icon";
@@ -31,13 +34,16 @@ import magnifyingGlassIcon from "#/admin/icons/magnifying_glass.png";
 import mediaPlayerIcon from "#/admin/icons/media_player.png";
 import searchFileIcon from "#/admin/icons/search_file.png";
 import worldIcon from "#/admin/icons/world.png";
+import { memberNameAndNumber } from "#/admin/lib/format";
+import { holdsAnything } from "#/admin/lib/visit";
 import { currentStaff } from "#/admin/server/staff/currentStaff";
 import { listCounts } from "#/admin/server/staff/lists";
 import { isStaffRefusal } from "#/admin/server/staff/refusal";
 
 /**
- * Every Staff page, in one window on the desktop. Sends anyone the admin won't serve to the
- * signed-out page: a convenience, since every Staff function refuses them anyway.
+ * Every Staff page, in one window on the desktop, which holds the open visit. Sends anyone the
+ * admin won't serve to the signed-out page: a convenience, since every Staff function refuses them
+ * anyway.
  */
 export const Route = createFileRoute("/_admin/_staff")({
 	beforeLoad: async () => {
@@ -70,7 +76,7 @@ function StaffLayout() {
 	const under = (...paths: string[]) =>
 		paths.some((path) => pathname === path || pathname.startsWith(`${path}/`));
 	return (
-		<>
+		<OpenVisitProvider>
 			<Window className="h-dvh w-full max-w-[1232px]">
 				<TitleBar>
 					<Icon src={filmIcon} />
@@ -182,9 +188,38 @@ function StaffLayout() {
 					<StatusBarPanel className="flex-1">
 						Signed in as {staff.name}
 					</StatusBarPanel>
+					<OpenVisitPanel />
 				</StatusBar>
 			</Window>
 			<Toaster position="bottom-right" closeButton />
-		</>
+		</OpenVisitProvider>
+	);
+}
+
+/**
+ * The open visit, while it holds anything: whose it is, linking back to it on their page, how many
+ * Copies are going out and coming back, and Discard visit.
+ */
+function OpenVisitPanel() {
+	const { open, discard } = useOpenVisit();
+	if (!open || !holdsAnything(open)) {
+		return null;
+	}
+	const { member } = open;
+	return (
+		// Whole, as who's signed in can be cut short instead.
+		<StatusBarPanel className="shrink-0 gap-3">
+			<Link
+				to="/members/$memberNumber"
+				params={{ memberNumber: String(member.memberNumber) }}
+			>
+				Visit: {memberNameAndNumber(member)}
+			</Link>
+			<span>
+				{open.lines.length} going out,{" "}
+				{open.returns.length + open.neverReturned.length} coming back
+			</span>
+			<DiscardVisit visit={open} variant="link" onDiscard={discard} />
+		</StatusBarPanel>
 	);
 }

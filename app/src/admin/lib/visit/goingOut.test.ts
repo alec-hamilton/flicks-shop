@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { Balance } from "#/admin/lib/balance";
-import type { LabelFound, Refusal } from "#/admin/server/staff/counter.server";
+import type { Refusal } from "#/admin/server/staff/counter.server";
 import {
 	copy,
 	copyOut,
@@ -8,6 +8,7 @@ import {
 	endedAsNeverReturned,
 	found,
 	lineLabels,
+	noCopy,
 	ticked,
 	today,
 	visitAfterAll,
@@ -25,11 +26,6 @@ import {
 	type VisitEvent,
 	visitAfter,
 } from "../visit";
-
-/** A label no Copy has, whose Title number names no Title. */
-function noCopy(copyLabel: string): LabelFound {
-	return { found: "none", copyLabel, title: null };
-}
 
 /**
  * Out to Member 4412 since 10 October, due back on the 12th at £2 a day overdue: three days

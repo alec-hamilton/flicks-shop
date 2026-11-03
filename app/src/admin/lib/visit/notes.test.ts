@@ -1,6 +1,5 @@
 import { describe, expect, test } from "vitest";
-import type { MemberNote } from "#/admin/server/staff/notes.server";
-import { copy, found, visitAfterAll } from "#/admin/testing/visit";
+import { copy, found, memberNote, visitAfterAll } from "#/admin/testing/visit";
 import {
 	confirmationOf,
 	noteChangeProblem,
@@ -9,20 +8,6 @@ import {
 	type VisitEvent,
 	visitAfter,
 } from "../visit";
-
-/**
- * A note about the Member, as their page lists it: "Can rent Alien free, delete when taken. JT",
- * written on 12 March 2025 and never edited, unless given otherwise.
- */
-function memberNote(id: number, fields: Partial<MemberNote> = {}): MemberNote {
-	return {
-		id,
-		text: "Can rent Alien free, delete when taken. JT",
-		writtenDate: "2025-03-12",
-		editedDate: null,
-		...fields,
-	};
-}
 
 describe("a change to a note about the Member", () => {
 	test("edited, is sent with the text Staff saw, even with nothing else to confirm", () => {

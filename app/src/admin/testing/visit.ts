@@ -2,6 +2,7 @@ import {
 	type NeverReturnedEnding,
 	type Visit,
 	type VisitEvent,
+	type VisitMember,
 	visitAfter,
 	visitOn,
 } from "#/admin/lib/visit";
@@ -11,11 +12,19 @@ import type {
 	RentalLine,
 } from "#/admin/server/staff/counter.server";
 import type { CopyOut } from "#/admin/server/staff/memberDirectory.server";
+import type { MemberNote } from "#/admin/server/staff/notes.server";
 
-/** The visit after each of these happens to a new one today, in turn. */
+/** The visit after each of these happens to a new one for the Member visiting today, in turn. */
 export function visitAfterAll(...events: VisitEvent[]): Visit {
-	return events.reduce(visitAfter, visitOn(today));
+	return events.reduce(visitAfter, visitOn(visiting, today));
 }
+
+/** The Member at the counter, whose visit it is unless a test says otherwise. */
+export const visiting: VisitMember = {
+	memberNumber: 4411,
+	forenames: "Robin",
+	surname: "Testerton",
+};
 
 /** A Copy as the label box finds it: in stock, £3 and due back on 22 October unless given otherwise. */
 export function copy(
@@ -39,6 +48,11 @@ export function copy(
 
 export function found(...labels: LabelFound[]): VisitEvent {
 	return { type: "found", labels };
+}
+
+/** A label no Copy has, whose Title number names no Title. */
+export function noCopy(copyLabel: string): LabelFound {
+	return { found: "none", copyLabel, title: null };
 }
 
 export const damaged: Refusal = { refused: "notInStock", copyState: "Damaged" };
@@ -77,6 +91,23 @@ export function returnLabels(visit: Visit): string[] {
 /** The Copy labels of a visit's lines, in order. */
 export function lineLabels(visit: Visit): string[] {
 	return visit.lines.map((line) => line.copy.copyLabel);
+}
+
+/**
+ * A note about the Member, as their page lists it: "Can rent Alien free, delete when taken. JT",
+ * written on 12 March 2025 and never edited, unless given otherwise.
+ */
+export function memberNote(
+	id: number,
+	fields: Partial<MemberNote> = {},
+): MemberNote {
+	return {
+		id,
+		text: "Can rent Alien free, delete when taken. JT",
+		writtenDate: "2025-03-12",
+		editedDate: null,
+		...fields,
+	};
 }
 
 /**

@@ -1,6 +1,8 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { z } from "zod";
+import { DiscardVisit } from "#/admin/components/discardVisit";
+import { useOpenVisit } from "#/admin/components/openVisit";
 import { Alert, AlertDescription } from "#/admin/components/ui/alert";
 import { Badge } from "#/admin/components/ui/badge";
 import { Button } from "#/admin/components/ui/button";
@@ -36,11 +38,13 @@ import {
 	formatPence,
 	formatPenceChange,
 	formatShortDay,
+	memberNameAndNumber,
 	memberNameOrNumber,
 	phonesOf,
 } from "#/admin/lib/format";
 import { parseMemberNumber } from "#/admin/lib/memberNumber";
 import { cn } from "#/admin/lib/utils";
+import { type Visit as OpenVisit, visitOnMembersPage } from "#/admin/lib/visit";
 import type {
 	CopyOut,
 	MemberPage as MemberPageData,
@@ -52,7 +56,8 @@ import type { BalanceEntry } from "#/admin/server/staff/money.server";
 /**
  * A Member's page: who they are and their Balance, then tabs for their visit to the counter, with
  * the Copies they have Out and their notes beside it, their whole rental history, and their Balance
- * entries. With `?return=<Copy label>`, as the home screen opens it, that Copy Out is ticked back in.
+ * entries. With `?return=<Copy label>`, as the home screen opens it, that Copy Out is ticked back in
+ * on the visit the page has.
  */
 export const Route = createFileRoute("/_admin/_staff/members/$memberNumber")({
 	validateSearch: z.object({ return: z.string().optional() }),
@@ -82,7 +87,30 @@ type MemberTab = "visit" | "rentalHistory" | "balanceEntries";
 function MemberPage() {
 	const member = Route.useLoaderData();
 	const { return: returning } = Route.useSearch();
+	const navigate = Route.useNavigate();
 	const [tab, setTab] = useState<MemberTab>("visit");
+	const { open, dispatch, discard } = useOpenVisit();
+	const visit = visitOnMembersPage(open, member, member.today);
+	const returningCopy = member.copiesOut.find(
+		(copy) => copy.copyLabel === returning,
+	);
+	const visitDay = visit?.today;
+	// The Copy to return is ticked back in once the page has a visit, a new one or theirs already
+	// open, so not while someone else's is, and leaves the address, so it's ticked in only once.
+	useEffect(() => {
+		if (returningCopy && visitDay !== undefined) {
+			dispatch({
+				member,
+				today: visitDay,
+				event: {
+					type: "returnTicked",
+					copy: returningCopy,
+					returnedDate: visitDay,
+				},
+			});
+			void navigate({ search: {}, replace: true });
+		}
+	}, [returningCopy, visitDay, member, dispatch, navigate]);
 
 	return (
 		<article className="space-y-5">
@@ -121,18 +149,18 @@ function MemberPage() {
 						</div>
 					) : null}
 
-					{/* Keyed by the Member, so one Member's visit never carries over to another's page. */}
-					<Visit
-						key={member.memberNumber}
-						memberNumber={member.memberNumber}
-						copiesOut={member.copiesOut}
-						today={member.today}
-						returning={member.copiesOut.find(
-							(copy) => copy.copyLabel === returning,
-						)}
-						balance={member.balance}
-						notes={member.notes}
-					/>
+					{visit ? (
+						// Keyed by the Member, so what one Member's visit shows never carries over to another's.
+						<Visit
+							key={member.memberNumber}
+							visit={visit}
+							copiesOut={member.copiesOut}
+							balance={member.balance}
+							notes={member.notes}
+						/>
+					) : open ? (
+						<SomeoneElsesVisit visit={open} onDiscard={discard} />
+					) : null}
 				</TabsContent>
 
 				<TabsContent value="rentalHistory">
@@ -211,6 +239,43 @@ function MemberHeader({
 				</CardContent>
 			</Card>
 		</header>
+	);
+}
+
+/**
+ * Someone else's visit, open and holding something, so the page has no visit of its own: Back to
+ * it opens their page, and Discard visit leaves this one free to start the Member's.
+ */
+function SomeoneElsesVisit({
+	visit,
+	onDiscard,
+}: {
+	visit: OpenVisit;
+	onDiscard: () => void;
+}) {
+	return (
+		<Alert role="status">
+			<AlertDescription className="gap-3">
+				<p>
+					A visit for someone else,{" "}
+					<span className="font-semibold">
+						{memberNameAndNumber(visit.member)}
+					</span>
+					, is open. Go back to it, or discard it to start one here.
+				</p>
+				<div className="flex flex-wrap gap-2">
+					<Button asChild variant="outline">
+						<Link
+							to="/members/$memberNumber"
+							params={{ memberNumber: String(visit.member.memberNumber) }}
+						>
+							Back to it
+						</Link>
+					</Button>
+					<DiscardVisit visit={visit} onDiscard={onDiscard} />
+				</div>
+			</AlertDescription>
+		</Alert>
 	);
 }
 
