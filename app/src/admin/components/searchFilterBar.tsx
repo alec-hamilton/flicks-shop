@@ -51,11 +51,11 @@ export function SearchFilterBar({
 	const stockId = useId();
 
 	return (
-		<section
-			aria-label="Filters"
-			className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] items-end gap-3"
-		>
-			<div className="col-span-2 min-w-0">
+		// On one line where they fit, the Categories taking what the drop-downs leave and Clear
+		// filters at the end. Where they don't, what doesn't fit goes on the next line, Clear filters
+		// still at its end.
+		<section aria-label="Filters" className="flex flex-wrap items-end gap-3">
+			<div className="min-w-52 flex-1">
 				<MultiSelect
 					label="Categories"
 					noun="Category"
@@ -95,7 +95,7 @@ export function SearchFilterBar({
 				choices={choices.formatFamilies}
 				onChange={(formatFamily) => change({ formatFamily })}
 			/>
-			<Field className="min-w-0">
+			<Field className="w-40 shrink-0">
 				<FieldLabel htmlFor={stockId}>Stock</FieldLabel>
 				<Select
 					value={filters.stock}
@@ -121,7 +121,7 @@ export function SearchFilterBar({
 			<Button
 				type="button"
 				variant="outline"
-				className="justify-self-start"
+				className="ml-auto"
 				disabled={!hasFilters(filters)}
 				onClick={() => onChange(noFilters)}
 			>
@@ -152,7 +152,7 @@ function FilterDropdown({
 }) {
 	const id = useId();
 	return (
-		<Field className="min-w-0">
+		<Field className="w-40 shrink-0">
 			<FieldLabel htmlFor={id}>{label}</FieldLabel>
 			<Select
 				value={heldAs(chosen)}
