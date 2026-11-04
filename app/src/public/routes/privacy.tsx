@@ -133,9 +133,10 @@ function PrivacyPage() {
 				<Section heading="Who else handles your information">
 					<List>
 						<li>
-							Our developer, who builds and looks after our systems, and the
-							companies that host them (our database, website, backups, code,
-							email and feedback form), in the UK, the EU and the US.
+							Our developer, who builds and looks after our systems from
+							Australia, and the companies that host them (our database,
+							website, backups, code, email and feedback form), in the UK, the
+							EU and the US.
 						</li>
 						<li>
 							The payment, booking and voucher services you use to pay us
@@ -147,8 +148,9 @@ function PrivacyPage() {
 					</List>
 					<p>
 						Where we send your information outside the UK, it’s protected by the
-						UK’s adequacy regulations or by the UK’s addendum to the standard
-						contract clauses.
+						UK’s adequacy regulations, by the UK’s addendum to the standard
+						contract clauses or, for our developer in Australia, by the UK’s
+						International Data Transfer Agreement.
 					</p>
 				</Section>
 				<Section heading="How long we keep it">
