@@ -1,4 +1,4 @@
-/** The site's pages, at their old addresses. */
+/** The site's pages, at their old addresses where the old site had them. */
 const pages = {
 	browse: { to: "/browse", name: "Browse" },
 	cinemas: { to: "/cinemas", name: "Cinemas" },
@@ -7,6 +7,7 @@ const pages = {
 	rentByPost: { to: "/rentals/rent-by-post", name: "Rent by post" },
 	theShop: { to: "/about/the-shop", name: "The shop" },
 	faqs: { to: "/about/faqs", name: "FAQs" },
+	privacyNotice: { to: "/privacy", name: "Privacy notice" },
 } as const;
 
 /** One of the site's pages. */
@@ -27,3 +28,6 @@ export const navigation = [
 ];
 
 export const usefulLinks = [pages.browse, pages.cinemas, ...rentals];
+
+/** The footer's About box: the About menu's pages and the Privacy notice. */
+export const aboutInFooter = [...about, pages.privacyNotice];
