@@ -13,6 +13,7 @@ import {
 } from "#/admin/components/ui/card";
 import { choiceName, formatStars } from "#/admin/lib/format";
 import {
+	alternativeSpellingsOnOneLine,
 	categoryIds,
 	certificationCode,
 	countryCodes,
@@ -112,7 +113,9 @@ export function TitleForm({
 			titleNumber: title.titleNumber === null ? "" : String(title.titleNumber),
 			name: title.name,
 			alternativeTitle: title.alternativeTitle ?? "",
-			alternativeSpellings: title.alternativeSpellings ?? "",
+			alternativeSpellings: alternativeSpellingsOnOneLine(
+				title.alternativeSpellings ?? "",
+			),
 			yearMade: title.yearMade === null ? "" : String(title.yearMade),
 			certificationCode: title.certificationCode ?? "",
 			rating: title.rating === null ? "" : String(title.rating),
@@ -261,8 +264,7 @@ export function TitleForm({
 									<TextField
 										field={field}
 										label="Alternative spellings"
-										hint="Other ways of writing its name, misspellings among them, that a search finds it by. The website never shows them."
-										lines={4}
+										hint="Other ways of writing its name, misspellings among them, separated by commas. Searches find it by any of them, but the website never shows them."
 									/>
 								)}
 							</form.Field>

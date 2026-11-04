@@ -94,6 +94,21 @@ describe("searching the catalogue", () => {
 		expect(await titlesFound(shop, "antonioni")).toEqual([1002]);
 	});
 
+	test("finds a Title by a small misspelling of one of several alternative spellings, as alike as that one is", async () => {
+		const shop = await testShop();
+		await visibleTitles(shop, [
+			{
+				title_number: 1001,
+				name: "THE THIRTEENTH FLOOR",
+				alternative_spellings:
+					"13th floor, the 13 floor, thirteenth flr, xiii floor",
+			},
+			{ title_number: 1002, name: "THE 13TH FLOOR SHOW" },
+		]);
+
+		expect(await titlesFound(shop, "13th flor")).toEqual([1001, 1002]);
+	});
+
 	test("never gives a Title's alternative spellings, though it finds the Title by them", async () => {
 		const shop = await testShop();
 		await visibleTitles(shop, [

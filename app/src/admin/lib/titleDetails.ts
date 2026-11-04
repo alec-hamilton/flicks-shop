@@ -35,10 +35,23 @@ const optionalText = z
 const alternativeTitle = optionalText;
 
 /**
- * A Title's alternative spellings, on as many lines as Staff like: other ways of writing its name,
- * misspellings among them, that searches find it by. Null for none.
+ * A Title's alternative spellings: other ways of writing its name, misspellings among them, that
+ * searches find it by, separated by commas. Null for none.
  */
 const alternativeSpellings = optionalText;
+
+/**
+ * Alternative spellings on one line, as the Title form's box shows them: each line break, with any
+ * spaces and commas around it, becomes a comma and a space. The old system kept some on several
+ * lines, which a one-line box would otherwise run together.
+ */
+export function alternativeSpellingsOnOneLine(spellings: string): string {
+	return spellings
+		.split(/\r\n|\r|\n/)
+		.map((line) => line.replace(/^[\s,]+|[\s,]+$/g, ""))
+		.filter((line) => line !== "")
+		.join(", ");
+}
 
 /** Why a year made is refused: the schema allows any real film's. */
 export const yearMadeProblem =
