@@ -22,9 +22,9 @@ describe("editing a Title", () => {
 			{
 				title_number: 1866,
 				name: "THE THIRD MAN",
-				second_title: "DER DRITTE MANN",
+				alternative_title: "DER DRITTE MANN",
 				sort_title: "THIRD MAN, THE",
-				keywords: "noir vienna",
+				alternative_spellings: "3rd man",
 				certification_code: "PG",
 				year_made: 1948,
 				rating: 4,
@@ -40,7 +40,7 @@ describe("editing a Title", () => {
 		return { filmNoir, drama };
 	}
 
-	test("changes everything on its form, and keeps its Title number, second title and keywords", async () => {
+	test("changes everything on its form, and keeps its Title number", async () => {
 		const shop = await testShop();
 		const { filmNoir, drama } = await importedThirdMan(shop);
 		await shop.country("AT", "Austria");
@@ -50,6 +50,8 @@ describe("editing a Title", () => {
 				data: {
 					titleNumber: 1866,
 					name: "The Third Man",
+					alternativeTitle: "Der dritte Mann",
+					alternativeSpellings: "3rd man\nthird mann",
 					yearMade: 1949,
 					certificationCode: "12",
 					rating: 5,
@@ -69,7 +71,7 @@ describe("editing a Title", () => {
 			titleNumber: 1866,
 			name: "The Third Man",
 			sortTitle: "Third Man, The",
-			secondTitle: "DER DRITTE MANN",
+			alternativeTitle: "Der dritte Mann",
 			yearMade: 1949,
 			certification: { code: "12", description: "12" },
 			rating: 5,
@@ -81,7 +83,7 @@ describe("editing a Title", () => {
 				{ id: drama.id, name: "Drama" },
 			],
 			countries: [{ code: "AT", description: "Austria" }],
-			keywords: "noir vienna",
+			alternativeSpellings: "3rd man\nthird mann",
 			addedDate: null,
 			tmdbMatch: null,
 			posterPath: null,
@@ -89,6 +91,26 @@ describe("editing a Title", () => {
 			releases: [],
 			featured: false,
 		});
+	});
+
+	test("clears its alternative title and spellings when their boxes are left blank", async () => {
+		const shop = await testShop();
+		await importedThirdMan(shop);
+
+		await shop.call(() =>
+			updateTitle({
+				data: {
+					...titleDetails,
+					titleNumber: 1866,
+					alternativeTitle: " ",
+					alternativeSpellings: "",
+				},
+			}),
+		);
+
+		expect(
+			await shop.call(() => titlePage({ data: { titleNumber: 1866 } })),
+		).toMatchObject({ alternativeTitle: null, alternativeSpellings: null });
 	});
 
 	test("trims what's typed", async () => {

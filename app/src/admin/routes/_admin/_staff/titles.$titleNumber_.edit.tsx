@@ -57,6 +57,8 @@ function EditTitle() {
 				title={{
 					titleNumber: title.titleNumber,
 					name: title.name,
+					alternativeTitle: title.alternativeTitle,
+					alternativeSpellings: title.alternativeSpellings,
 					yearMade: title.yearMade,
 					certificationCode: title.certification?.code ?? null,
 					rating: title.rating,

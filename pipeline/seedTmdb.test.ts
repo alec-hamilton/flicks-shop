@@ -83,7 +83,7 @@ describe("seed-tmdb", () => {
     expect(run.exitCode).toBe(0);
     expect(run.overrides[matchesFile]).toEqual(
       [
-        "﻿Title number,Name,Second title,Year made,Status,Media type,TMDB ID,Poster path,Original language,Candidates",
+        "﻿Title number,Name,Alternative title,Year made,Status,Media type,TMDB ID,Poster path,Original language,Candidates",
         "1234,THE THIRD MAN,,1949,automatic,movie,1092,/third-man.jpg,en,",
         "",
       ].join("\n")
@@ -564,7 +564,7 @@ describe("seed-tmdb", () => {
     ]);
   });
 
-  it("should find a foreign Title by its second title when its name finds nothing certain", async () => {
+  it("should find a foreign Title by its alternative title when its name finds nothing certain", async () => {
     await catalogue(
       legacyTitle({
         titleid: 7001,
@@ -600,7 +600,7 @@ describe("seed-tmdb", () => {
     expect(matches(run)).toEqual([
       expect.objectContaining({
         "Title number": "7001",
-        "Second title": "AMORES PERROS",
+        "Alternative title": "AMORES PERROS",
         Status: "automatic",
         "Media type": "movie",
         "TMDB ID": "55",
@@ -692,7 +692,7 @@ describe("seed-tmdb", () => {
       {
         "Title number": "8800",
         Name: "THE KNACK... AND HOW TO GET IT",
-        "Second title": "THE KNACK",
+        "Alternative title": "THE KNACK",
         "Year made": "1965",
         Status: "none",
         "Media type": "",
@@ -703,7 +703,7 @@ describe("seed-tmdb", () => {
       },
     ]);
     expect(run.files[uncertainList]).toEqual(
-      "﻿Title number,Name,Second title,Year made,Candidates,Default,Decision\n"
+      "﻿Title number,Name,Alternative title,Year made,Candidates,Default,Decision\n"
     );
   });
 
@@ -1339,7 +1339,7 @@ describe("seed-tmdb", () => {
     });
   });
 
-  it("should be uncertain when its name finds two matches, whatever its second title finds", async () => {
+  it("should be uncertain when its name finds two matches, whatever its alternative title finds", async () => {
     await catalogue(
       legacyTitle({
         titleid: 2208,
@@ -1476,7 +1476,7 @@ describe("seed-tmdb", () => {
       expect(match).toEqual({
         "Title number": "4410",
         Name: "THE LADYKILLERS",
-        "Second title": "",
+        "Alternative title": "",
         "Year made": "",
         Status: "uncertain",
         "Media type": "",
@@ -1509,7 +1509,7 @@ describe("seed-tmdb", () => {
       ]);
       expect(run.files[uncertainList]).toEqual(
         [
-          "﻿Title number,Name,Second title,Year made,Candidates,Default,Decision",
+          "﻿Title number,Name,Alternative title,Year made,Candidates,Default,Decision",
           '4410,THE LADYKILLERS,,,"1. The Ladykillers (1955, film): https://www.themoviedb.org/movie/5506',
           '2. The Ladykillers (2004, film): https://www.themoviedb.org/movie/5516",None,',
           "",

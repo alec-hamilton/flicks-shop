@@ -86,11 +86,12 @@ type TitleFormProps = {
 
 /**
  * The Title form, the website admin's, in two steps. First the name and year made, which Staff
- * look up on TMDB to pick the Title's TMDB match. Then the details to check, beside the match's
- * poster: the Title number when adding, which Staff type or take a suggestion for, then main
- * Language and Countries in a row, then Certificate, Star rating, Review and Categories in order.
- * Every detail but the TMDB match is needed (`#/admin/lib/titleDetails`): Save shows what's missing or
- * wrong under each field.
+ * look up on TMDB to pick the Title's TMDB match, with the alternative title right under the name
+ * and the alternative spellings after it. Then the details to check, beside the match's poster:
+ * the Title number when adding, which Staff type or take a suggestion for, then main Language and
+ * Countries in a row, then Certificate, Star rating, Review and Categories in order. Every detail
+ * but the alternative title, the alternative spellings and the TMDB match is needed
+ * (`#/admin/lib/titleDetails`): Save shows what's missing or wrong under each field.
  * Picking a TMDB match puts in TMDB's name and year, fills in what else TMDB has that Staff left
  * blank, and offers the rest, but for Countries Staff have chosen.
  */
@@ -109,6 +110,8 @@ export function TitleForm({
 		defaultValues: {
 			titleNumber: title.titleNumber === null ? "" : String(title.titleNumber),
 			name: title.name,
+			alternativeTitle: title.alternativeTitle ?? "",
+			alternativeSpellings: title.alternativeSpellings ?? "",
 			yearMade: title.yearMade === null ? "" : String(title.yearMade),
 			certificationCode: title.certificationCode ?? "",
 			rating: title.rating === null ? "" : String(title.rating),
@@ -163,6 +166,29 @@ export function TitleForm({
 							>
 								{(field) => <TextField field={field} label="Name" required />}
 							</form.Field>
+						}
+						alternativeTitleAndSpellings={
+							<>
+								<form.Field name="alternativeTitle">
+									{(field) => (
+										<TextField
+											field={field}
+											label="Alternative title"
+											hint="Its name in its original language, or in another country."
+										/>
+									)}
+								</form.Field>
+								<form.Field name="alternativeSpellings">
+									{(field) => (
+										<TextField
+											field={field}
+											label="Alternative spellings"
+											hint="Other ways of writing its name, misspellings among them, that a search finds it by. The website never shows them."
+											lines={4}
+										/>
+									)}
+								</form.Field>
+							</>
 						}
 						yearMade={(lookUpButton) => (
 							<form.Field

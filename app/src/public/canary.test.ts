@@ -94,7 +94,7 @@ async function canaryShop(): Promise<TestShop> {
 		{
 			title_number: canaryTitle.titleNumber,
 			name: "The Third Man",
-			second_title: "Der dritte Mann",
+			alternative_title: "Der dritte Mann",
 			certification_code: "PG",
 			rating: 5,
 			description: "Pulp novelist Holly Martins arrives in Vienna.",

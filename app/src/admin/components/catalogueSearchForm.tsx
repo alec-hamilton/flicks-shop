@@ -28,11 +28,11 @@ const modeWording: Record<SearchMode, { name: string; nothingTyped: string }> =
 	};
 
 /**
- * The form of a box searching the catalogue for a Title number or words of a Title's name or
- * keywords, or words of a Person's names, as the catalogue's pages and the counter have, its
- * fields `by` and `words`. Searching goes to the Titles page with the search, which opens the
- * Title, or the Person's Titles, if only one matches, keeping the filters and the sort of the
- * search given, the one the Titles page shows, if any.
+ * The form of a box searching the catalogue for a Title number or words of a Title's name,
+ * alternative title or alternative spellings, or words of a Person's names, as the catalogue's
+ * pages and the counter have, its fields `by` and `words`. Searching goes to the Titles page with
+ * the search, which opens the Title, or the Person's Titles, if only one matches, keeping the
+ * filters and the sort of the search given, the one the Titles page shows, if any.
  */
 export function useCatalogueSearchForm({
 	by,

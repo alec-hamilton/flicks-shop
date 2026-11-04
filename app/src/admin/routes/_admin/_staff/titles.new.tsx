@@ -32,6 +32,8 @@ function AddTitle() {
 				title={{
 					titleNumber: null,
 					name: "",
+					alternativeTitle: null,
+					alternativeSpellings: null,
 					yearMade: null,
 					certificationCode: null,
 					rating: null,

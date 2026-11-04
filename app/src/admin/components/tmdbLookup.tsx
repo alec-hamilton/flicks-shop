@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useState } from "react";
 import { Button } from "#/admin/components/ui/button";
 import { PictureFrame } from "#/admin/components/ui/picture-frame";
 import { useStaffFn } from "#/admin/components/useStaffFn";
@@ -56,11 +56,13 @@ export function useTmdbLookup(): TmdbLookupState {
  * The Title form's TMDB lookup: the name and year made Staff type, which they look up on TMDB to
  * pick the film or series the Title is from what TMDB has, and the TMDB match that gives, which
  * they can remove. What a lookup found stays until Staff pick from it, change the name or year made
- * or look up again, and looking up again marks the match already picked.
+ * or look up again, and looking up again marks the match already picked. The alternative title and
+ * alternative spellings go under the name, though the lookup doesn't search for them.
  */
 export function TmdbLookup({
 	lookup: { lookup, setLookup },
 	name,
+	alternativeTitleAndSpellings,
 	yearMade,
 	shown,
 	searchFor,
@@ -70,6 +72,8 @@ export function TmdbLookup({
 	lookup: TmdbLookupState;
 	/** The form's name field, which ends the lookup when Staff change it. */
 	name: ReactNode;
+	/** The form's alternative title and alternative spellings fields, under the name. */
+	alternativeTitleAndSpellings: ReactNode;
 	/**
 	 * The form's year made field, which ends the lookup when Staff change it, with the button that
 	 * looks it up beside its box, so the field's errors go under both.
@@ -115,26 +119,26 @@ export function TmdbLookup({
 		}
 	}
 
+	/** Enter in the name or year made looks them up, rather than saving the Title. */
+	function lookUpOnEnter(event: KeyboardEvent) {
+		if (event.key === "Enter" && event.target instanceof HTMLInputElement) {
+			event.preventDefault();
+			if (lookup.state !== "searching") {
+				void lookUp();
+			}
+		}
+	}
+
 	return (
 		<div className="space-y-4">
-			{/* biome-ignore lint/a11y/noStaticElementInteractions: it only hears Enter from the boxes in it */}
-			<div
-				className="flex flex-wrap items-start gap-3"
-				// Enter in the name or year made looks them up, rather than saving the Title.
-				onKeyDown={(event) => {
-					if (
-						event.key === "Enter" &&
-						event.target instanceof HTMLInputElement
-					) {
-						event.preventDefault();
-						if (lookup.state !== "searching") {
-							void lookUp();
-						}
-					}
-				}}
-			>
-				<div className="min-w-0 flex-[1_1_20rem]">{name}</div>
-				<div>
+			<div className="flex flex-wrap items-start gap-3">
+				<div className="flex min-w-0 flex-[1_1_20rem] flex-col gap-4">
+					{/* biome-ignore lint/a11y/noStaticElementInteractions: it only hears Enter from the box in it */}
+					<div onKeyDown={lookUpOnEnter}>{name}</div>
+					{alternativeTitleAndSpellings}
+				</div>
+				{/* biome-ignore lint/a11y/noStaticElementInteractions: it only hears Enter from the box in it */}
+				<div onKeyDown={lookUpOnEnter}>
 					{yearMade(
 						<Button
 							type="button"

@@ -21,7 +21,7 @@ export type CatalogueSearch = {
 export type FoundTitle = {
 	titleNumber: number;
 	name: string;
-	secondTitle: string | null;
+	alternativeTitle: string | null;
 	yearMade: number | null;
 };
 
@@ -34,11 +34,15 @@ const mostFound = 5;
 /** How alike a name and a search must be, by trigram similarity, for it to find the name. */
 const leastSimilarity = 0.3;
 
-/** A Title's name and second title as the search compares them, and as their indexes have them. */
-const titleName = titleColumns.fn<string>("lower", ["title.name"]);
-const titleSecondTitle = titleColumns.fn<string | null>("lower", [
-	"title.second_title",
-]);
+/**
+ * What a search finds a Title by, its name, alternative title and alternative spellings, as the
+ * search compares them and as their indexes have them. The functions below call each a name.
+ */
+const titleTexts = [
+	titleColumns.fn<string>("lower", ["title.name"]),
+	titleColumns.fn<string | null>("lower", ["title.alternative_title"]),
+	titleColumns.fn<string | null>("lower", ["title.alternative_spellings"]),
+];
 
 /**
  * A Person's name as the search compares it, and as its index has it: as the website writes it,
@@ -48,10 +52,12 @@ const titleSecondTitle = titleColumns.fn<string | null>("lower", [
 const personSearchName = sql<string>`lower(coalesce(${sql.ref("person.forenames")}, '') || ' ' || coalesce(${sql.ref("person.surname")}, ''))`;
 
 /**
- * The publicly visible Titles that a search finds by their name or second title, and the People
- * credited on them that it finds by their name: those alike enough to it, by trigram similarity, so
- * a small misspelling still finds them, and those with it in them. Those with it in them first,
- * then the rest, the most alike first in each, as many of each as a search lists.
+ * The publicly visible Titles that a search finds by their name, alternative title or alternative
+ * spellings, and the People credited on them that it finds by their name: those alike enough to
+ * it, by trigram similarity, so a small misspelling still finds them, and those with it in them.
+ * Those with it in them first, then the rest, the most alike first in each, as many of each as a
+ * search lists. A Title found comes with its name and alternative title, never its alternative
+ * spellings, which include misspellings.
  *
  * Each is found among a few nearest the search rather than by comparing it with every name, read
  * from the names' trigram indexes in order of trigram distance, so each walk stops at the last it
@@ -86,38 +92,33 @@ export async function searchCatalogue(
 		.select([
 			"title.title_number",
 			"title.name",
-			"title.second_title",
+			"title.alternative_title",
 			"title.year_made",
 		])
 		.where(
 			"title.title_number",
 			"in",
-			nearest(db, visibleTitles, titleName, query).union(
-				nearest(db, visibleTitles, titleSecondTitle, query),
-			),
+			titleTexts
+				.map((text) => nearest(db, visibleTitles, text, query))
+				.reduce((walks, walk) => walks.union(walk)),
 		)
-		.where((eb) =>
-			eb.or([
-				searchFinds(titleName, query),
-				searchFinds(titleSecondTitle, query),
-			]),
-		)
-		// Those with the search in them first, by how alike it is to the name or second title it's in,
-		// the more alike if both. Then the rest, by the more alike of the two the search finds.
+		.where((eb) => eb.or(titleTexts.map((text) => searchFinds(text, query))))
+		// Those with the search in them first, by how alike it is to the most alike of the three it's
+		// in. Then the rest, by the most alike of the three the search finds.
 		.orderBy(
 			(eb) =>
-				eb.fn("greatest", [
-					containingSimilarity(titleName, query),
-					containingSimilarity(titleSecondTitle, query),
-				]),
+				eb.fn(
+					"greatest",
+					titleTexts.map((text) => containingSimilarity(text, query)),
+				),
 			(order) => order.desc().nullsLast(),
 		)
 		.orderBy(
 			(eb) =>
-				eb.fn("greatest", [
-					foundSimilarity(titleName, query),
-					foundSimilarity(titleSecondTitle, query),
-				]),
+				eb.fn(
+					"greatest",
+					titleTexts.map((text) => foundSimilarity(text, query)),
+				),
 			"desc",
 		)
 		.orderBy("title.title_number")
@@ -141,7 +142,7 @@ export async function searchCatalogue(
 		titles: titles.map((title) => ({
 			titleNumber: title.title_number,
 			name: title.name,
-			secondTitle: title.second_title,
+			alternativeTitle: title.alternative_title,
 			yearMade: title.year_made,
 		})),
 		people: people.map((person) => ({

@@ -430,7 +430,7 @@ function readTmdbMatch(
   return {
     titleNumber,
     name: fields.Name ?? "",
-    secondTitle: fields["Second title"] ?? "",
+    alternativeTitle: fields["Alternative title"] ?? "",
     yearMade: fields["Year made"] ?? "",
     status,
     tmdb,

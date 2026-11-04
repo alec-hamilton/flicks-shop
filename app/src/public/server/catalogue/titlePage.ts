@@ -9,7 +9,7 @@ import { personName } from "./names";
 export type TitlePage = {
 	titleNumber: number;
 	name: string;
-	secondTitle: string | null;
+	alternativeTitle: string | null;
 	yearMade: number | null;
 	/** The path of its poster on TMDB's image server, or null for none. */
 	posterPath: string | null;
@@ -87,7 +87,7 @@ export async function titlePage(
 		.select([
 			"title.title_number",
 			"title.name",
-			"title.second_title",
+			"title.alternative_title",
 			"title.year_made",
 			"title.tmdb_poster_path",
 			"certification.code as certification_code",
@@ -161,7 +161,7 @@ export async function titlePage(
 		title: {
 			titleNumber: title.title_number,
 			name: title.name,
-			secondTitle: title.second_title,
+			alternativeTitle: title.alternative_title,
 			yearMade: title.year_made,
 			posterPath: title.tmdb_poster_path,
 			certificate: title.certification_description ?? title.certification_code,

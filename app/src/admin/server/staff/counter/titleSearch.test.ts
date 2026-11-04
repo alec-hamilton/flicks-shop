@@ -127,13 +127,21 @@ describe("searching by Title", () => {
 		["only a Title with no Copy but Retired ones matches", "retired"],
 		["nothing is typed but spaces and punctuation", "  , "],
 		[
-			"only a Title's keywords have the words, as only the Titles page searches them",
+			"only a Title's alternative spellings have the words, as only the Titles page searches them",
 			"three",
+		],
+		[
+			"only a Title's alternative title has the words, as only the Titles page searches it",
+			"dritte",
 		],
 	])("finds nothing when %s", async (_, query) => {
 		const shop = await testShop();
 		await shop.copy({
-			title: await shop.title({ name: "Made-Up Picture", keywords: "three" }),
+			title: await shop.title({
+				name: "Made-Up Picture",
+				alternative_title: "Der dritte Mann",
+				alternative_spellings: "three",
+			}),
 		});
 		await shop.copy({
 			title: await shop.title({ name: "Retired Picture" }),

@@ -53,10 +53,10 @@ with cleaned as (
   select
     s.titleid as title_number,
     pg_temp.clean_text(s.title1) as name,
-    pg_temp.clean_text(s.title2) as second_title,
+    pg_temp.clean_text(s.title2) as alternative_title,
     pg_temp.clean_text(s.titlealpha) as sort_title,
     pg_temp.clean_text(s.description) as description,
-    pg_temp.clean_text(s.keywords) as keywords,
+    pg_temp.clean_text(s.keywords) as alternative_spellings,
     pg_temp.clean_code(s.certificationid) as certification_code,
     -- Legacy 1900 is a placeholder for "unknown".
     nullif(extract(year from s.yearmade)::integer, 1900) as year_made,
@@ -109,7 +109,7 @@ select
   jsonb_build_object(
     'Title number', j.title_number,
     'Name', j.name,
-    'Second title', j.second_title,
+    'Alternative title', j.alternative_title,
     'Year made', j.year_made,
     'Same name and year as', array_to_string(array_remove(g.title_numbers, j.title_number), ', '),
     'Formats', (
@@ -298,7 +298,7 @@ select
   jsonb_build_object(
     'Title number', title_number,
     'Name', name,
-    'Second title', second_title,
+    'Alternative title', alternative_title,
     'Looks like junk because', looks_like_junk_because,
     'Copies', copies,
     'Copies not Retired', copies_not_retired,
@@ -324,11 +324,11 @@ select 'legacy.title', title_number::text, reject_reason, source_row
 -- The legacy primary key rules out a repeated Title number, so there is no rule for one. If
 -- it ever happens, the extra row is left out here and fails reconciliation as unaccounted for.
 insert into public.title (
-  title_number, name, second_title, sort_title, description, keywords,
+  title_number, name, alternative_title, sort_title, description, alternative_spellings,
   certification_code, year_made, rating, last_shown_on_tv
 )
 select
-  title_number, name, second_title, sort_title, description, keywords,
+  title_number, name, alternative_title, sort_title, description, alternative_spellings,
   certification_code, year_made, rating, last_shown_on_tv
 from title_candidate
 where drop_rule is null and reject_reason is null
