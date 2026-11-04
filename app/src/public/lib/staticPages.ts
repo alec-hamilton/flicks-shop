@@ -9,4 +9,5 @@ export const staticPages = [
 	"/about/faqs",
 	"/rentals/rent-locally",
 	"/rentals/rent-by-post",
+	"/privacy",
 ];

@@ -7,7 +7,7 @@ function addresses(text: string) {
 }
 
 describe("sitemap.xml", () => {
-	test("lists the home page, browse, the six static pages and each Title's page, by their full addresses", () => {
+	test("lists the home page, browse, the seven static pages and each Title's page, by their full addresses", () => {
 		expect(addresses(sitemapXml([1001, 2002]))).toEqual([
 			"https://20thcenturyflicks.co.uk/",
 			"https://20thcenturyflicks.co.uk/browse",
@@ -17,6 +17,7 @@ describe("sitemap.xml", () => {
 			"https://20thcenturyflicks.co.uk/about/faqs",
 			"https://20thcenturyflicks.co.uk/rentals/rent-locally",
 			"https://20thcenturyflicks.co.uk/rentals/rent-by-post",
+			"https://20thcenturyflicks.co.uk/privacy",
 			"https://20thcenturyflicks.co.uk/movie/1001",
 			"https://20thcenturyflicks.co.uk/movie/2002",
 		]);

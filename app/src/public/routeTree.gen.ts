@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as BrowseRouteImport } from './routes/browse'
 import { Route as CinemasRouteImport } from './routes/cinemas'
 import { Route as ContactRouteImport } from './routes/contact'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as AboutFaqsRouteImport } from './routes/about.faqs'
@@ -40,6 +41,11 @@ const CinemasRoute = CinemasRouteImport.update({
 const ContactRoute = ContactRouteImport.update({
   id: '/contact',
   path: '/contact',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RobotsDottxtRoute = RobotsDottxtRouteImport.update({
@@ -88,6 +94,7 @@ export interface FileRoutesByFullPath {
   '/browse': typeof BrowseRoute
   '/cinemas': typeof CinemasRoute
   '/contact': typeof ContactRoute
+  '/privacy': typeof PrivacyRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/about/faqs': typeof AboutFaqsRoute
@@ -102,6 +109,7 @@ export interface FileRoutesByTo {
   '/browse': typeof BrowseRoute
   '/cinemas': typeof CinemasRoute
   '/contact': typeof ContactRoute
+  '/privacy': typeof PrivacyRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/about/faqs': typeof AboutFaqsRoute
@@ -117,6 +125,7 @@ export interface FileRoutesById {
   '/browse': typeof BrowseRoute
   '/cinemas': typeof CinemasRoute
   '/contact': typeof ContactRoute
+  '/privacy': typeof PrivacyRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/about/faqs': typeof AboutFaqsRoute
@@ -133,6 +142,7 @@ export interface FileRouteTypes {
     | '/browse'
     | '/cinemas'
     | '/contact'
+    | '/privacy'
     | '/robots.txt'
     | '/sitemap.xml'
     | '/about/faqs'
@@ -147,6 +157,7 @@ export interface FileRouteTypes {
     | '/browse'
     | '/cinemas'
     | '/contact'
+    | '/privacy'
     | '/robots.txt'
     | '/sitemap.xml'
     | '/about/faqs'
@@ -161,6 +172,7 @@ export interface FileRouteTypes {
     | '/browse'
     | '/cinemas'
     | '/contact'
+    | '/privacy'
     | '/robots.txt'
     | '/sitemap.xml'
     | '/about/faqs'
@@ -176,6 +188,7 @@ export interface RootRouteChildren {
   BrowseRoute: typeof BrowseRoute
   CinemasRoute: typeof CinemasRoute
   ContactRoute: typeof ContactRoute
+  PrivacyRoute: typeof PrivacyRoute
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   AboutFaqsRoute: typeof AboutFaqsRoute
@@ -214,6 +227,13 @@ declare module '@tanstack/react-router' {
       path: '/contact'
       fullPath: '/contact'
       preLoaderRoute: typeof ContactRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/robots.txt': {
@@ -280,6 +300,7 @@ const rootRouteChildren: RootRouteChildren = {
   BrowseRoute: BrowseRoute,
   CinemasRoute: CinemasRoute,
   ContactRoute: ContactRoute,
+  PrivacyRoute: PrivacyRoute,
   RobotsDottxtRoute: RobotsDottxtRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   AboutFaqsRoute: AboutFaqsRoute,

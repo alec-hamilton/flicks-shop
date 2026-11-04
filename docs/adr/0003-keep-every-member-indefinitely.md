@@ -1,6 +1,6 @@
 # Keep every Member indefinitely
 
-The shop's ethos is "once a member, always a member", so every Member migrates with their rental history and balance, however long ago they last rented, and the new system never lapses or deletes a Member for being inactive. The shop's updated privacy policy explains why the data is kept. Plaintext passwords and the legacy marketing flags are never migrated, and the legacy backups are destroyed within six months of go-live.
+The shop's ethos is "once a member, always a member", so every Member migrates with their rental history and balance, however long ago they last rented, and the new system never lapses or deletes a Member for being inactive. The shop's privacy notice explains why the data is kept. Plaintext passwords and the legacy marketing flags are never migrated, and the legacy backups are destroyed within six months of go-live.
 
 ## Considered Options
 
@@ -13,7 +13,7 @@ The shop's ethos is "once a member, always a member", so every Member migrates w
   - write down its legitimate interest in a short legitimate interests assessment
   - name that interest and the indefinite retention in the privacy notice
   - honour objections and erasure requests.
-- No erase or export feature is built. In 26 years the shop has never had a request. If one arrives, it is handled by hand within the one-month legal deadline: the Member's profile and notes are removed, and their Rentals become anonymous per-Title counts. Revisit this once Members can log in.
+- No erase or export feature is built. In 26 years the shop has never had a request. If one arrives, it is handled by hand within the one-month legal deadline. Staff answer a request for a copy from the Member's page, which shows everything the database holds about them. A developer erases a Member once nothing is Out and their Balance is zero, deleting their details, notes, Rentals and Balance entries: the All-time rental counts already hold their Rentals, and past Takings lose their payments. Revisit this once Members can log in.
 - Debts older than six years migrate as part of the balance, even though they can no longer be enforced.
 - Free-text notes about Members are the riskiest data kept indefinitely. They stay disclosable in a subject access request.
 - See the local research note on UK GDPR member data retention for the underlying rules.
