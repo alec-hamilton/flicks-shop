@@ -28,7 +28,7 @@ export const Route = createFileRoute("/privacy")({
 const { email } = contactDetails;
 
 /** When the notice's text last changed: change it whenever the text does. */
-const lastUpdated = "3 November 2026";
+const lastUpdated = "4 November 2026";
 
 function PrivacyPage() {
 	return (
@@ -57,10 +57,13 @@ function PrivacyPage() {
 				</Section>
 				<Section heading="What we keep, and why">
 					<p>
-						For each thing we keep, the law asks us to say our lawful basis:
-						what allows us to use it.
+						We do the things below under our contract with you for your
+						membership, payments, bookings, the Supporters Club and vouchers;
+						because the law requires it for keeping payments for our accounts;
+						and in our legitimate interests, for the reasons each gives, for
+						everything else.
 					</p>
-					<Purpose heading="Your membership" basis="contract">
+					<Purpose heading="Your membership">
 						When you join, we record your name, address, phone numbers and email
 						address, the day you joined and whether you’re a student. Then we
 						record each film you rent, when it went out and came back, your
@@ -68,60 +71,42 @@ function PrivacyPage() {
 						payment and charge on it, and any special rental price we’ve agreed
 						with you. We need these to run your membership and your rentals.
 					</Purpose>
-					<Purpose
-						heading="Keeping you as a member"
-						basis="legitimate interests"
-					>
+					<Purpose heading="Keeping you as a member">
 						Our ethos is “once a member, always a member”. We keep your details,
 						your rentals and your balance after you stop renting, however long
 						it’s been, so that when you come back you still have your member
 						number, your history and your balance. You can object to this, and
 						we’ll treat it as a request to erase you (see Your rights, below).
 					</Purpose>
-					<Purpose
-						heading="Notes about you"
-						basis="legitimate interests, to run the counter"
-					>
+					<Purpose heading="Notes about you">
 						Our staff sometimes write a note about a member to help at the
 						counter, such as a film to put aside for you. You can ask to see
 						them.
 					</Purpose>
-					<Purpose
-						heading="Money owed and films not returned"
-						basis="legitimate interests, and our legal claims"
-					>
+					<Purpose heading="Money owed and films not returned">
 						If you owe us money, or haven’t brought a film back, we use your
 						details to get it back.
 					</Purpose>
-					<Purpose
-						heading="Payments"
-						basis="contract, and keeping them for our accounts is a legal obligation"
-					>
+					<Purpose heading="Payments">
 						We record each payment you make, in the shop or by topping up
 						online. When you top up online, the payment service keeps your card
 						details: we see only your name, email address and the amount.
 					</Purpose>
-					<Purpose
-						heading="Cinemas, packages, the Supporters Club and vouchers"
-						basis="contract"
-					>
+					<Purpose heading="Cinemas, packages, the Supporters Club and vouchers">
 						When you book a cinema or a package, join the Supporters Club or buy
 						a voucher, we use what you give us to provide it. You don’t need to
 						be a member.
 					</Purpose>
-					<Purpose
-						heading="Emails, messages and calls"
-						basis="legitimate interests"
-					>
+					<Purpose heading="Emails, messages and calls">
 						When you email, message or phone us, we use what you send to answer
 						you.
 					</Purpose>
-					<Purpose heading="Feedback" basis="legitimate interests">
+					<Purpose heading="Feedback">
 						Our feedback form, linked at the bottom of each page, asks for your
 						email address, but you don’t have to give it: we use it only to
 						reply to you. We use your feedback to improve the website.
 					</Purpose>
-					<Purpose heading="Backups" basis="legitimate interests">
+					<Purpose heading="Backups">
 						Each night we take a copy of our records, so that we can get them
 						back if they’re ever lost.
 					</Purpose>
@@ -275,21 +260,18 @@ function Section({
 	);
 }
 
-/** One thing the shop keeps: what and why, then its lawful basis. */
+/** One thing the shop keeps: what, and why. */
 function Purpose({
 	heading,
-	basis,
 	children,
 }: {
 	heading: string;
-	basis: string;
 	children: ReactNode;
 }) {
 	return (
 		<section>
 			<h3>{heading}</h3>
 			<p className="mt-2">{children}</p>
-			<p className="mt-2">Lawful basis: {basis}.</p>
 		</section>
 	);
 }
