@@ -2,9 +2,9 @@ import { z } from "zod";
 
 /**
  * The checks the Title form makes when Staff save, and the server makes again when it saves. Every
- * detail but the TMDB match is needed, adding a Title or editing one, so the gaps in imported
- * Titles close as Staff edit them. The catalogue's schema still allows them, as the legacy data
- * can't fill them.
+ * detail but the alternative title, the alternative spellings and the TMDB match is needed, adding
+ * a Title or editing one, so the gaps in imported Titles close as Staff edit them. The catalogue's
+ * schema still allows them, as the legacy data can't fill them.
  */
 
 /** Why a Title number is refused. */
@@ -17,6 +17,41 @@ export const titleNumber = z
 
 /** A Title's name. */
 export const titleName = z.string().trim().min(1, "Type the Title's name.");
+
+/**
+ * A detail Staff may leave blank: as typed, without spaces at either end, or null for none if
+ * nothing else is typed.
+ */
+const optionalText = z
+	.string()
+	.trim()
+	.nullable()
+	.transform((text) => text || null);
+
+/**
+ * A Title's alternative title: another name it's known by, in its original language or in another
+ * country, or null for none.
+ */
+const alternativeTitle = optionalText;
+
+/**
+ * A Title's alternative spellings: other ways of writing its name, misspellings among them, that
+ * searches find it by, separated by commas. Null for none.
+ */
+const alternativeSpellings = optionalText;
+
+/**
+ * Alternative spellings on one line, as the Title form's box shows them: each line break, with any
+ * spaces and commas around it, becomes a comma and a space. The old system kept some on several
+ * lines, which a one-line box would otherwise run together.
+ */
+export function alternativeSpellingsOnOneLine(spellings: string): string {
+	return spellings
+		.split(/\r\n|\r|\n/)
+		.map((line) => line.replace(/^[\s,]+|[\s,]+$/g, ""))
+		.filter((line) => line !== "")
+		.join(", ");
+}
 
 /** Why a year made is refused: the schema allows any real film's. */
 export const yearMadeProblem =
@@ -110,6 +145,8 @@ export const countryCodes = z
 /** A Title's details, as the Title form has Staff type them, adding a Title or editing one. */
 export const titleDetails = z.object({
 	name: titleName,
+	alternativeTitle,
+	alternativeSpellings,
 	yearMade,
 	certificationCode,
 	rating: starRating,

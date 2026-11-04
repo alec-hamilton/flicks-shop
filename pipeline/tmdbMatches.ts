@@ -49,7 +49,7 @@ export interface TmdbMatch {
   titleNumber: number;
   /** Facts about the Title as it was searched for, as the file has them. */
   name: string;
-  secondTitle: string;
+  alternativeTitle: string;
   yearMade: string;
   status: TmdbMatchStatus;
   /**
@@ -64,7 +64,7 @@ export interface TmdbMatch {
 const columns = [
   "Title number",
   "Name",
-  "Second title",
+  "Alternative title",
   "Year made",
   "Status",
   "Media type",
@@ -75,7 +75,7 @@ const columns = [
 ];
 
 /** The facts about each Title: for people, and checked by nobody. */
-export const tmdbMatchFacts = ["Name", "Second title", "Year made"];
+export const tmdbMatchFacts = ["Name", "Alternative title", "Year made"];
 
 /** The columns the file must have. */
 export const tmdbMatchColumns = columns.filter(
@@ -126,7 +126,7 @@ export function formatTmdbMatches(matches: TmdbMatch[]): string {
       .map((m) => [
         String(m.titleNumber),
         m.name,
-        m.secondTitle,
+        m.alternativeTitle,
         m.yearMade,
         m.status,
         m.tmdb?.media_type ?? "",

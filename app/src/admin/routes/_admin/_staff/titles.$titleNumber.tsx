@@ -324,15 +324,15 @@ function CreditsLine({ credits }: { credits: RoleCredits[] }) {
 }
 
 /**
- * The Title's details Staff look at less often, on one line: its second title and other Languages
- * when it has them, its TMDB match, and when it was added.
+ * The Title's details Staff look at less often, on one line: its alternative title and other
+ * Languages when it has them, its TMDB match, and when it was added.
  */
 function Particulars({ title }: { title: TitlePageData }) {
 	const parts: { key: string; part: ReactNode }[] = [];
-	if (title.secondTitle) {
+	if (title.alternativeTitle) {
 		parts.push({
-			key: "secondTitle",
-			part: `Second title: ${title.secondTitle}`,
+			key: "alternativeTitle",
+			part: `Alternative title: ${title.alternativeTitle}`,
 		});
 	}
 	if (title.otherLanguages.length > 0) {

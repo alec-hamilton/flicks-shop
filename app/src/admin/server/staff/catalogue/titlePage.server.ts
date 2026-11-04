@@ -12,7 +12,8 @@ export type TitlePage = {
 	name: string;
 	/** Its name as lists sort it. */
 	sortTitle: string | null;
-	secondTitle: string | null;
+	/** Another name it's known by, or null for none. */
+	alternativeTitle: string | null;
 	yearMade: number | null;
 	certification: Choice | null;
 	/** Its star rating, 1 to 5, or null if it has none. */
@@ -26,7 +27,11 @@ export type TitlePage = {
 	categories: CategoryChoice[];
 	/** The Countries it was made in, by description. */
 	countries: Choice[];
-	keywords: string | null;
+	/**
+	 * Other ways of writing its name that searches find it by, or null for none. Only the Title form
+	 * shows them, since they include misspellings.
+	 */
+	alternativeSpellings: string | null;
 	/** The day Staff added it in Bristol, as YYYY-MM-DD, or null for an imported Title. */
 	addedDate: string | null;
 	/** The film or series it is on TMDB, or null if it has no TMDB match. */
@@ -62,13 +67,13 @@ export async function titlePage(
 			"title.title_number",
 			"title.name",
 			"title.sort_title",
-			"title.second_title",
+			"title.alternative_title",
 			"title.year_made",
 			"title.certification_code",
 			"certification.description as certification_description",
 			"title.rating",
 			"title.description",
-			"title.keywords",
+			"title.alternative_spellings",
 			dayInBristolOf("title.added_at").as("added_date"),
 			"title.tmdb_media_type",
 			"title.tmdb_id",
@@ -105,7 +110,7 @@ export async function titlePage(
 		titleNumber: title.title_number,
 		name: title.name,
 		sortTitle: title.sort_title,
-		secondTitle: title.second_title,
+		alternativeTitle: title.alternative_title,
 		yearMade: title.year_made,
 		certification: title.certification_code
 			? {
@@ -136,7 +141,7 @@ export async function titlePage(
 				.orderBy("country.code")
 				.execute()
 		).map(choiceFrom),
-		keywords: title.keywords,
+		alternativeSpellings: title.alternative_spellings,
 		addedDate: title.added_date,
 		tmdbMatch:
 			title.tmdb_media_type !== null && title.tmdb_id !== null

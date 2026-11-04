@@ -93,10 +93,10 @@ function Opening({ title }: { title: Title }) {
 							</>
 						) : null}
 					</h1>
-					{title.secondTitle ? (
+					{title.alternativeTitle ? (
 						<p className="mt-2">
 							Also known as{" "}
-							<span className="uppercase">{title.secondTitle}</span>
+							<span className="uppercase">{title.alternativeTitle}</span>
 						</p>
 					) : null}
 				</header>

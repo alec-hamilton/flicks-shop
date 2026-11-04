@@ -411,7 +411,7 @@ function ReturnCopy() {
 const findTitleWording: Record<SearchMode, { label: string; example: string }> =
 	{
 		title: {
-			label: "Title number, name or keywords",
+			label: "Title number or name",
 			example: "e.g. 20345 or brief encounter",
 		},
 		person: { label: "Person's name", example: "e.g. celia johnson" },

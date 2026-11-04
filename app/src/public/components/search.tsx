@@ -83,9 +83,9 @@ function SearchBox() {
 											{title.name}
 											{title.yearMade ? ` (${title.yearMade})` : null}
 										</span>
-										{title.secondTitle ? (
+										{title.alternativeTitle ? (
 											<span className="block text-sm uppercase">
-												{title.secondTitle}
+												{title.alternativeTitle}
 											</span>
 										) : null}
 									</ResultItem>

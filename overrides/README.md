@@ -96,10 +96,10 @@ records nothing, and the run names its file and row. A later list can change a d
   after its year made. A Title with no year made is never automatic. An automatic row names the
   match by Media type (`movie` or `tv`, as TMDB has it) and TMDB ID, with its poster path and
   original language, and so does a confirmed row unless the reviewer said none of the candidates
-  is the Title. Candidates holds, as JSON, what an uncertain Title could be. Name, Second title
-  and Year made are what was searched with. The seeder never searches again for a Title with a
-  row, so delete a row to have the next run search for it. Each row must name a Title legacy
-  has; one the catalogue leaves out decides nothing. A confirmed row for a Title merged into
+  is the Title. Candidates holds, as JSON, what an uncertain Title could be. Name, Alternative
+  title and Year made are what was searched with. The seeder never searches again for a Title
+  with a row, so delete a row to have the next run search for it. Each row must name a Title
+  legacy has; one the catalogue leaves out decides nothing. A confirmed row for a Title merged into
   another is invalid, so the reviewer's decision can move to the surviving Title; the seeder's
   rows for it decide nothing. `transform` gives each Title its TMDB film or series and poster
   from the first of: a confirmed row; a poster salvaged from the website; an automatic row. A

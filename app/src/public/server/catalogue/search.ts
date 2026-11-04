@@ -21,7 +21,7 @@ export type CatalogueSearch = {
 export type FoundTitle = {
 	titleNumber: number;
 	name: string;
-	secondTitle: string | null;
+	alternativeTitle: string | null;
 	yearMade: number | null;
 };
 
@@ -34,24 +34,49 @@ const mostFound = 5;
 /** How alike a name and a search must be, by trigram similarity, for it to find the name. */
 const leastSimilarity = 0.3;
 
-/** A Title's name and second title as the search compares them, and as their indexes have them. */
-const titleName = titleColumns.fn<string>("lower", ["title.name"]);
-const titleSecondTitle = titleColumns.fn<string | null>("lower", [
-	"title.second_title",
-]);
+/**
+ * A name a search compares, lower-cased, as its index has it, and whether it holds several, as a
+ * Title's alternative spellings do. One that does is compared by its run of whole words most alike
+ * to the search, so each of its names counts as much as a name on its own would.
+ */
+type SearchedName = { name: Expression<string | null>; holdsSeveral: boolean };
+
+/** What a search finds a Title by: its name, its alternative title and its alternative spellings. */
+const titleNames: SearchedName[] = [
+	{
+		name: titleColumns.fn<string>("lower", ["title.name"]),
+		holdsSeveral: false,
+	},
+	{
+		name: titleColumns.fn<string | null>("lower", ["title.alternative_title"]),
+		holdsSeveral: false,
+	},
+	{
+		name: titleColumns.fn<string | null>("lower", [
+			"title.alternative_spellings",
+		]),
+		holdsSeveral: true,
+	},
+];
 
 /**
  * A Person's name as the search compares it, and as its index has it: as the website writes it,
  * forenames then surname, lower-cased. Written out, as a parameter for the space or the empty
  * names would keep the query from matching the index.
  */
-const personSearchName = sql<string>`lower(coalesce(${sql.ref("person.forenames")}, '') || ' ' || coalesce(${sql.ref("person.surname")}, ''))`;
+const personSearchName: SearchedName = {
+	name: sql<string>`lower(coalesce(${sql.ref("person.forenames")}, '') || ' ' || coalesce(${sql.ref("person.surname")}, ''))`,
+	holdsSeveral: false,
+};
 
 /**
- * The publicly visible Titles that a search finds by their name or second title, and the People
- * credited on them that it finds by their name: those alike enough to it, by trigram similarity, so
- * a small misspelling still finds them, and those with it in them. Those with it in them first,
- * then the rest, the most alike first in each, as many of each as a search lists.
+ * The publicly visible Titles that a search finds by their name, alternative title or alternative
+ * spellings, and the People credited on them that it finds by their name: those alike enough to
+ * it, by trigram similarity, so a small misspelling still finds them, and those with it in them.
+ * Those with it in them first, then the rest, the most alike first in each, as many of each as a
+ * search lists. A Title's alternative spellings count as several names, each as alike as the most
+ * alike of them. A Title found comes with its name and alternative title, never its alternative
+ * spellings, which include misspellings.
  *
  * Each is found among a few nearest the search rather than by comparing it with every name, read
  * from the names' trigram indexes in order of trigram distance, so each walk stops at the last it
@@ -86,38 +111,35 @@ export async function searchCatalogue(
 		.select([
 			"title.title_number",
 			"title.name",
-			"title.second_title",
+			"title.alternative_title",
 			"title.year_made",
 		])
 		.where(
 			"title.title_number",
 			"in",
-			nearest(db, visibleTitles, titleName, query).union(
-				nearest(db, visibleTitles, titleSecondTitle, query),
-			),
+			titleNames
+				.map((searched) => nearest(db, visibleTitles, searched, query))
+				.reduce((walks, walk) => walks.union(walk)),
 		)
 		.where((eb) =>
-			eb.or([
-				searchFinds(titleName, query),
-				searchFinds(titleSecondTitle, query),
-			]),
+			eb.or(titleNames.map((searched) => searchFinds(searched, query))),
 		)
-		// Those with the search in them first, by how alike it is to the name or second title it's in,
-		// the more alike if both. Then the rest, by the more alike of the two the search finds.
+		// Those with the search in them first, by how alike it is to the most alike of the three it's
+		// in. Then the rest, by the most alike of the three the search finds.
 		.orderBy(
 			(eb) =>
-				eb.fn("greatest", [
-					containingSimilarity(titleName, query),
-					containingSimilarity(titleSecondTitle, query),
-				]),
+				eb.fn(
+					"greatest",
+					titleNames.map((searched) => containingSimilarity(searched, query)),
+				),
 			(order) => order.desc().nullsLast(),
 		)
 		.orderBy(
 			(eb) =>
-				eb.fn("greatest", [
-					foundSimilarity(titleName, query),
-					foundSimilarity(titleSecondTitle, query),
-				]),
+				eb.fn(
+					"greatest",
+					titleNames.map((searched) => foundSimilarity(searched, query)),
+				),
 			"desc",
 		)
 		.orderBy("title.title_number")
@@ -132,7 +154,7 @@ export async function searchCatalogue(
 			nearest(db, creditedPeople, personSearchName, query),
 		)
 		.where(searchFinds(personSearchName, query))
-		.orderBy(contains(personSearchName, query), "desc")
+		.orderBy(contains(personSearchName.name, query), "desc")
 		.orderBy(trigramSimilarity(personSearchName, query), "desc")
 		.orderBy("person.id")
 		.limit(mostFound)
@@ -141,7 +163,7 @@ export async function searchCatalogue(
 		titles: titles.map((title) => ({
 			titleNumber: title.title_number,
 			name: title.name,
-			secondTitle: title.second_title,
+			alternativeTitle: title.alternative_title,
 			yearMade: title.year_made,
 		})),
 		people: people.map((person) => ({
@@ -152,14 +174,14 @@ export async function searchCatalogue(
 }
 
 /**
- * The rows nearest a search by `name`, read from its trigram index in order of trigram distance,
- * so each walk stops at the last it needs: as many as a search lists of all `rows` with a name,
- * and of those with the search in it.
+ * The rows nearest a search by a name of theirs, read from its trigram index in order of trigram
+ * distance, so each walk stops at the last it needs: as many as a search lists of all `rows` with
+ * the name, and of those with the search in it.
  */
 function nearest<TB extends keyof DB, O>(
 	db: CatalogueDatabase,
 	rows: SelectQueryBuilder<DB, TB, O>,
-	name: Expression<string | null>,
+	searched: SearchedName,
 	query: string,
 ) {
 	// Each walk its own derived table, as Kysely writes a union without brackets, which would leave
@@ -168,13 +190,13 @@ function nearest<TB extends keyof DB, O>(
 		db
 			.selectFrom(
 				rows
-					.orderBy(trigramDistance(name, query))
+					.orderBy(trigramDistance(searched, query))
 					.limit(mostFound)
 					.as("nearest"),
 			)
 			.selectAll();
-	const named = rows.where(name, "is not", null);
-	return walk(named).union(walk(named.where(contains(name, query))));
+	const named = rows.where(searched.name, "is not", null);
+	return walk(named).union(walk(named.where(contains(searched.name, query))));
 }
 
 /**
@@ -193,60 +215,67 @@ function publiclyVisible(titleNumber: Expression<number>): Expression<SqlBool> {
 	);
 }
 
-/** Whether a search finds a name, lower-cased: they're alike enough, or it has the search in it. */
+/** Whether a search finds a name: they're alike enough, or it has the search in it. */
 function searchFinds(
-	name: Expression<string | null>,
+	searched: SearchedName,
 	query: string,
 ): Expression<SqlBool> {
 	const eb = expressionBuilder();
 	return eb.or([
-		eb(trigramSimilarity(name, query), ">=", leastSimilarity),
-		contains(name, query),
+		eb(trigramSimilarity(searched, query), ">=", leastSimilarity),
+		contains(searched.name, query),
 	]);
 }
 
-/** How alike a name, lower-cased, is to a search when it has the search in it, or null when not. */
+/** How alike a name is to a search when it has the search in it, or null when not. */
 function containingSimilarity(
-	name: Expression<string | null>,
+	searched: SearchedName,
 	query: string,
 ): Expression<number | null> {
 	return expressionBuilder()
 		.case()
-		.when(contains(name, query))
-		.then(trigramSimilarity(name, query))
+		.when(contains(searched.name, query))
+		.then(trigramSimilarity(searched, query))
 		.end();
 }
 
-/** How alike a name, lower-cased, is to a search when the search finds it, or null when it doesn't. */
+/** How alike a name is to a search when the search finds it, or null when it doesn't. */
 function foundSimilarity(
-	name: Expression<string | null>,
+	searched: SearchedName,
 	query: string,
 ): Expression<number | null> {
 	return expressionBuilder()
 		.case()
-		.when(searchFinds(name, query))
-		.then(trigramSimilarity(name, query))
+		.when(searchFinds(searched, query))
+		.then(trigramSimilarity(searched, query))
 		.end();
-}
-
-/** How alike a name, lower-cased, is to a search, by trigram similarity: from 0 to 1. */
-function trigramSimilarity(
-	name: Expression<string | null>,
-	query: string,
-): Expression<number> {
-	const eb = expressionBuilder();
-	return eb.fn<number>("extensions.similarity", [name, eb.val(query)]);
 }
 
 /**
- * How far a name, lower-cased, is from a search, by trigram distance, one less its similarity: a
- * trigram index on the name gives names in this order.
+ * How alike a name is to a search, by trigram similarity, from 0 to 1. One holding several names is
+ * as alike as its run of whole words most alike to the search, by strict word similarity.
  */
-function trigramDistance(
-	name: Expression<string | null>,
+function trigramSimilarity(
+	{ name, holdsSeveral }: SearchedName,
 	query: string,
 ): Expression<number> {
-	return sql<number>`${name} operator(extensions.<->) ${query}`;
+	const eb = expressionBuilder();
+	return holdsSeveral
+		? eb.fn<number>("extensions.strict_word_similarity", [eb.val(query), name])
+		: eb.fn<number>("extensions.similarity", [name, eb.val(query)]);
+}
+
+/**
+ * How far a name is from a search, by trigram distance, one less its similarity: a trigram index on
+ * the name gives names in this order.
+ */
+function trigramDistance(
+	{ name, holdsSeveral }: SearchedName,
+	query: string,
+): Expression<number> {
+	return holdsSeveral
+		? sql<number>`${name} operator(extensions.<->>>) ${query}`
+		: sql<number>`${name} operator(extensions.<->) ${query}`;
 }
 
 /** Whether a name, lower-cased, has a search in it, taken literally, wildcards and all. */

@@ -36,7 +36,7 @@ export const junkLookingTitles: ReviewList = {
   facts: [
     "Title number",
     "Name",
-    "Second title",
+    "Alternative title",
     "Looks like junk because",
     "Copies",
     "Copies not Retired",
@@ -57,7 +57,7 @@ export const possibleDuplicateTitles: ReviewList = {
   facts: [
     "Title number",
     "Name",
-    "Second title",
+    "Alternative title",
     "Year made",
     "Same name and year as",
     "Formats",
@@ -130,7 +130,7 @@ export const uncertainTmdbMatches: ReviewList = {
   name: "uncertain-tmdb-matches",
   title: "Uncertain TMDB matches",
   audience: "staff",
-  facts: ["Title number", "Name", "Second title", "Year made", "Candidates"],
+  facts: ["Title number", "Name", "Alternative title", "Year made", "Candidates"],
 };
 
 /**

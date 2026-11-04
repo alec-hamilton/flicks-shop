@@ -8,7 +8,7 @@ describe("a Title's page", () => {
 		const title = await shop.title({
 			title_number: 1234,
 			name: "The Third Man",
-			second_title: "Der dritte Mann",
+			alternative_title: "Der dritte Mann",
 			year_made: 1949,
 			certification_code: "PG",
 			rating: 5,
@@ -26,7 +26,7 @@ describe("a Title's page", () => {
 			title: expect.objectContaining({
 				titleNumber: 1234,
 				name: "The Third Man",
-				secondTitle: "Der dritte Mann",
+				alternativeTitle: "Der dritte Mann",
 				yearMade: 1949,
 				certificate: "PG",
 				starRating: 5,
@@ -35,6 +35,22 @@ describe("a Title's page", () => {
 				allTimeRentalCount: 412,
 			}),
 		});
+	});
+
+	test("never gives its alternative spellings", async () => {
+		const shop = await testShop();
+		const title = await shop.title({
+			title_number: 1234,
+			alternative_spellings: "3rd man",
+		});
+		await shop.copy({ title });
+
+		const page = await shop.callAsVisitor(() =>
+			titlePage({ data: { titleNumber: 1234 } }),
+		);
+
+		expect(page).not.toBeNull();
+		expect(JSON.stringify(page)).not.toContain("3rd man");
 	});
 
 	test("shows the Categories it's in, in order, the Languages it's spoken in, main first, and the Countries it was made in", async () => {

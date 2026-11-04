@@ -11,8 +11,8 @@ export type CatalogueSearch = {
 	/** Whether Staff search for Titles or for People. */
 	by: SearchMode;
 	/**
-	 * A Title number, or words of a Title's name or keywords, or of a Person's names when searching
-	 * by Person, as typed but trimmed: "" for none.
+	 * A Title number, or words of a Title's name, alternative title or alternative spellings, or of a
+	 * Person's names when searching by Person, as typed but trimmed: "" for none.
 	 */
 	words: string;
 	/**

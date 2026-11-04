@@ -54,15 +54,15 @@ import type {
 } from "#/admin/server/staff/catalogueSearch.server";
 
 /**
- * The catalogue search: the Titles a Title number or words of their names or keywords find, or
- * that a Person is credited on, or with nothing typed the filters keep, a row for each of their
- * Releases the filters keep, with its Copies, so Staff can answer a customer and add the Copies
- * they pick to the visit without opening a Title, sorted by clicking a column header. Or the
- * People words of their names find, to pick the one whose Titles to list. The search is in the
- * address, as the find row, the filters and the headers open it, so a reload, a bookmark and Back
- * from a Title's page bring back its results in their order. Words that find one Title open it,
- * and words that find one Person list their Titles. Or open a Copy by its Copy label, or add a
- * Title.
+ * The catalogue search: the Titles a Title number or words of their names, alternative titles or
+ * alternative spellings find, or that a Person is credited on, or with nothing typed the filters
+ * keep, a row for each of their Releases the filters keep, with its Copies, so Staff can answer a
+ * customer and add the Copies they pick to the visit without opening a Title, sorted by clicking a
+ * column header. Or the People words of their names find, to pick the one whose Titles to list.
+ * The search is in the address, as the find row, the filters and the headers open it, so a reload,
+ * a bookmark and Back from a Title's page bring back its results in their order. Words that find
+ * one Title open it, and words that find one Person list their Titles. Or open a Copy by its Copy
+ * label, or add a Title.
  */
 export const Route = createFileRoute("/_admin/_staff/titles/")({
 	validateSearch: (search: Record<string, unknown>) =>

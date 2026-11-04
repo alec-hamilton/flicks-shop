@@ -81,20 +81,37 @@ describe("finding Titles", () => {
 	});
 
 	test.each([
-		["a word of its keywords", "three", "3 Iron", "three iron"],
-		["part of a word of its keywords", "thre", "3 Iron", "three iron"],
-		["words from its name and its keywords", "iron three", "3 Iron", "three"],
-		["its keywords in capitals", "THREE", "3 Iron", "three iron"],
+		["a word of its alternative spellings", "three", "3 Iron", "three iron"],
 		[
-			"its keywords without their accents",
+			"part of a word of its alternative spellings",
+			"thre",
+			"3 Iron",
+			"three iron",
+		],
+		[
+			"words from its name and its alternative spellings",
+			"iron three",
+			"3 Iron",
+			"three",
+		],
+		["its alternative spellings in capitals", "THREE", "3 Iron", "three iron"],
+		[
+			"its alternative spellings without their accents",
 			"reporter",
 			"The Passenger",
 			"professione: reportér",
 		],
-	])("by %s opens the one Title it matches", async (_, words, name, keywords) => {
+	])("by %s opens the one Title it matches", async (_, words, name, alternativeSpellings) => {
 		const shop = await testShop();
-		await shop.title({ title_number: 21237, name, keywords });
-		await shop.title({ name: "Made-Up Film", keywords: "made up" });
+		await shop.title({
+			title_number: 21237,
+			name,
+			alternative_spellings: alternativeSpellings,
+		});
+		await shop.title({
+			name: "Made-Up Film",
+			alternative_spellings: "made up",
+		});
 
 		const found = await shop.call(() => searchTitles({ data: { words } }));
 
@@ -102,17 +119,85 @@ describe("finding Titles", () => {
 	});
 
 	test.each([
-		["a word neither its name nor its keywords has", "the third woman"],
+		[
+			"words of its alternative title",
+			"the ref",
+			"Hostile Hostages",
+			"The Ref",
+		],
+		[
+			"part of a word of its alternative title",
+			"dritt",
+			"The Third Man",
+			"Der dritte Mann",
+		],
+		[
+			"words from its name and its alternative title",
+			"third dritte",
+			"The Third Man",
+			"Der dritte Mann",
+		],
+		[
+			"its alternative title in capitals",
+			"DER DRITTE MANN",
+			"The Third Man",
+			"Der dritte Mann",
+		],
+		[
+			"its alternative title without its accents",
+			"troisieme",
+			"The Third Man",
+			"Le Troisième Homme",
+		],
+	])("by %s opens the one Title it matches", async (_, words, name, alternativeTitle) => {
+		const shop = await testShop();
+		await shop.title({
+			title_number: 21237,
+			name,
+			alternative_title: alternativeTitle,
+		});
+		await shop.title({ name: "Made-Up Film", alternative_title: "Made Up" });
+
+		const found = await shop.call(() => searchTitles({ data: { words } }));
+
+		expect(found).toEqual({ found: "one", titleNumber: 21237 });
+	});
+
+	test("by words from its name, its alternative title and its alternative spellings opens the one Title they match", async () => {
+		const shop = await testShop();
+		await shop.title({
+			title_number: 21237,
+			name: "The Third Man",
+			alternative_title: "Der dritte Mann",
+			alternative_spellings: "3rd man",
+		});
+		await shop.title({ name: "Made-Up Film" });
+
+		const found = await shop.call(() =>
+			searchTitles({ data: { words: "3rd dritte third" } }),
+		);
+
+		expect(found).toEqual({ found: "one", titleNumber: 21237 });
+	});
+
+	test.each([
+		[
+			"a word neither its name nor its alternative spellings has",
+			"the third woman",
+		],
 		["its words run together", "thirdman"],
 		["a wildcard its name doesn't have", "third_man"],
-		["a word split between its name and its keywords", "manvienna"],
+		[
+			"a word split between its name and its alternative spellings",
+			"manvienna",
+		],
 		["nothing", " "],
 	])("by %s finds none", async (_, words) => {
 		const shop = await testShop();
 		await shop.title({
 			title_number: 21237,
 			name: "The Third Man",
-			keywords: "vienna",
+			alternative_spellings: "vienna",
 		});
 
 		const found = await shop.call(() => searchTitles({ data: { words } }));

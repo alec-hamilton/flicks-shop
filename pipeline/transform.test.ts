@@ -148,10 +148,10 @@ describe("transform", () => {
         {
           title_number: 200512714,
           name: "THE THIRD MAN",
-          second_title: "DER DRITTE MANN",
+          alternative_title: "DER DRITTE MANN",
           sort_title: "THIRD MAN, THE",
           description: "Holly Martins arrives in post-war Vienna.",
-          keywords: "noir vienna",
+          alternative_spellings: "noir vienna",
           certification_code: "PG",
           year_made: 1949,
           rating: 5,
@@ -329,7 +329,7 @@ describe("transform", () => {
       ]);
       expect(reviewLists[duplicateList]).toEqual(
         [
-          "﻿Title number,Name,Second title,Year made,Same name and year as,Formats,Copies not Retired,Default,Decision",
+          "﻿Title number,Name,Alternative title,Year made,Same name and year as,Formats,Copies not Retired,Default,Decision",
           "5678,BRIEF ENCOUNTER,,,5679,DVD,0,Keep both,",
           "5679,Brief Encounter,,,5678,,0,Keep both,",
           "1234,THE THIRD MAN,,1949,1235,DVD,1,Keep both,",
@@ -1060,7 +1060,7 @@ describe("transform", () => {
         ]);
         expect(reviewLists[junkList]).toEqual(
           [
-            "﻿Title number,Name,Second title,Looks like junk because,Copies,Copies not Retired,Copy labels,Default,Decision",
+            "﻿Title number,Name,Alternative title,Looks like junk because,Copies,Copies not Retired,Copy labels,Default,Decision",
             "5163,tc,BONUS FEATURES,Name is on the junk-name list,2,1,5163-XA 5163-XB,Keep,",
             "",
           ].join("\n")
@@ -1208,7 +1208,7 @@ describe("transform", () => {
           ])
         );
         const saved = [
-          "﻿Title number,Name,Second title,Looks like junk because,Copies,Copies not Retired,Copy labels,Default,Decision",
+          "﻿Title number,Name,Alternative title,Looks like junk because,Copies,Copies not Retired,Copy labels,Default,Decision",
           '15432,"TC, ""THE"" TEST",,"Name is on the\r\njunk-name list",1,0,15432-A,Keep,',
           "5163,tc,BONUS FEATURES,Name is on the junk-name list,1,0,5163-XA,Keep, drop ",
           "",

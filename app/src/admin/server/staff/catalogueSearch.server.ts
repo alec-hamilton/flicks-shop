@@ -27,7 +27,10 @@ import { personName } from "./tmdbLookup.server";
 
 /** What a Title search searches for, narrowed by the filters, and how its rows are sorted. */
 export type TitleSearch =
-	/** A Title number, or words of a Title's name or keywords, or none, for the filters alone. */
+	/**
+	 * A Title number, or words of a Title's name, alternative title or alternative spellings, or
+	 * none, for the filters alone.
+	 */
 	(
 		| { words: string }
 		/** A Person's Titles: those they're credited on. */
@@ -98,10 +101,10 @@ export type RowCopy =
 const mostListed = 500;
 
 /**
- * Finds the Titles a search names, as `titlesSearched` matches them, keywords and all, or that a
- * Person is credited on, or with no words but a filter every Title, and lists a row for each of
- * their Releases the filters keep, or for a Title with none, unless words found just one Title.
- * With no words and no filter, it finds none.
+ * Finds the Titles a search names, as `titlesSearched` matches them, by alternative title and
+ * alternative spellings too, or that a Person is credited on, or with no words but a filter every
+ * Title, and lists a row for each of their Releases the filters keep, or for a Title with none,
+ * unless words found just one Title. With no words and no filter, it finds none.
  */
 export async function searchTitles(
 	db: ShopStaffDatabase,
@@ -119,7 +122,7 @@ export async function searchTitles(
 	const matched = await titlesSearched(
 		search.words,
 		(matching) => matchingRows(db, matching, search),
-		{ keywords: true },
+		{ alternativeTitleAndSpellings: true },
 	);
 	const [first] = matched;
 	if (!first) {

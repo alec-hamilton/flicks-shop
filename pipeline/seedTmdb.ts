@@ -41,7 +41,7 @@ import {
 export interface CatalogueTitle {
   titleNumber: number;
   name: string;
-  secondTitle: string | null;
+  alternativeTitle: string | null;
   yearMade: number | null;
 }
 
@@ -50,7 +50,7 @@ export async function catalogueTitles(
   client: ClientBase
 ): Promise<CatalogueTitle[]> {
   const { rows } = await client.query(
-    `select title_number as "titleNumber", name, second_title as "secondTitle",
+    `select title_number as "titleNumber", name, alternative_title as "alternativeTitle",
             year_made as "yearMade"
        from public.title
       order by title_number`
@@ -198,12 +198,12 @@ function startedBy(series: TmdbCandidate, title: CatalogueTitle): boolean {
   );
 }
 
-/** What to search for a Title by: its name, then its second title if that is different. */
+/** What to search for a Title by: its name, then its alternative title if that is different. */
 function queries(title: CatalogueTitle): string[] {
   const name = searchable(title.name);
-  const secondTitle = title.secondTitle && searchable(title.secondTitle);
-  return secondTitle && normalised(secondTitle) !== normalised(name)
-    ? [name, secondTitle]
+  const alternativeTitle = title.alternativeTitle && searchable(title.alternativeTitle);
+  return alternativeTitle && normalised(alternativeTitle) !== normalised(name)
+    ? [name, alternativeTitle]
     : [name];
 }
 
@@ -465,11 +465,11 @@ function decided(match: TmdbMatch, { candidate }: TmdbDecision): TmdbMatch {
 /** A Title's facts, as the TMDB override file keeps them. */
 function facts(
   title: CatalogueTitle
-): Pick<TmdbMatch, "titleNumber" | "name" | "secondTitle" | "yearMade"> {
+): Pick<TmdbMatch, "titleNumber" | "name" | "alternativeTitle" | "yearMade"> {
   return {
     titleNumber: title.titleNumber,
     name: title.name,
-    secondTitle: title.secondTitle ?? "",
+    alternativeTitle: title.alternativeTitle ?? "",
     yearMade: title.yearMade === null ? "" : String(title.yearMade),
   };
 }
@@ -486,7 +486,7 @@ async function writeUncertainList(
       facts: {
         "Title number": m.titleNumber,
         Name: m.name,
-        "Second title": m.secondTitle,
+        "Alternative title": m.alternativeTitle,
         "Year made": m.yearMade,
         Candidates: m.candidates.map(describeCandidate).join("\n"),
       },

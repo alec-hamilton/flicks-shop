@@ -200,6 +200,8 @@ describe("adding a Title", () => {
 				data: {
 					titleNumber: 21237,
 					name: "The Third Man",
+					alternativeTitle: "Der dritte Mann",
+					alternativeSpellings: "3rd man\nthird mann",
 					yearMade: 1949,
 					certificationCode: "PG",
 					rating: 5,
@@ -219,7 +221,7 @@ describe("adding a Title", () => {
 			titleNumber: 21237,
 			name: "The Third Man",
 			sortTitle: "Third Man, The",
-			secondTitle: null,
+			alternativeTitle: "Der dritte Mann",
 			yearMade: 1949,
 			certification: { code: "PG", description: "Parental guidance" },
 			rating: 5,
@@ -235,7 +237,7 @@ describe("adding a Title", () => {
 				{ code: "AT", description: "Austria" },
 				{ code: "GB", description: "Britain" },
 			],
-			keywords: null,
+			alternativeSpellings: "3rd man\nthird mann",
 			addedDate: "2026-10-15",
 			tmdbMatch: null,
 			posterPath: null,
@@ -243,6 +245,49 @@ describe("adding a Title", () => {
 			releases: [],
 			featured: false,
 		});
+	});
+
+	test("saves its alternative title and spellings as typed, capitals and accents included, without spaces at either end", async () => {
+		const shop = await testShop();
+		await choices(shop);
+
+		await shop.call(() =>
+			addTitle({
+				data: {
+					...titleDetails,
+					titleNumber: 21237,
+					alternativeTitle: " Le Troisième Homme\n",
+					alternativeSpellings: " \n3rd man\n  third mann\n ",
+				},
+			}),
+		);
+
+		expect(
+			await shop.call(() => titlePage({ data: { titleNumber: 21237 } })),
+		).toMatchObject({
+			alternativeTitle: "Le Troisième Homme",
+			alternativeSpellings: "3rd man\n  third mann",
+		});
+	});
+
+	test("saves no alternative title or spellings for boxes left blank", async () => {
+		const shop = await testShop();
+		await choices(shop);
+
+		await shop.call(() =>
+			addTitle({
+				data: {
+					...titleDetails,
+					titleNumber: 21237,
+					alternativeTitle: "",
+					alternativeSpellings: " \n ",
+				},
+			}),
+		);
+
+		expect(
+			await shop.call(() => titlePage({ data: { titleNumber: 21237 } })),
+		).toMatchObject({ alternativeTitle: null, alternativeSpellings: null });
 	});
 
 	test("refuses a Title number another Title has, saving nothing", async () => {

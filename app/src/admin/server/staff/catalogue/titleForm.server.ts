@@ -257,11 +257,16 @@ function tmdbColumns(
 	};
 }
 
-/** A Title's details as its columns hold them: as typed, without spaces at either end. */
+/**
+ * A Title's details as its columns hold them: as typed, without spaces at either end, and none for
+ * an alternative title or spellings left blank, as the Title form's checks give them.
+ */
 function detailColumns(details: Omit<TitleDetails, "tmdbMatch">) {
 	const name = details.name.trim();
 	return {
 		name,
+		alternative_title: details.alternativeTitle,
+		alternative_spellings: details.alternativeSpellings,
 		sort_title: sortTitle(name),
 		year_made: details.yearMade,
 		certification_code: details.certificationCode,
@@ -280,8 +285,8 @@ export type TitleUpdated =
 
 /**
  * Changes the Title with this Title number as the Title form has it: everything but its Title
- * number, which never changes. Its sort title follows its name. Its second title, keywords and
- * other Languages, which aren't on the form, stay as they were.
+ * number, which never changes. Its sort title follows its name. Its other Languages, which aren't
+ * on the form, stay as they were.
  *
  * A new TMDB match gives it TMDB's poster, and TMDB's credits in place of the old match's, so
  * nothing changes if TMDB doesn't answer. With no match it has neither. A match that doesn't

@@ -26,7 +26,7 @@ describe("searching the catalogue", () => {
 		const title = await shop.title({
 			title_number: 1234,
 			name: "THE THIRD MAN",
-			second_title: "Der dritte Mann",
+			alternative_title: "Der dritte Mann",
 			year_made: 1949,
 		});
 		await shop.copy({ title });
@@ -40,7 +40,7 @@ describe("searching the catalogue", () => {
 				{
 					titleNumber: 1234,
 					name: "THE THIRD MAN",
-					secondTitle: "Der dritte Mann",
+					alternativeTitle: "Der dritte Mann",
 					yearMade: 1949,
 				},
 			],
@@ -58,19 +58,95 @@ describe("searching the catalogue", () => {
 		expect(await titlesFound(shop, "citizen kain")).toEqual([1001]);
 	});
 
-	test("finds a Title by its second title, or by part of either, however long", async () => {
+	test("finds a Title by its alternative title, or by part of either, however long", async () => {
 		const shop = await testShop();
 		await visibleTitles(shop, [
 			{ title_number: 1001, name: "THE MAN WHO SHOT LIBERTY VALANCE" },
 			{
 				title_number: 1002,
 				name: "THE THIRD MAN",
-				second_title: "Der dritte Mann",
+				alternative_title: "Der dritte Mann",
 			},
 		]);
 		expect(await titlesFound(shop, "liberty")).toEqual([1001]);
 		expect(await titlesFound(shop, "der dritte mann")).toEqual([1002]);
 		expect(await titlesFound(shop, "dritte")).toEqual([1002]);
+	});
+
+	test("finds a Title by its alternative spellings, by a small misspelling of them, or by part of them, however long", async () => {
+		const shop = await testShop();
+		await visibleTitles(shop, [
+			{
+				title_number: 1001,
+				name: "THE THIRTEENTH FLOOR",
+				alternative_spellings: "13th floor",
+			},
+			{
+				title_number: 1002,
+				name: "THE PASSENGER",
+				alternative_spellings:
+					"professione: reporter\nprofession reporter\nantonioni's passenger",
+			},
+		]);
+
+		expect(await titlesFound(shop, "13th floor")).toEqual([1001]);
+		expect(await titlesFound(shop, "13th flor")).toEqual([1001]);
+		expect(await titlesFound(shop, "antonioni")).toEqual([1002]);
+	});
+
+	test("finds a Title by a small misspelling of one of several alternative spellings, as alike as that one is", async () => {
+		const shop = await testShop();
+		await visibleTitles(shop, [
+			{
+				title_number: 1001,
+				name: "THE THIRTEENTH FLOOR",
+				alternative_spellings:
+					"13th floor, the 13 floor, thirteenth flr, xiii floor",
+			},
+			{ title_number: 1002, name: "THE 13TH FLOOR SHOW" },
+		]);
+
+		expect(await titlesFound(shop, "13th flor")).toEqual([1001, 1002]);
+	});
+
+	test("never gives a Title's alternative spellings, though it finds the Title by them", async () => {
+		const shop = await testShop();
+		await visibleTitles(shop, [
+			{
+				title_number: 1234,
+				name: "THE THIRD MAN",
+				alternative_title: "Der dritte Mann",
+				alternative_spellings: "3rd man",
+				year_made: 1949,
+			},
+		]);
+
+		expect(
+			await shop.callAsVisitor(() =>
+				searchCatalogue({ data: { query: "3rd man" } }),
+			),
+		).toEqual({
+			titles: [
+				{
+					titleNumber: 1234,
+					name: "THE THIRD MAN",
+					alternativeTitle: "Der dritte Mann",
+					yearMade: 1949,
+				},
+			],
+			people: [],
+		});
+	});
+
+	test("lists a Title found by its alternative spellings among those found by name, those with the search in them first, the most alike first in each", async () => {
+		const shop = await testShop();
+		await visibleTitles(shop, [
+			{ title_number: 1001, name: "CITIZEN KANE" },
+			{ title_number: 1002, name: "ZULU", alternative_spellings: "kane" },
+			{ title_number: 1003, name: "KANAL" },
+		]);
+
+		expect(await titlesFound(shop, "kane")).toEqual([1002, 1001, 1003]);
 	});
 
 	test("finds a Title with the search in it however many names without it are more alike", async () => {
@@ -125,7 +201,7 @@ describe("searching the catalogue", () => {
 		const retired = await shop.title({
 			title_number: 1004,
 			name: "CITIZEN",
-			second_title: "KANE",
+			alternative_title: "KANE",
 		});
 		await shop.copy({ title: retired, state: "retired" });
 

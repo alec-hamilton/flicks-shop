@@ -14,6 +14,14 @@ _Avoid_: Movie, film, game
 The shop's permanent number for a Title. It is part of every Copy label and of the Title's public web address. The shop never gives a Title a number that another Title, a Copy label or a Rental has ever carried, even if the old system has since dropped it.
 _Avoid_: Movie number, Flicks ID, TitleID, Title ID
 
+**Alternative title**:
+Another name a Title is known by: its name in its original language, or what it's called in another country, as Hostile Hostages is The Ref in the US. A Title has at most one, and searches find it by it as well as by its name.
+_Avoid_: Second title, Title 2, AKA
+
+**Alternative spellings**:
+Other ways of writing a Title's name, common misspellings among them, that Staff add so a search finds the Title by them, as 13th finds The Thirteenth Floor. Only Staff see them.
+_Avoid_: Keywords, pseudonyms
+
 **New Title**:
 A Title the shop adds as it comes out to rent. Staff decide which Titles are new: being just added doesn't make a Title new. Each takes the next free number in the new-Title run.
 _Avoid_: New release, new film

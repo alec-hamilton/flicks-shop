@@ -68,9 +68,9 @@ export function TitleFindRow({
 }
 
 /**
- * A Title number or words of a Title's name or keywords, or words of a Person's names, typed to
- * search the catalogue for, with two radio buttons beside them choosing which. With a filter
- * chosen, nothing typed lists the Titles the filters keep.
+ * A Title number or words of a Title's name, alternative title or alternative spellings, or words
+ * of a Person's names, typed to search the catalogue for, with two radio buttons beside them
+ * choosing which. With a filter chosen, nothing typed lists the Titles the filters keep.
  */
 function SearchTitles({
 	by,

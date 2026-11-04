@@ -341,10 +341,10 @@ export async function testShop(): Promise<TestShop> {
 					.values({
 						title_number: 20_000 + n,
 						name: `Made-Up Film ${n}`,
-						second_title: null,
+						alternative_title: null,
 						sort_title: null,
 						description: null,
-						keywords: null,
+						alternative_spellings: null,
 						certification_code: null,
 						year_made: 2001,
 						rating: null,

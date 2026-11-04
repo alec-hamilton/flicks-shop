@@ -381,16 +381,22 @@ export interface Title {
    * How many times the Title has been rented, on any Copy, since the shop's records began in 1997. A count only: it says nothing about who rented it.
    */
   all_time_rental_count: Generated<number>;
+  /**
+   * Other ways of writing its name, misspellings among them, that searches find it by. The website never shows them.
+   */
+  alternative_spellings: string | null;
+  /**
+   * Another name it is known by: its name in its original language, or in another country.
+   */
+  alternative_title: string | null;
   certification_code: string | null;
   /**
    * The shop's review text.
    */
   description: string | null;
-  keywords: string | null;
   last_shown_on_tv: Timestamp | null;
   name: string;
   rating: number | null;
-  second_title: string | null;
   /**
    * Its name as lists sort it, with a leading article moved to the end: The Third Man sorts as Third Man, The. The admin works it out from the name each time Staff save a Title.
    */
