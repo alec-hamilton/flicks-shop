@@ -5194,6 +5194,31 @@ describe("transform", () => {
       );
     });
 
+    it("should count a website title under a clashing Title number as dropped, even when the Title's automatic match has its poster", async () => {
+      // The website named it apart from the shop, so nothing of it is salvaged, though TMDB's
+      // match gives the Title the same poster.
+      await loadStagingFixture(db, withTitles, {
+        titles: [websiteTitle(5678, "LADYKILLERS", "/ladykillers.jpg")],
+      });
+
+      const { exitCode, report } = await runTransform({
+        [tmdbMatches]: file(["5678", "automatic", "movie", "5506", "/ladykillers.jpg", "en", ""]),
+      });
+
+      expect(exitCode).toBe(0);
+      expect(await tmdbOfTitles()).toContainEqual([5678, "movie", 5506, "/ladykillers.jpg"]);
+      expect(report.tables).toContainEqual({
+        source: "website.titles",
+        target: "public.title",
+        read: 1,
+        written: 0,
+        dropped: { "Title number is a different film in the shop": 1 },
+        rejected: {},
+        difference: 0,
+        balanced: true,
+      });
+    });
+
     // A reviewer's decision replaces the seeder's row for the Title, so it outranks an automatic
     // match by being the only row: two rows of one Title contradict each other.
     it("should rank a reviewer's decision above a poster salvaged from the website, even one saying none of the candidates is the Title", async () => {

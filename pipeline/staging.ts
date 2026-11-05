@@ -419,12 +419,17 @@ export const websiteTables: StagingTable[] = inSchema("website", [
   {
     // A website title carries its TMDB poster path to the Title of the same number, if that is
     // the same film. Its number is a used Title number if no Title has it, as old links carry it.
+    // One dropped as a different film isn't written, even where the Title's TMDB match happens to
+    // give it the same poster.
     name: "titles",
     source: "public.titles",
     target: "public.title",
     writtenIf: `exists (
       select 1 from public.title t
-       where t.title_number = s.id and t.tmdb_poster_path = ${trimmed("s.tmdb_image_path")})`,
+       where t.title_number = s.id and t.tmdb_poster_path = ${trimmed("s.tmdb_image_path")})
+      and not exists (
+      select 1 from pipeline.dropped_row d
+       where d.source_table = 'website.titles' and d.source_key = s.id::text)`,
     // Its name tells whether the Title of the same number is the same film. Dropped: image_url
     // (the OMDb image link), and the rest, the website's copy of the catalogue.
     columns: [
