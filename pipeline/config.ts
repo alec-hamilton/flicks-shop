@@ -27,16 +27,28 @@ export function catalogueDatabaseUrl(env: Environment): string {
   );
 }
 
+/** Hosts on this machine, as a URL's hostname gives them. */
+const localHosts = ["127.0.0.1", "localhost", "[::1]"];
+
 /**
- * The Supabase Postgres that `load` replaces the catalogue in. It has no default, so a load
- * only ever goes where `.env` says. During development, the local dev target in
- * `supabase/target` (`npm run target:start`).
+ * The Supabase Postgres that `load` replaces the catalogue in: the local dev target in
+ * `supabase/target` (`npm run target:start`). It has no default, so a load only ever goes where
+ * `.env` says, and it must be on this machine. Production was loaded once, at cutover on
+ * 5 November 2026, and from then holds the shop's only live data, which a load would replace.
  */
 export function supabaseDatabaseUrl(env: Environment): string {
   const url = env.SUPABASE_DATABASE_URL;
   if (!url) {
     throw new Error(
       "SUPABASE_DATABASE_URL is not set. It belongs in the untracked .env."
+    );
+  }
+  const { hostname } = new URL(url);
+  if (!localHosts.includes(hostname)) {
+    throw new Error(
+      `Not loading: SUPABASE_DATABASE_URL names ${hostname}, which isn't on this machine. ` +
+        "Production was loaded once, at cutover, and holds the shop's live data, so `load` " +
+        "only ever replaces the local dev target."
     );
   }
   return url;
