@@ -1,8 +1,7 @@
 /**
  * TMDB's API, as the TMDB lookup on the Title form uses it: searches of its films and TV series,
- * as the pipeline's seeder makes them, and a film's or series' details with its credits. Staff
- * code talks to TMDB only through `TmdbClient`, so tests can answer with recorded results. Only
- * server code holds the token.
+ * and a film's or series' details with its credits. Staff code talks to TMDB only through
+ * `TmdbClient`, so tests can answer with recorded results. Only server code holds the token.
  */
 
 /** A film as TMDB's film search lists it. */
@@ -143,8 +142,9 @@ export type TmdbSeriesDetails = {
 };
 
 /**
- * Each search finds the first page of what could be called `query`, made in `year` if given.
- * Every call throws `TmdbUnavailable` when TMDB doesn't answer.
+ * Each search finds the first page of what could be called `query`, made in `year` if given,
+ * whatever TMDB thinks of its content. Every call throws `TmdbUnavailable` when TMDB doesn't
+ * answer.
  */
 export type TmdbClient = {
 	searchFilms(query: string, year?: number): Promise<TmdbSearchPage<TmdbFilm>>;
@@ -170,6 +170,10 @@ const timeoutMs = 10_000;
  * TMDB's API over HTTP, with an API Read Access Token: TMDB_READ_ACCESS_TOKEN, a Worker secret,
  * or in `.dev.vars` in development. Names come in British English where TMDB has them, as the
  * shop names its Titles.
+ *
+ * Searches include adult results. Without them TMDB leaves out more than the films it marks
+ * adult: Frivolous Lola and Tokyo Decadence, not marked so, aren't found either. And it marks some
+ * films the shop stocks adult, such as The Private Afternoons of Pamela Mann.
  */
 export class TmdbHttpClient implements TmdbClient {
 	constructor(private readonly token: string | undefined) {}
@@ -177,7 +181,7 @@ export class TmdbHttpClient implements TmdbClient {
 	searchFilms(query: string, year?: number) {
 		return this.get<TmdbSearchPage<TmdbFilm>>("search/movie", {
 			query,
-			include_adult: "false",
+			include_adult: "true",
 			page: "1",
 			...(year === undefined ? {} : { year: String(year) }),
 		});
@@ -186,7 +190,7 @@ export class TmdbHttpClient implements TmdbClient {
 	searchTv(query: string, year?: number) {
 		return this.get<TmdbSearchPage<TmdbSeries>>("search/tv", {
 			query,
-			include_adult: "false",
+			include_adult: "true",
 			page: "1",
 			...(year === undefined ? {} : { first_air_date_year: String(year) }),
 		});
