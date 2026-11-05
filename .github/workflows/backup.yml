@@ -53,8 +53,8 @@ env:
   BUCKET: flicks-shop-backups
   # The public keys of the two age key pairs every Backup is encrypted to: either private key opens
   # it. Neither private key is ever in the repo or GitHub.
-  SHOP_KEY: REPLACE-WITH-THE-SHOPS-AGE-PUBLIC-KEY
-  DEVELOPER_KEY: REPLACE-WITH-THE-DEVELOPERS-AGE-PUBLIC-KEY
+  SHOP_KEY: age1pax9568nytjjuh6r2s9u2j7axjh5fun74eykt0gtzp7kz79syqts7pvlez
+  DEVELOPER_KEY: age1c7th49e93trq4a0wawphnqztjj0hzq3qcmardym09j7c7mr3dsssca2t6d
 
 jobs:
   backup:
