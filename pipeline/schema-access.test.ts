@@ -131,6 +131,12 @@ const shopStaffSchemas = ["public", memberSchema];
  */
 const undeletableByShopStaff = ["shop.member"];
 
+/** The nightly Backup's role, which the app never connects as (ADR-0013). */
+const backupReader = "backup_reader";
+
+/** The schemas a Backup holds: the catalogue, member data, and the migrations they're on. */
+const backupSchemas = ["public", memberSchema, "supabase_migrations"];
+
 /** The Supabase configs, each setting which schemas its Data API serves. */
 const supabaseConfigs = [
   "supabase/config.toml",
@@ -180,20 +186,37 @@ describe("database access", () => {
     await db.end();
   });
 
-  /** Runs a statement as a role and rolls it back. Returns the SQLSTATE it failed with, if any. */
-  async function attemptAs(role: string, sql: string): Promise<string | null> {
+  /**
+   * Runs a query as a role and rolls it back, after any statements given to run first as the
+   * migrations' user. Returns its rows.
+   */
+  async function rowsAs(
+    role: string,
+    sql: string,
+    first: string[] = []
+  ): Promise<Record<string, unknown>[]> {
     await db.query("begin");
     try {
+      for (const statement of first) {
+        await db.query(statement);
+      }
       // The migrations' user administers the roles they create but can only become one it has
       // joined. Named, since Supabase's Postgres crashes on joining as current_user.
       await db.query(`grant ${role} to ${migrator}`);
       await db.query(`set local role ${role}`);
-      await db.query(sql);
+      return (await db.query(sql)).rows;
+    } finally {
+      await db.query("rollback");
+    }
+  }
+
+  /** Runs a statement as a role and rolls it back. Returns the SQLSTATE it failed with, if any. */
+  async function attemptAs(role: string, sql: string): Promise<string | null> {
+    try {
+      await rowsAs(role, sql);
       return null;
     } catch (error) {
       return (error as DatabaseError).code ?? "unknown";
-    } finally {
-      await db.query("rollback");
     }
   }
 
@@ -264,14 +287,26 @@ describe("database access", () => {
     return rows;
   }
 
+  /** The privileges every role holds, as `privilegesOf` lists them: a new role's, granted nothing. */
+  async function privilegesOfEveryRole(): Promise<string[]> {
+    await db.query("begin");
+    try {
+      await db.query("create role granted_nothing");
+      return await privilegesOf("granted_nothing");
+    } finally {
+      await db.query("rollback");
+    }
+  }
+
   /**
    * Every privilege a role holds, directly or through the roles it has the privileges of, on
    * every relation, sequence, schema, function and database, Supabase's own included.
    */
   async function privilegesOf(role: string): Promise<string[]> {
     const { rows } = await db.query(
-      `select format('table %s %s', c.oid::regclass, privilege) as privilege
+      `select format('table %I.%I %s', n.nspname, c.relname, privilege) as privilege
          from pg_class c
+         join pg_namespace n on n.oid = c.relnamespace
         cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE',
                                 'REFERENCES', 'TRIGGER']) privilege
         where c.relkind in ('r', 'p', 'v', 'm', 'f')
@@ -279,8 +314,9 @@ describe("database access", () => {
                or privilege in ('SELECT', 'INSERT', 'UPDATE', 'REFERENCES')
                   and has_any_column_privilege($1, c.oid, privilege))
        union all
-       select format('sequence %s %s', c.oid::regclass, privilege)
+       select format('sequence %I.%I %s', n.nspname, c.relname, privilege)
          from pg_class c
+         join pg_namespace n on n.oid = c.relnamespace
         cross join unnest(array['USAGE', 'SELECT', 'UPDATE']) privilege
         where c.relkind = 'S' and has_sequence_privilege($1, c.oid, privilege)
        union all
@@ -486,6 +522,109 @@ describe("database access", () => {
       );
 
       expect(rows).toEqual([{ bypassesRowLevelSecurity: false }]);
+    });
+  });
+
+  describe(`the ${backupReader} role`, () => {
+    /** Every table and sequence in the schemas a Backup holds, which pg_dump reads. */
+    async function backedUp(): Promise<string[]> {
+      const { rows } = await db.query(
+        `select format('%I.%I', n.nspname, c.relname) as name
+           from pg_class c
+           join pg_namespace n on n.oid = c.relnamespace
+          where n.nspname = any ($1) and c.relkind in ('r', 'p', 'S')
+          order by 1`,
+        [backupSchemas]
+      );
+      return rows.map((r) => r.name);
+    }
+
+    // As pg_dump reads them: with row level security off, which fails a query it would filter.
+    // So a new table without the role's grant fails here.
+    it(`should read every table and sequence in ${backupSchemas.join(", ")} as pg_dump does`, async () => {
+      const relations = await backedUp();
+      const outcomes: Record<string, string | null> = {};
+      for (const relation of relations) {
+        outcomes[relation] = await attemptAs(
+          backupReader,
+          `set local row_security = off; select * from ${relation} limit 1`
+        );
+      }
+
+      expect(relations).toEqual(
+        expect.arrayContaining([
+          "public.title",
+          "shop.member",
+          "shop.staff_id_seq",
+          "supabase_migrations.schema_migrations",
+        ])
+      );
+      expect(outcomes).toEqual(
+        Object.fromEntries(relations.map((relation) => [relation, null]))
+      );
+    });
+
+    it(`should see the rows of the ${memberSchema} schema, despite row level security`, async () => {
+      const rows = await rowsAs(
+        backupReader,
+        "select name from shop.staff where email = 'backup@example.com'",
+        [`insert into shop.staff (email, name) values ('backup@example.com', 'Made-up Staff')`]
+      );
+
+      expect(rows).toEqual([{ name: "Made-up Staff" }]);
+    });
+
+    it.each(baseTables.filter((t) => backupSchemas.includes(t.split(".")[0])))(
+      "should not be able to write to %s",
+      async (table) => {
+        for (const sql of await writesTo(table)) {
+          expect([sql, await attemptAs(backupReader, sql)]).toEqual([
+            sql,
+            insufficientPrivilege,
+          ]);
+        }
+      }
+    );
+
+    it(`should hold no privilege but reading ${backupSchemas.join(", ")}, beyond what every role holds`, async () => {
+      const heldByEveryRole = await privilegesOfEveryRole();
+      const own = (await privilegesOf(backupReader)).filter(
+        (privilege) => !heldByEveryRole.includes(privilege)
+      );
+      const schemas = backupSchemas.join("|");
+      const reading = new RegExp(
+        `^(schema (${schemas}) USAGE|(table|sequence) (${schemas})\\.\\S+ SELECT)$`
+      );
+
+      expect(own.filter((privilege) => !reading.test(privilege))).toEqual([]);
+    });
+
+    it("should have the privileges of no other role", async () => {
+      expect(await rolesActingAs(backupReader)).toEqual([backupReader]);
+    });
+
+    // Bypassing row level security rather than having policies of its own, so shop's tables keep
+    // no policy but shop_staff's.
+    it("should sign in and bypass row level security, and be able to do nothing else a role can be given", async () => {
+      const { rows } = await db.query(
+        `select rolcanlogin as "signsIn", rolbypassrls as "bypassesRowLevelSecurity",
+                rolsuper as superuser, rolcreaterole as "createsRoles",
+                rolcreatedb as "createsDatabases", rolreplication as replicates
+           from pg_roles
+          where rolname = $1`,
+        [backupReader]
+      );
+
+      expect(rows).toEqual([
+        {
+          signsIn: true,
+          bypassesRowLevelSecurity: true,
+          superuser: false,
+          createsRoles: false,
+          createsDatabases: false,
+          replicates: false,
+        },
+      ]);
     });
   });
 

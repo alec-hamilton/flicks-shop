@@ -6,6 +6,7 @@ import type { Env, ServerContext } from "#/admin/server/context";
 import type { DB } from "#/admin/server/database.gen";
 import type { TmdbClient } from "#/admin/server/tmdb";
 import { accessToken, fakeAccess } from "./access";
+import { backupsBucket } from "./backups";
 import { type AppRole, databaseUrl, query, templateDatabase } from "./postgres";
 import { duringRequest, type VisitorContext } from "./request";
 import { fakeTmdb } from "./tmdb";
@@ -261,6 +262,7 @@ export async function testShop(): Promise<TestShop> {
 		},
 		CF_ACCESS_TEAM_DOMAIN: access.teamDomain,
 		CF_ACCESS_AUD: access.audience,
+		BACKUPS: backupsBucket([]),
 	};
 
 	let rows = 0;

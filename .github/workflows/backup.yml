@@ -1,0 +1,167 @@
+# The nightly Backup (ADR-0013), apart from the app's CI. Every night, or on Run workflow, it takes a
+# Backup of production's data, encrypts it, uploads it to the Backups bucket, and then proves it
+# restores. AGENTS.md's Backups section says how the rest fits together.
+#
+# - 02:17 UTC: the shop is shut, the admin's Monday 04:00 cron is clear, and the run is off the
+#   hour, where GitHub delays or drops scheduled runs.
+# - It reads production as backup_reader, which writes nothing, through Supabase's session-mode
+#   pooler: GitHub's runners have no IPv6, and the direct connection is IPv6-only. pg_dump blocks
+#   nobody, so Staff working late aren't affected.
+# - The dump is encrypted to two public keys before it leaves the runner, the shop's and the
+#   developer's, so neither GitHub nor Cloudflare can read a Backup, and no secret here decrypts
+#   one. The dump itself is never uploaded as an artifact or printed: GitHub holds member data
+#   only while the job runs.
+# - Every step runs with pipefail, so a failed dump or encryption fails the run rather than
+#   uploading something broken as if it were a Backup.
+# - Upload first, then check, so a failed check never costs a night's Backup. The check restores
+#   the dump before it was encrypted, so it never tests the keys: decrypt a real Backup with each
+#   key at setup, and whenever SHOP_KEY or DEVELOPER_KEY changes.
+# - The check builds its database from this checkout's migrations, main's on the nightly run. A
+#   migration reaches production before its PR merges, so a migration PR left open overnight fails
+#   that night's check, though its Backup is kept. Merge them promptly.
+# - A failed run emails whoever last edited the schedule.
+# - Repo secrets reach a run on any branch, as app.yml says. Accepted here too: backup_reader reads
+#   every Member but writes nothing, and the upload token can't lift the bucket's lock.
+name: Backup
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+# One at a time, and never cancelled mid-way.
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: read
+
+defaults:
+  run:
+    # Named, so GitHub runs each step with -e and -o pipefail.
+    shell: bash
+
+env:
+  # Supabase's Postgres image, the app's tests' own, from the repo's copy on GitHub's registry, as
+  # app.yml pulls it and for the same reason. Its pg_dump is at production's major version, 17,
+  # and the check's database is built on it. When app.yml's digest moves, this moves with it.
+  POSTGRES_COPY: ghcr.io/alec-hamilton/flicks-shop/supabase-postgres@sha256:5e52ca81790ae3aa1c2f8c20df41dd96404c8ab29632dddf113b881de785ee92
+  # The Backups bucket, in R2's EU jurisdiction, which locks each Backup for 30 days and deletes it
+  # at 31.
+  BUCKET: flicks-shop-backups
+  # The public keys of the two age key pairs every Backup is encrypted to: either private key opens
+  # it. Neither private key is ever in the repo or GitHub.
+  SHOP_KEY: age1pax9568nytjjuh6r2s9u2j7axjh5fun74eykt0gtzp7kz79syqts7pvlez
+  DEVELOPER_KEY: age1c7th49e93trq4a0wawphnqztjj0hzq3qcmardym09j7c7mr3dsssca2t6d
+
+jobs:
+  backup:
+    name: Take a Backup, and check it restores
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Pull Supabase's Postgres image from the repo's copy
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker pull --quiet "$POSTGRES_COPY"
+      - name: Install age
+        run: sudo apt-get update -qq && sudo apt-get install -qq --yes age
+      # The data of public, shop and supabase_migrations, the last saying which migrations the
+      # Backup was taken at, in pg_dump's custom format, then how many rows each table in public and
+      # shop holds, as backup_reader sees them. The pooler's certificate is checked against
+      # Supabase's root, beside the restore script.
+      - name: Take the Backup
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+        # The dump and the row counts sit in the runner's temporary folder while the job runs.
+        run: |
+          mkdir "$RUNNER_TEMP/backup"
+          echo "TAKEN_AT=$(date -u +%Y-%m-%dT%H-%M-%SZ)" >> "$GITHUB_ENV"
+          docker run --rm --env BACKUP_DATABASE_URL \
+            --env PGSSLMODE=verify-full --env PGSSLROOTCERT=/backups/supabase-root-2021-ca.crt \
+            --volume "$PWD/backups:/backups:ro" --volume "$RUNNER_TEMP/backup:/work" \
+            --entrypoint bash "$POSTGRES_COPY" -euo pipefail -c '
+              pg_dump --dbname="$BACKUP_DATABASE_URL" --data-only --format=custom \
+                --schema=public --schema=shop --schema=supabase_migrations --file=/work/backup.dump
+              psql --dbname="$BACKUP_DATABASE_URL" --no-psqlrc --no-align --tuples-only \
+                --file=/backups/row-counts.sql > /work/production-counts.txt'
+      - name: Encrypt the Backup
+        run: |
+          age --encrypt --recipient "$SHOP_KEY" --recipient "$DEVELOPER_KEY" \
+            --output "$RUNNER_TEMP/backup/backup.dump.age" "$RUNNER_TEMP/backup/backup.dump"
+      # Named by the UTC time it was taken, with a token that can only read and write objects in the
+      # bucket. R2 takes none of the checksums newer AWS CLIs send unasked.
+      - name: Upload the Backup
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+        run: |
+          aws s3 cp "$RUNNER_TEMP/backup/backup.dump.age" "s3://$BUCKET/$TAKEN_AT.dump.age" \
+            --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          echo "Uploaded $TAKEN_AT.dump.age"
+      - uses: supabase/setup-cli@v1
+        with:
+          # The pipeline's and the app's pin.
+          version: 2.98.2
+      # On the port supabase/config.toml gives the local database, so the CLI applies the
+      # migrations without TLS.
+      - name: Start a throwaway database on the migrations
+        run: |
+          docker run --detach --name check --env POSTGRES_PASSWORD=postgres \
+            --publish 127.0.0.1:54422:5432 \
+            --volume "$PWD/backups:/backups:ro" --volume "$RUNNER_TEMP/backup:/work:ro" "$POSTGRES_COPY"
+          for _ in $(seq 120); do
+            if docker exec check psql postgresql://postgres:postgres@127.0.0.1:5432/postgres \
+              --no-psqlrc --quiet --command "select 1" > /dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+          supabase migration up --db-url postgresql://postgres:postgres@127.0.0.1:54422/postgres
+      # The restore script's three paths, each followed by every table's row count against
+      # production's. The constraint triggers check the data as each restore commits.
+      - name: Check the Backup restores
+        run: |
+          database=postgresql://postgres:postgres@127.0.0.1:5432/postgres
+          restore() {
+            docker exec check /backups/restore.sh "$@" /work/backup.dump "$database"
+          }
+          compare_row_counts() {
+            docker exec check psql --dbname="$database" --no-psqlrc --no-align --tuples-only \
+              --file=/backups/row-counts.sql > "$RUNNER_TEMP/backup/restored-counts.txt"
+            if ! diff "$RUNNER_TEMP/backup/production-counts.txt" "$RUNNER_TEMP/backup/restored-counts.txt"; then
+              echo "::error::The restored Backup's row counts differ from production's"
+              exit 1
+            fi
+          }
+
+          echo "Restoring into the empty database"
+          restore
+          compare_row_counts
+
+          echo "Restoring again without replacing, which must refuse"
+          status=0
+          restore || status=$?
+          if [ "$status" -ne 3 ]; then
+            echo "::error::Without --replace, the restore script exited $status rather than refusing"
+            exit 1
+          fi
+          compare_row_counts
+
+          echo "Restoring again, replacing"
+          restore --replace
+          compare_row_counts
+      - name: Remove the dump from the runner
+        if: always()
+        run: |
+          docker rm --force check > /dev/null 2>&1 || true
+          rm -rf "$RUNNER_TEMP/backup"

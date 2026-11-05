@@ -9,8 +9,10 @@
 #   red PR can still merge. It then leaves production on its last good deploy.
 # - The pipeline's tests stay out: they are deleted with the pipeline at cutover (ADR-0007), and
 #   agents run them locally until then.
-# - CI holds no credential for production's database and never migrates it, since any such
-#   credential reads every Member (ADR-0004). AGENTS.md says how a migration reaches production.
+# - This workflow uses no credential for production's database and never migrates it, since any
+#   such credential reads every Member (ADR-0004). AGENTS.md says how a migration reaches
+#   production. The nightly Backup, backup.yml, holds the one there is, backup_reader's, which
+#   writes nothing (ADR-0013).
 # - Checks and deploy share one job, so main deploys the build it checked, and each run bills
 #   one job against the free plan's 2,000 minutes a month.
 # - Repo secrets reach a run on any branch, which GitHub Free can't limit to main on a private
@@ -66,7 +68,7 @@ jobs:
       # and gives it the name the tests use, so they pull nothing. When the Supabase CLI pin moves
       # to a new image, copy that one into the same package with `docker buildx imagetools create
       # --prefer-index=false`, signed in to ghcr.io with a token that can write packages, and pull
-      # its digest here.
+      # its digest here and in backup.yml, whose check runs the same image.
       - name: Pull the tests' Postgres image from the repo's copy
         env:
           GITHUB_TOKEN: ${{ github.token }}

@@ -1,6 +1,7 @@
 import type { Balance } from "#/admin/lib/balance";
 import { kindOf, type Period } from "#/admin/lib/period";
 import type { ReleaseTerms } from "#/admin/lib/releaseTerms";
+import { daysAfter } from "#/admin/server/staff/days";
 import {
 	formatDay,
 	formatDays,
@@ -14,6 +15,23 @@ export {
 	formatPence,
 	formatShortDay,
 } from "#/shared/format";
+
+/**
+ * A time on a day, both in Bristol, as the status bar shows it: 02:19 today, 02:19 yesterday, or
+ * 02:19 on 13 Oct 2026, by `today`, the shop's day, as YYYY-MM-DD.
+ */
+export function formatTimeOnDay(
+	at: { date: string; time: string },
+	today: string,
+): string {
+	if (at.date === today) {
+		return `${at.time} today`;
+	}
+	if (at.date === daysAfter(today, -1)) {
+		return `${at.time} yesterday`;
+	}
+	return `${at.time} on ${formatShortDay(at.date)}`;
+}
 
 /** A Release's terms as Staff read them: £3.00 for 7 days, then £1.00 a day overdue. */
 export function formatTerms(terms: ReleaseTerms): string {
