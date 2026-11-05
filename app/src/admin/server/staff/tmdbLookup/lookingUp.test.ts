@@ -105,6 +105,38 @@ describe("looking a Title up on TMDB", () => {
 		});
 	});
 
+	test("lists films TMDB marks adult, as the shop stocks some", async () => {
+		const shop = await testShop();
+		const tmdb = fakeTmdb({
+			films: {
+				"The Private Afternoons of Pamela Mann in 1974": [
+					tmdbFilm({
+						id: 4774,
+						title: "The Private Afternoons of Pamela Mann",
+						release_date: "1974-01-01",
+						adult: true,
+					}),
+				],
+			},
+		});
+
+		const found = await shop.call(
+			() =>
+				searchTmdb({
+					data: {
+						name: "The Private Afternoons of Pamela Mann",
+						yearMade: 1974,
+					},
+				}),
+			{ tmdb },
+		);
+
+		expect(found).toMatchObject({
+			answered: true,
+			candidates: [{ tmdbMatch: { mediaType: "movie", tmdbId: 4774 } }],
+		});
+	});
+
 	test.each([
 		["no Language has", "ja"],
 		["several Languages have", "zh"],
