@@ -25,6 +25,9 @@
 !/app/
 !/.github/
 
+# What the nightly Backups are restored and checked with (ADR-0013).
+!/backups/
+
 # Belt and braces, in case anything slips into an allowlisted path.
 .env
 .env.*
@@ -32,6 +35,9 @@
 .dev.vars.*
 .wrangler/
 *.bak
+# A Backup downloaded, or decrypted.
+*.age
+*.dump
 node_modules/
 runs/
 member-overrides/

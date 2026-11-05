@@ -14,6 +14,18 @@ export function dayInBristolOf(column: string): RawBuilder<string | null> {
 	>`(${sql.ref(column)} at time zone 'Europe/London')::date`;
 }
 
+const bristolTime = new Intl.DateTimeFormat("en-GB", {
+	timeZone: "Europe/London",
+	hour: "2-digit",
+	minute: "2-digit",
+	hourCycle: "h23",
+});
+
+/** The time of day it is in Bristol at a moment, as HH:MM on the 24-hour clock. */
+export function timeInBristol(at: Date): string {
+	return bristolTime.format(at);
+}
+
 /** The time of day a column's moment falls at in Bristol, as HH:MM on the 24-hour clock. */
 export function timeInBristolOf(column: string): RawBuilder<string> {
 	return sql<string>`to_char(${sql.ref(column)} at time zone 'Europe/London', 'HH24:MI')`;

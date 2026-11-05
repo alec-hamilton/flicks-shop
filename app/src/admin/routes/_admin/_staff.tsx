@@ -32,10 +32,13 @@ import cdFileIcon from "#/admin/icons/file_cd.png";
 import homeIcon from "#/admin/icons/home.png";
 import magnifyingGlassIcon from "#/admin/icons/magnifying_glass.png";
 import mediaPlayerIcon from "#/admin/icons/media_player.png";
+import smallWarningIcon from "#/admin/icons/msg_warning_small.png";
 import searchFileIcon from "#/admin/icons/search_file.png";
 import worldIcon from "#/admin/icons/world.png";
-import { memberNameAndNumber } from "#/admin/lib/format";
+import { formatTimeOnDay, memberNameAndNumber } from "#/admin/lib/format";
 import { holdsAnything } from "#/admin/lib/visit";
+import { backupStatus } from "#/admin/server/staff/backups";
+import type { BackupStatus } from "#/admin/server/staff/backups.server";
 import { currentStaff } from "#/admin/server/staff/currentStaff";
 import { listCounts } from "#/admin/server/staff/lists";
 import { isStaffRefusal } from "#/admin/server/staff/refusal";
@@ -56,22 +59,28 @@ export const Route = createFileRoute("/_admin/_staff")({
 			throw error;
 		}
 	},
-	// Loaded again on every move between pages, so the counts follow what Staff just did.
+	// Loaded again on every move between pages, so the counts follow what Staff just did, and the
+	// status bar a Backup that lands while the admin is open.
 	loader: async () => {
-		try {
-			return { counts: await listCounts() };
-		} catch (error) {
-			// The nav goes without its counts rather than the page failing for want of them.
-			console.error(error);
-			return { counts: null };
-		}
+		// Each goes without rather than the page failing for want of it: the nav without its counts,
+		// the status bar with its warning.
+		const orNone = <T,>(loading: Promise<T>) =>
+			loading.catch((error: unknown) => {
+				console.error(error);
+				return null;
+			});
+		const [counts, backups] = await Promise.all([
+			orNone(listCounts()),
+			orNone(backupStatus()),
+		]);
+		return { counts, backups };
 	},
 	component: StaffLayout,
 });
 
 function StaffLayout() {
 	const { staff } = Route.useRouteContext();
-	const { counts } = Route.useLoaderData();
+	const { counts, backups } = Route.useLoaderData();
 	const { pathname } = useLocation();
 	const under = (...paths: string[]) =>
 		paths.some((path) => pathname === path || pathname.startsWith(`${path}/`));
@@ -188,11 +197,36 @@ function StaffLayout() {
 					<StatusBarPanel className="flex-1">
 						Signed in as {staff.name}
 					</StatusBarPanel>
+					<BackupPanel backups={backups} />
 					<OpenVisitPanel />
 				</StatusBar>
 			</Window>
 			<Toaster position="bottom-right" closeButton />
 		</OpenVisitProvider>
+	);
+}
+
+/**
+ * When the last Backup was taken, or, when one is overdue, there's none or the admin can't tell,
+ * a warning to tell the developer.
+ */
+function BackupPanel({ backups }: { backups: BackupStatus | null }) {
+	if (backups?.newest && !backups.overdue) {
+		return (
+			// Whole, as who's signed in can be cut short instead.
+			<StatusBarPanel className="shrink-0">
+				Last Backup: {formatTimeOnDay(backups.newest, backups.today)}
+			</StatusBarPanel>
+		);
+	}
+	return (
+		<StatusBarPanel className="shrink-0 gap-1">
+			<Icon src={smallWarningIcon} />
+			{backups?.newest
+				? `No Backup since ${formatTimeOnDay(backups.newest, backups.today)}`
+				: "No recent Backup"}
+			: tell the developer
+		</StatusBarPanel>
 	);
 }
 

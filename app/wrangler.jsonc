@@ -22,6 +22,16 @@
 			"id": "871734800fa74b22ae98dcae0a687642"
 		}
 	],
+	// The Backups bucket (ADR-0013), made by hand in R2's EU jurisdiction before the first deploy
+	// that binds to it. The status bar lists it for the last Backup's time. In development it's
+	// Wrangler's local bucket, which is empty, so the status bar warns.
+	"r2_buckets": [
+		{
+			"binding": "BACKUPS",
+			"bucket_name": "flicks-shop-backups",
+			"jurisdiction": "eu"
+		}
+	],
 	// The admin's Access application, whose tokens the staffFn middleware checks. app/.dev.vars
 	// blanks both, so the dev server, with no Access in front, signs in locally.
 	"vars": {
