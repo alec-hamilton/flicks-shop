@@ -1,10 +1,7 @@
 # The app's CI. On a PR that touches the app or a migration it runs the app's checks. On a merge
 # to main that touches the app, or Run workflow on main, it runs them again and, only if they
-# pass, deploys the admin's Worker to production.
+# pass, deploys both Workers, the admin's and the public website's (ADR-0011), to production.
 #
-# - The public website's Worker (ADR-0011) is checked but not built or deployed until it has an
-#   address, at the DNS switch after cutover, since nothing could reach it. Its build and deploy
-#   lines below are commented out until then.
 # - Main reruns the checks because GitHub's free plan can't require them on a private repo, so a
 #   red PR can still merge. It then leaves production on its last good deploy.
 # - The pipeline's tests stay out: they are deleted with the pipeline at cutover (ADR-0007), and
@@ -84,9 +81,9 @@ jobs:
       # Builds the public website's, which prerenders its static pages and robots.txt by running
       # the built Worker. Wrangler won't start that without a connection string for its Hyperdrive
       # binding, though none of them reads the catalogue, so it gets one that leads nowhere.
-      # - run: npx vite build --config vite.public.config.ts
-      #   env:
-      #     CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_CATALOGUE_DB: postgresql://unused:unused@127.0.0.1:1/unused
+      - run: npx vite build --config vite.public.config.ts
+        env:
+          CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_CATALOGUE_DB: postgresql://unused:unused@127.0.0.1:1/unused
       - name: Check no step changed a file
         run: |
           changes=$(git status --porcelain)
@@ -106,4 +103,4 @@ jobs:
         run: |
           message="${GITHUB_SHA::7} $(git log -1 --format=%s | cut -c1-90)"
           npx wrangler deploy --config dist/admin/server/wrangler.json --tag "${GITHUB_SHA::7}" --message "$message"
-          # npx wrangler deploy --config dist/public/server/wrangler.json --tag "${GITHUB_SHA::7}" --message "$message"
+          npx wrangler deploy --config dist/public/server/wrangler.json --tag "${GITHUB_SHA::7}" --message "$message"
