@@ -41,6 +41,8 @@ The Member's page in the admin shows everything the database holds about them: t
 - **Gift Up:** vouchers they bought.
 - **The shop's email and WhatsApp:** their messages.
 
+The Staff notes on the counter aren't on the Member's page, as each is about the shop rather than one Member: add any that name them.
+
 Leave other people's details out of the copy, such as another Member named in a note or someone else in an email thread.
 
 Give it to them the way they asked: by email to the address on their Member record, by post to their address, or in the shop. If they ask for it in a form a computer can read, copy the Member's page into a spreadsheet instead.
@@ -86,6 +88,10 @@ It refuses, and erases nothing, if they have a Copy Out or a Balance that isn't 
 Titles' All-time rental counts are stored, not counted from Rentals, so they keep the Member's Rentals. Past Takings fall by the Member's Payments, which is expected, not a bug.
 
 Run it on the dev target, `postgresql://postgres:postgres@127.0.0.1:54522/postgres`, only against a Member you made up for the purpose: the dev target holds real Members. Its output, like all dev target query output, stays out of git, issues and PRs.
+
+### Staff notes
+
+The statements don't touch the Staff notes on the counter, which aren't linked to any Member. Staff delete any that names them, from the counter.
 
 ### Records in other services
 

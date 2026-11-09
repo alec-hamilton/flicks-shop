@@ -372,6 +372,25 @@ export interface ShopStaff {
   name: string | null;
 }
 
+export interface ShopStaffNote {
+  /**
+   * When Staff wrote it.
+   */
+  created_at: Timestamp;
+  /**
+   * When Staff last edited it, if ever.
+   */
+  edited_at: Timestamp | null;
+  /**
+   * The internal key. Not shown to Staff.
+   */
+  id: Generated<number>;
+  /**
+   * As Staff wrote it, or last edited it, initials included. No earlier wording is kept.
+   */
+  text: string;
+}
+
 export interface Title {
   /**
    * When Staff added the Title in the admin. Null for a Title imported from the old system.
@@ -494,6 +513,7 @@ export interface DB {
   "shop.note": ShopNote;
   "shop.rental": ShopRental;
   "shop.staff": ShopStaff;
+  "shop.staff_note": ShopStaffNote;
   title: Title;
   title_category: TitleCategory;
   title_country: TitleCountry;

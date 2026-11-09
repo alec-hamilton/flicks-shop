@@ -83,6 +83,8 @@ const expectedAccess: Record<string, "read" | "none"> = {
   "shop.rental": "none",
   // Who may use the admin, which reaches it from server code (ADR-0005).
   "shop.staff": "none",
+  // Notes Staff leave each other, which can name a Member.
+  "shop.staff_note": "none",
   "website.featured": "none",
   "website.languages": "none",
   "website.news": "none",

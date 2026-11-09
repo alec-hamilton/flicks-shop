@@ -200,6 +200,11 @@ export type TestShop = {
 		fields?: Partial<Insertable<DB["shop.staff"]>>,
 	): Promise<void>;
 	/**
+	 * Adds a Staff note, with made-up text unless given some, written at `testNow` unless given
+	 * another time.
+	 */
+	staffNote(fields?: Partial<Insertable<DB["shop.staff_note"]>>): Promise<void>;
+	/**
 	 * Adds a News item, with made-up text and no button unless given them, created on 1 Oct 2026
 	 * unless given another time.
 	 */
@@ -654,6 +659,17 @@ export async function testShop(): Promise<TestShop> {
 			await db
 				.insertInto("shop.staff")
 				.values({ email, name: null, active: true, ...fields })
+				.execute();
+		},
+
+		async staffNote(fields = {}) {
+			await db
+				.insertInto("shop.staff_note")
+				.values({
+					text: `Made-up Staff note ${next()}`,
+					created_at: testNow,
+					...fields,
+				})
 				.execute();
 		},
 
