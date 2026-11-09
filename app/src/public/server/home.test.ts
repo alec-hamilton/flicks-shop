@@ -119,8 +119,10 @@ describe("the home page's Featured Titles", () => {
 			year_made: 1949,
 			rating: 5,
 			tmdb_poster_path: "/third-man.jpg",
+			running_time_minutes: 104,
 		});
-		await shop.copy({ title, terms: { running_time_minutes: 104 } });
+		// Its DVD, as the old system recorded it, which plays 4% fast.
+		await shop.copy({ title, terms: { running_time_minutes: 100 } });
 		await shop.featuredTitle(title);
 
 		const { featuredTitles } = await shop.callAsVisitor(() => homePage());
@@ -156,8 +158,10 @@ describe("the home page's New to rent", () => {
 			year_made: 1949,
 			rating: 5,
 			tmdb_poster_path: "/third-man.jpg",
+			running_time_minutes: 104,
 		});
-		await shop.copy({ title, terms: { running_time_minutes: 104 } });
+		// Its DVD, as the old system recorded it, which plays 4% fast.
+		await shop.copy({ title, terms: { running_time_minutes: 100 } });
 
 		const { newToRent } = await shop.callAsVisitor(() => homePage());
 

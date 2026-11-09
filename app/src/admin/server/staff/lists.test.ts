@@ -688,15 +688,12 @@ describe("the catalogue spreadsheet", () => {
 				name: "Imaginary Picture",
 				year_made: 1987,
 				certification_code: "UC",
+				running_time_minutes: 104,
 			},
 			{ mainLanguage: "EN", otherLanguages: ["FR"], countries: ["GB"] },
 		);
 		await shop.format("BR", "Blu-Ray");
-		await shop.copy({
-			title,
-			format: "BR",
-			terms: { running_time_minutes: 104 },
-		});
+		await shop.copy({ title, format: "BR" });
 
 		const spreadsheet = await shop.call(() => catalogueSpreadsheet());
 
@@ -707,28 +704,34 @@ describe("the catalogue spreadsheet", () => {
 		});
 	});
 
-	test("gives each Release its own running time, and a Title's Countries by name in one value, as its page lists them", async () => {
+	test("gives each of a Title's Releases the Title's running time, not the Release's own, and its Countries by name in one value, as its page lists them", async () => {
 		const shop = await testShop();
 		await shop.country("GB", "Britain");
 		await shop.country("JP", "Japan");
 		await shop.country("FR", "France");
 		const title = await shop.title(
-			{ title_number: 21001, name: "Imaginary Picture", year_made: 1987 },
+			{
+				title_number: 21001,
+				name: "Imaginary Picture",
+				year_made: 1987,
+				running_time_minutes: 104,
+			},
 			{ countries: ["JP", "GB", "FR"] },
 		);
-		await shop.copy({ title, terms: { running_time_minutes: 101 } });
+		// As the old system recorded them: the DVD's plays 4% fast.
+		await shop.copy({ title, terms: { running_time_minutes: 100 } });
 		await shop.format("BR", "Blu-Ray");
 		await shop.copy({
 			title,
 			format: "BR",
-			terms: { running_time_minutes: 104 },
+			terms: { running_time_minutes: 106 },
 		});
 
 		const rows = await spreadsheetRows(shop);
 
 		expect(rows).toEqual([
 			'21001,Imaginary Picture,1987,Blu-Ray,104,,,"Britain, France, Japan"',
-			'21001,Imaginary Picture,1987,DVD,101,,,"Britain, France, Japan"',
+			'21001,Imaginary Picture,1987,DVD,104,,,"Britain, France, Japan"',
 		]);
 	});
 

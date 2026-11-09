@@ -38,6 +38,7 @@ function AddTitle() {
 					certificationCode: null,
 					rating: null,
 					review: "",
+					runningTimeMinutes: null,
 					mainLanguageCode: null,
 					categoryIds: [],
 					countryCodes: [],

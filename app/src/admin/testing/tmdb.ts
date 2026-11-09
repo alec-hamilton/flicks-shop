@@ -61,8 +61,8 @@ export function tmdbSeries(
 }
 
 /**
- * A film's details, made in no country, crediting no one and released nowhere unless given origin
- * countries, credits and releases.
+ * A film's details, made in no country, crediting no one, released nowhere and with no running
+ * time unless given origin countries, credits, releases and a `runtime`.
  */
 export function tmdbFilmDetails(
 	row: Partial<TmdbFilmDetails> & {
@@ -76,6 +76,7 @@ export function tmdbFilmDetails(
 		overview: "",
 		poster_path: `/poster-${row.id}.jpg`,
 		origin_country: [],
+		runtime: 0,
 		credits: { cast: [], crew: [] },
 		release_dates: { results: [] },
 		...row,

@@ -5,7 +5,7 @@ import {
 	lastBatch,
 } from "../../lib/browse";
 import type { CatalogueDatabase } from "../connection";
-import { bySortTitle, titleColumns } from "./names";
+import { bySortTitle } from "./names";
 
 /** Browse's results, as far as the batches shown, and what a visitor can filter them by. */
 export type BrowsePage = {
@@ -34,24 +34,9 @@ export type BrowsedTitle = {
 	posterPath: string | null;
 	/** 1 to 5 stars. */
 	starRating: number | null;
-	/**
-	 * How long it runs: the shortest running time of its Releases a visitor can rent, or null when
-	 * none has one.
-	 */
+	/** How long it runs, in minutes, or null when it has no running time. */
 	runningTimeMinutes: number | null;
 };
-
-/**
- * A Title's shortest running time of its Releases a visitor can rent, or null when none has one,
- * for queries that select from `title`.
- */
-const runningTimeMinutes = titleColumns
-	.selectFrom("release_stock")
-	.innerJoin("release", "release.id", "release_stock.release_id")
-	.select((eb) => eb.fn.min("release.running_time_minutes").as("minutes"))
-	// On a column of the view's grouping, so it reads only this Title's Copies.
-	.whereRef("release_stock.title_number", "=", "title.title_number")
-	.as("running_time_minutes");
 
 /** What lists of Titles select for each, for queries that select from `title`. */
 export const browsedTitleColumns = [
@@ -60,7 +45,7 @@ export const browsedTitleColumns = [
 	"title.year_made",
 	"title.tmdb_poster_path",
 	"title.rating",
-	runningTimeMinutes,
+	"title.running_time_minutes",
 ] as const;
 
 /** A Title as browse lists it, from what `browsedTitleColumns` selects. */
@@ -93,8 +78,8 @@ const sortedBy = {
 	rating_desc: ["title.rating", "desc"],
 	rating_asc: ["title.rating", "asc"],
 	most_rented: ["title.all_time_rental_count", "desc"],
-	runtime_asc: ["running_time_minutes", "asc"],
-	runtime_desc: ["running_time_minutes", "desc"],
+	runtime_asc: ["title.running_time_minutes", "asc"],
+	runtime_desc: ["title.running_time_minutes", "desc"],
 } as const satisfies Record<BrowseSort, [string, "asc" | "desc"]>;
 
 /**

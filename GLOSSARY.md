@@ -46,6 +46,10 @@ _Avoid_: Rating, score
 What the catalogue says about a Title: the shop's own words, or TMDB's overview taken in their place. Every Title has one.
 _Avoid_: Description, synopsis, overview
 
+**Running time**:
+How long a Title runs, in minutes. A Title has one running time, whatever Formats its Releases come on.
+_Avoid_: Runtime, length, duration
+
 **Language**:
 A language a Title is spoken in, or Silent for a Title with no spoken dialogue. Each Title has one main language and may have others. Releases don't have languages of their own.
 _Avoid_: Spoken

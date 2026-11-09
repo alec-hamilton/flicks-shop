@@ -229,8 +229,8 @@ function Poster({ posterPath }: { posterPath: string | null }) {
 }
 
 /**
- * What Staff tell the Title by at a glance, on one line: its certificate, star rating, main
- * Language and Countries, and the name it sorts as when that isn't its name.
+ * What Staff tell the Title by at a glance, on one line: its certificate, star rating, running
+ * time, main Language and Countries, and the name it sorts as when that isn't its name.
  */
 function Summary({ title }: { title: TitlePageData }) {
 	const parts: { key: string; part: ReactNode }[] = [
@@ -251,6 +251,13 @@ function Summary({ title }: { title: TitlePageData }) {
 						<span className="sr-only">{formatStars(title.rating)}</span>
 					</>
 				),
+		},
+		{
+			key: "runningTime",
+			part:
+				title.runningTimeMinutes === null
+					? "No running time"
+					: `${title.runningTimeMinutes} minutes`,
 		},
 	];
 	if (title.mainLanguage) {

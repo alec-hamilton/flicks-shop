@@ -243,3 +243,63 @@ describe("the Countries picking a TMDB match fills in", () => {
 		});
 	});
 });
+
+describe("the running time picking a TMDB match fills in", () => {
+	/** The running time picking this film fills in, as Staff would be offered it. */
+	async function runningTimeOf(shop: TestShop, runtime: number | null) {
+		const film = tmdbFilmDetails({
+			id: 1092,
+			title: "The Third Man",
+			release_date: "1949-09-02",
+			runtime,
+		});
+		return await shop.call(
+			() =>
+				tmdbPickDetails({
+					data: { tmdbMatch: { mediaType: "movie", tmdbId: 1092 } },
+				}),
+			{ tmdb: fakeTmdb({ filmDetails: [film] }) },
+		);
+	}
+
+	test("is how long TMDB says a film runs, in minutes", async () => {
+		const shop = await testShop();
+
+		expect(await runningTimeOf(shop, 104)).toMatchObject({
+			answered: true,
+			runningTimeMinutes: 104,
+		});
+	});
+
+	// TMDB gives 0 for a film it has no runtime for, and sometimes nothing.
+	test.each([
+		0,
+		null,
+	])("is none for a film whose TMDB `runtime` is %s", async (runtime) => {
+		const shop = await testShop();
+
+		expect(await runningTimeOf(shop, runtime)).toMatchObject({
+			answered: true,
+			runningTimeMinutes: null,
+		});
+	});
+
+	test("is none for a TV series, as TMDB knows only how long its episodes run, not a disc", async () => {
+		const shop = await testShop();
+		const series = tmdbSeriesDetails({
+			id: 1399,
+			name: "Made-Up Series",
+			first_air_date: "2011-04-17",
+		});
+
+		const details = await shop.call(
+			() =>
+				tmdbPickDetails({
+					data: { tmdbMatch: { mediaType: "tv", tmdbId: 1399 } },
+				}),
+			{ tmdb: fakeTmdb({ seriesDetails: [series] }) },
+		);
+
+		expect(details).toMatchObject({ answered: true, runningTimeMinutes: null });
+	});
+});

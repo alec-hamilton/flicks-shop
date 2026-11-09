@@ -29,6 +29,8 @@ describe("editing a Title", () => {
 				year_made: 1948,
 				rating: 4,
 				description: "An imported review.",
+				// Its DVD's, which plays 4% fast.
+				running_time_minutes: 100,
 			},
 			{
 				mainLanguage: "GB",
@@ -56,6 +58,7 @@ describe("editing a Title", () => {
 					certificationCode: "12",
 					rating: 5,
 					review: "Holly Martins arrives in post-war Vienna.",
+					runningTimeMinutes: 104,
 					mainLanguageCode: "GB",
 					categoryIds: [filmNoir.id, drama.id],
 					countryCodes: ["AT"],
@@ -76,6 +79,7 @@ describe("editing a Title", () => {
 			certification: { code: "12", description: "12" },
 			rating: 5,
 			review: "Holly Martins arrives in post-war Vienna.",
+			runningTimeMinutes: 104,
 			mainLanguage: { code: "GB", description: "English" },
 			otherLanguages: [{ code: "DE", description: "German" }],
 			categories: [
@@ -184,6 +188,34 @@ describe("editing a Title", () => {
 			mainLanguage: { code: "GB" },
 			categories: [{ name: "Drama" }],
 		});
+	});
+
+	test("with no running time since it was imported, needs a whole number of minutes from 1 up before it saves", async () => {
+		const shop = await testShop();
+		await choices(shop);
+		await shop.title({ title_number: 1866, running_time_minutes: null });
+		const edit = (runningTimeMinutes: unknown) =>
+			shop.call(() =>
+				updateTitle({
+					data: {
+						...titleDetails,
+						titleNumber: 1866,
+						runningTimeMinutes,
+					} as Parameters<typeof updateTitle>[0]["data"],
+				}),
+			);
+
+		for (const refused of [null, 0, -104, 104.5, "104", 3_000_000_000]) {
+			await expect(edit(refused)).rejects.toThrow();
+		}
+		expect(
+			await shop.call(() => titlePage({ data: { titleNumber: 1866 } })),
+		).toMatchObject({ runningTimeMinutes: null });
+		// A disc holding a whole series runs for hours.
+		expect(await edit(625)).toEqual({ updated: true });
+		expect(
+			await shop.call(() => titlePage({ data: { titleNumber: 1866 } })),
+		).toMatchObject({ runningTimeMinutes: 625 });
 	});
 
 	test("makes it made in as many Countries as Staff choose", async () => {

@@ -18,6 +18,8 @@ export type TitlePage = {
 	/** 1 to 5 stars. */
 	starRating: number | null;
 	review: string | null;
+	/** How long it runs, in minutes, or null when it has no running time. */
+	runningTimeMinutes: number | null;
 	/** The Categories it's in, in order: the first is its main Category. */
 	categories: { id: number; name: string }[];
 	/** The Languages it's spoken in: its main Language, then the others by name. */
@@ -46,7 +48,6 @@ export type ReleaseOnPage = {
 	format: string;
 	rentalPricePence: number | null;
 	loanPeriodDays: number;
-	runningTimeMinutes: number | null;
 	stock: Stock;
 };
 
@@ -94,6 +95,7 @@ export async function titlePage(
 			"certification.description as certification_description",
 			"title.rating",
 			"title.description",
+			"title.running_time_minutes",
 			"title.all_time_rental_count",
 		])
 		.where("title.title_number", "=", titleNumber)
@@ -117,7 +119,6 @@ export async function titlePage(
 				eb.fn.coalesce("format.description", "format.code").as("format"),
 				"release.rental_price_pence",
 				"release.loan_period_days",
-				"release.running_time_minutes",
 				"release_stock.copies",
 				"release_stock.on_the_shelf",
 				"release_stock.due_dates",
@@ -167,6 +168,7 @@ export async function titlePage(
 			certificate: title.certification_description ?? title.certification_code,
 			starRating: title.rating,
 			review: title.description,
+			runningTimeMinutes: title.running_time_minutes,
 			categories: await db
 				.selectFrom("title_category")
 				.innerJoin("category", "category.id", "title_category.category_id")
@@ -207,7 +209,6 @@ export async function titlePage(
 				format: release.format,
 				rentalPricePence: release.rental_price_pence,
 				loanPeriodDays: release.loan_period_days,
-				runningTimeMinutes: release.running_time_minutes,
 				// Worked out here from the request's time, as a query that called now() wouldn't
 				// be cached.
 				stock: stockAt(release, now),

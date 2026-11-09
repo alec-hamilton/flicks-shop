@@ -236,6 +236,10 @@ export interface Title {
   name: string;
   rating: number | null;
   /**
+   * How long it runs, in minutes.
+   */
+  running_time_minutes: number | null;
+  /**
    * Its name as lists sort it, with a leading article moved to the end: The Third Man sorts as Third Man, The. The admin works it out from the name each time Staff save a Title.
    */
   sort_title: string | null;

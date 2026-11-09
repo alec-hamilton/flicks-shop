@@ -13,6 +13,8 @@ export type PickedFields = {
 	mainLanguageCode: string;
 	/** By ISO code: none for none. */
 	countryCodes: string[];
+	/** In minutes. */
+	runningTimeMinutes: string;
 };
 
 /** What picking a TMDB candidate leaves on the Title form. */
@@ -23,6 +25,8 @@ export type Picked = PickedFields & {
 		certification: Choice | null;
 		review: string | null;
 		mainLanguage: Choice | null;
+		/** In minutes. */
+		runningTime: number | null;
 	};
 };
 
@@ -30,8 +34,9 @@ export type Picked = PickedFields & {
  * Picking a TMDB candidate makes it the Title's TMDB match, and puts TMDB's name and year, where
  * TMDB knows it, in place of those Staff searched for. It fills a blank review with TMDB's
  * overview, a blank main Language with the Language of TMDB's original language, and, from what
- * else TMDB has for it, a blank Certificate with the `certification` of its UK release. One of
- * those Staff have already stays, with TMDB's offered in its place if it's different.
+ * else TMDB has for it, a blank Certificate with the `certification` of its UK release and a blank
+ * running time with TMDB's `runningTimeMinutes`. One of those Staff have already stays, with
+ * TMDB's offered in its place if it's different.
  *
  * Where Staff have chosen no Countries, it chooses the `countries` TMDB says it was made in.
  * Countries Staff have chosen stay as they are, with nothing offered: TMDB says Britain of a Welsh
@@ -43,7 +48,12 @@ export function pickTmdbCandidate(
 	{
 		certification,
 		countries,
-	}: { certification: Choice | null; countries: Choice[] },
+		runningTimeMinutes,
+	}: {
+		certification: Choice | null;
+		countries: Choice[];
+		runningTimeMinutes: number | null;
+	},
 ): Picked {
 	const certificate = fillOrOffer(
 		fields.certificationCode,
@@ -55,6 +65,11 @@ export function pickTmdbCandidate(
 		fields.mainLanguageCode,
 		candidate.mainLanguage,
 		(choice) => choice.code,
+	);
+	const runningTime = fillOrOffer(
+		fields.runningTimeMinutes,
+		runningTimeMinutes,
+		String,
 	);
 	return {
 		tmdbMatch: candidate.tmdbMatch,
@@ -68,10 +83,12 @@ export function pickTmdbCandidate(
 			fields.countryCodes.length === 0
 				? countries.map((country) => country.code)
 				: fields.countryCodes,
+		runningTimeMinutes: runningTime.typed,
 		offers: {
 			certification: certificate.offered,
 			review: review.offered,
 			mainLanguage: mainLanguage.offered,
+			runningTime: runningTime.offered,
 		},
 	};
 }

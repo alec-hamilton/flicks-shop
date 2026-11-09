@@ -63,6 +63,7 @@ function EditTitle() {
 					certificationCode: title.certification?.code ?? null,
 					rating: title.rating,
 					review: title.review ?? "",
+					runningTimeMinutes: title.runningTimeMinutes,
 					mainLanguageCode: title.mainLanguage?.code ?? null,
 					categoryIds: title.categories.map((category) => category.id),
 					countryCodes: title.countries.map((country) => country.code),

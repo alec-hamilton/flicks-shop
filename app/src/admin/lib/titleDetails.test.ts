@@ -1,5 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { alternativeSpellingsOnOneLine, parseYearMade } from "./titleDetails";
+import {
+	alternativeSpellingsOnOneLine,
+	parseRunningTime,
+	parseYearMade,
+} from "./titleDetails";
 
 describe("the year made typed on the Title form", () => {
 	test.each([
@@ -24,6 +28,36 @@ describe("the year made typed on the Title form", () => {
 		["19 49"],
 	])("%s isn't a year a Title was made", (typed) => {
 		expect(parseYearMade(typed)).toBeUndefined();
+	});
+});
+
+describe("the running time typed on the Title form", () => {
+	test.each([
+		["104", 104],
+		[" 104 ", 104],
+		["1", 1],
+		// A disc holding a whole series.
+		["625", 625],
+	])("%s is that many minutes", (typed, minutes) => {
+		expect(parseRunningTime(typed)).toBe(minutes);
+	});
+
+	test.each([[""], ["  "]])("left blank (%j) is none", (typed) => {
+		expect(parseRunningTime(typed)).toBeNull();
+	});
+
+	test.each([
+		["0"],
+		["104.5"],
+		["-104"],
+		["1h44"],
+		["104 mins"],
+		["1e2"],
+		["0x68"],
+		// More than the database holds.
+		["3000000000"],
+	])("%s isn't a running time", (typed) => {
+		expect(parseRunningTime(typed)).toBeUndefined();
 	});
 });
 

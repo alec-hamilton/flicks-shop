@@ -206,6 +206,7 @@ describe("adding a Title", () => {
 					certificationCode: "PG",
 					rating: 5,
 					review: "Holly Martins arrives in post-war Vienna.",
+					runningTimeMinutes: 104,
 					mainLanguageCode: "GB",
 					categoryIds: [thriller.id, filmNoir.id, british.id],
 					countryCodes: ["GB", "AT"],
@@ -226,6 +227,7 @@ describe("adding a Title", () => {
 			certification: { code: "PG", description: "Parental guidance" },
 			rating: 5,
 			review: "Holly Martins arrives in post-war Vienna.",
+			runningTimeMinutes: 104,
 			mainLanguage: { code: "GB", description: "English" },
 			otherLanguages: [],
 			categories: [
@@ -288,6 +290,28 @@ describe("adding a Title", () => {
 		expect(
 			await shop.call(() => titlePage({ data: { titleNumber: 21237 } })),
 		).toMatchObject({ alternativeTitle: null, alternativeSpellings: null });
+	});
+
+	test("refuses a running time that isn't a whole number of minutes from 1 up, saving nothing", async () => {
+		const shop = await testShop();
+		await choices(shop);
+
+		for (const refused of [null, 0, -104, 104.5, "104", 3_000_000_000]) {
+			await expect(
+				shop.call(() =>
+					addTitle({
+						data: {
+							...titleDetails,
+							titleNumber: 21237,
+							runningTimeMinutes: refused,
+						} as Parameters<typeof addTitle>[0]["data"],
+					}),
+				),
+			).rejects.toThrow();
+		}
+		expect(
+			await shop.call(() => titlePage({ data: { titleNumber: 21237 } })),
+		).toBeNull();
 	});
 
 	test("refuses a Title number another Title has, saving nothing", async () => {

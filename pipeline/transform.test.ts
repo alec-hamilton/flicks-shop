@@ -162,6 +162,9 @@ describe("transform", () => {
           tmdb_id: null,
           // Only a Title Staff add in the admin says when.
           added_at: null,
+          // Filled once by its migration, as the pipeline is deleted at the end of November 2026
+          // (ADR-0016).
+          running_time_minutes: null,
         },
       ]);
     });
