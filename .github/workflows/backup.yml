@@ -3,7 +3,10 @@
 # restores. AGENTS.md's Backups section says how the rest fits together.
 #
 # - 02:17 UTC: the shop is shut, the admin's Monday 04:00 cron is clear, and the run is off the
-#   hour, where GitHub delays or drops scheduled runs.
+#   hour, where GitHub delays or drops scheduled runs. Even so, GitHub has started scheduled runs
+#   hours late since August 2026, for everyone, and this one has started near 09:00 UTC since
+#   cutover. GitHub can drop a night too, and a dropped run emails nobody: the admin's status bar
+#   warns once the last Backup is over 26 hours old.
 # - It reads production as backup_reader, which writes nothing, through Supabase's session-mode
 #   pooler: GitHub's runners have no IPv6, and the direct connection is IPv6-only. pg_dump blocks
 #   nobody, so Staff working late aren't affected.
@@ -108,10 +111,30 @@ jobs:
           aws s3 cp "$RUNNER_TEMP/backup/backup.dump.age" "s3://$BUCKET/$TAKEN_AT.dump.age" \
             --endpoint-url "$R2_ENDPOINT" --only-show-errors
           echo "Uploaded $TAKEN_AT.dump.age"
-      - uses: supabase/setup-cli@v1
-        with:
-          # The pipeline's and the app's pin.
-          version: 2.98.2
+      # The Supabase CLI at the pipeline's and the app's pin, from its GitHub release. It downloads
+      # with the job's token, since GitHub times out downloads without one in its outages (three
+      # 504s failed the check on 8 November 2026), tries three times a minute apart, and checks the
+      # release's hash before the CLI runs on a runner holding the dump. When the pin moves, so does
+      # the hash: the release's supabase_<version>_checksums.txt lists it.
+      - name: Install the Supabase CLI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUPABASE_CLI_VERSION: 2.98.2
+          SUPABASE_CLI_SHA256: 0f59df9e6837e876f309e0b4f47005133c51296e85a02727b2927f33ed9adb2d
+        run: |
+          cli="$RUNNER_TEMP/supabase-cli"
+          for attempt in 1 2 3; do
+            if gh release download "v$SUPABASE_CLI_VERSION" --repo supabase/cli \
+              --pattern supabase_linux_amd64.tar.gz --dir "$cli" --clobber; then
+              break
+            elif [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            sleep 60
+          done
+          echo "$SUPABASE_CLI_SHA256  $cli/supabase_linux_amd64.tar.gz" | sha256sum --check --strict
+          tar --extract --gzip --file "$cli/supabase_linux_amd64.tar.gz" --directory "$cli" supabase
+          echo "$cli" >> "$GITHUB_PATH"
       # On the port supabase/config.toml gives the local database, so the CLI applies the
       # migrations without TLS.
       - name: Start a throwaway database on the migrations
