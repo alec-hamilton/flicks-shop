@@ -17,8 +17,10 @@ describe("browsing", () => {
 			year_made: 1949,
 			rating: 5,
 			tmdb_poster_path: "/third-man.jpg",
+			running_time_minutes: 104,
 		});
-		await shop.copy({ title, terms: { running_time_minutes: 104 } });
+		// Its DVD, as the old system recorded it, which plays 4% fast.
+		await shop.copy({ title, terms: { running_time_minutes: 100 } });
 
 		expect(
 			await shop.callAsVisitor(() => browsePage({ data: browsing() })),
@@ -277,37 +279,19 @@ describe("browse's sorts", () => {
 			year_made: 1963,
 			rating: 4,
 			all_time_rental_count: 50,
+			running_time_minutes: 119,
 		});
-		await shop.copy({
-			title: birds,
-			boughtDate: "2026-03-01",
-			terms: { running_time_minutes: 119 },
-		});
+		await shop.copy({ title: birds, boughtDate: "2026-03-01" });
 		const alien = await shop.title({
 			title_number: 1002,
 			name: "Alien",
 			year_made: 1979,
 			rating: 5,
 			all_time_rental_count: 200,
+			running_time_minutes: 117,
 		});
-		await shop.copy({
-			title: alien,
-			boughtDate: "2026-05-01",
-			terms: { running_time_minutes: 117 },
-		});
-		await shop.copy({
-			title: alien,
-			format: "VHS",
-			boughtDate: "2026-01-01",
-			terms: { running_time_minutes: 116 },
-		});
-		// Not a Release a visitor can rent, so not how long it runs.
-		await shop.copy({
-			title: alien,
-			format: "BLU",
-			hidden: true,
-			terms: { running_time_minutes: 50 },
-		});
+		await shop.copy({ title: alien, boughtDate: "2026-05-01" });
+		await shop.copy({ title: alien, format: "VHS", boughtDate: "2026-01-01" });
 		const carrie = await shop.title({
 			title_number: 1003,
 			name: "Carrie",
@@ -321,24 +305,18 @@ describe("browse's sorts", () => {
 			year_made: 1984,
 			rating: 3,
 			all_time_rental_count: 200,
+			running_time_minutes: 137,
 		});
-		await shop.copy({
-			title: dune,
-			boughtDate: "2026-05-01",
-			terms: { running_time_minutes: 137 },
-		});
+		await shop.copy({ title: dune, boughtDate: "2026-05-01" });
 		const eraserhead = await shop.title({
 			title_number: 1005,
 			name: "Eraserhead",
 			year_made: 1977,
 			rating: 4,
 			all_time_rental_count: 5,
+			running_time_minutes: 89,
 		});
-		await shop.copy({
-			title: eraserhead,
-			boughtDate: "2026-04-01",
-			terms: { running_time_minutes: 89 },
-		});
+		await shop.copy({ title: eraserhead, boughtDate: "2026-04-01" });
 		return shop;
 	}
 
@@ -361,16 +339,35 @@ describe("browse's sorts", () => {
 		expect(titles.map(({ titleNumber }) => titleNumber)).toEqual(titleNumbers);
 	});
 
-	test("a Title's running time is the shortest of its Releases a visitor can rent", async () => {
-		const shop = await sortedShop();
+	test("a Title's running time is its own, not one the old system recorded for a Release, with no Copy On the shelf", async () => {
+		const shop = await testShop();
+		const alien = await shop.title({
+			title_number: 1002,
+			name: "Alien",
+			running_time_minutes: 117,
+		});
+		// As the old system recorded them: the VHS's plays 4% fast. Both are Out.
+		const member = await shop.member();
+		await shop.rental(
+			member,
+			await shop.copy({ title: alien, terms: { running_time_minutes: 116 } }),
+		);
+		await shop.rental(
+			member,
+			await shop.copy({
+				title: alien,
+				format: "VHS",
+				terms: { running_time_minutes: 112 },
+			}),
+		);
 
 		const { titles } = await shop.callAsVisitor(() =>
 			browsePage({ data: browsing() }),
 		);
 
-		expect(titles).toContainEqual(
-			expect.objectContaining({ titleNumber: 1002, runningTimeMinutes: 116 }),
-		);
+		expect(titles).toEqual([
+			expect.objectContaining({ titleNumber: 1002, runningTimeMinutes: 117 }),
+		]);
 	});
 
 	test("Titles that tie on everything else go by Title number", async () => {

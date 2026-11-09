@@ -120,8 +120,8 @@ function Opening({ title }: { title: Title }) {
 
 /**
  * The facts under the name, each a quiet label and its value: the Title number, the Certificate,
- * the stars and how many times it has been rented. Side by side, or on phones one a line beside
- * the poster.
+ * the stars, the running time and how many times it has been rented. Side by side, or on phones
+ * one a line beside the poster.
  */
 function Facts({ title }: { title: Title }) {
 	return (
@@ -136,6 +136,9 @@ function Facts({ title }: { title: Title }) {
 				<Fact label="Star rating">
 					<Stars stars={title.starRating} size="1.25rem" />
 				</Fact>
+			) : null}
+			{title.runningTimeMinutes ? (
+				<Fact label="Running time">{title.runningTimeMinutes} minutes</Fact>
 			) : null}
 			<Fact label="Rented">
 				{title.allTimeRentalCount.toLocaleString("en-GB")}{" "}
@@ -296,21 +299,17 @@ function Releases({ releases }: { releases: ReleaseOnPage[] }) {
 			<table className="mt-3 w-full border text-left max-md:block">
 				<thead className="border-b bg-layer2 max-md:hidden">
 					<tr>
-						{[
-							"Format",
-							"Price",
-							"Loan period",
-							"Running time",
-							"Availability",
-						].map((heading) => (
-							<th
-								key={heading}
-								scope="col"
-								className="px-4 py-3 text-sm font-bold text-heading"
-							>
-								{heading}
-							</th>
-						))}
+						{["Format", "Price", "Loan period", "Availability"].map(
+							(heading) => (
+								<th
+									key={heading}
+									scope="col"
+									className="px-4 py-3 text-sm font-bold text-heading"
+								>
+									{heading}
+								</th>
+							),
+						)}
 					</tr>
 				</thead>
 				<tbody className="divide-y divide-foreground/40 max-md:block">
@@ -325,18 +324,13 @@ function Releases({ releases }: { releases: ReleaseOnPage[] }) {
 							>
 								{release.format}
 							</th>
-							{/* A Release with no price or running time leaves a gap in the table, but not on phones. */}
+							{/* A Release with no price leaves a gap in the table, but not on phones. */}
 							<td className="max-md:empty:hidden">
 								{release.rentalPricePence === null
 									? null
 									: formatPence(release.rentalPricePence)}
 							</td>
 							<td>{formatDays(release.loanPeriodDays)}</td>
-							<td className="max-md:empty:hidden">
-								{release.runningTimeMinutes === null
-									? null
-									: `${release.runningTimeMinutes} minutes`}
-							</td>
 							<td className="max-md:mt-2 max-md:basis-full">
 								<Availability stock={release.stock} />
 							</td>

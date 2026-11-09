@@ -269,8 +269,8 @@ export type CatalogueSpreadsheet = {
 
 /**
  * The catalogue spreadsheet, as it is `now`: a row for each Release with an in-stock Copy for rent
- * that isn't Hidden, by sort title, with its Title's number, name and year made, its Format and
- * running time, and its Title's certificate, main Language and Countries.
+ * that isn't Hidden, by sort title, with its Title's number, name and year made, its Format, and
+ * its Title's running time, certificate, main Language and Countries.
  */
 export async function catalogueSpreadsheet(
 	db: ShopStaffDatabase,
@@ -293,7 +293,7 @@ export async function catalogueSpreadsheet(
 			"title.year_made",
 			"format.code as format_code",
 			"format.description as format_description",
-			"release.running_time_minutes",
+			"title.running_time_minutes",
 			"certification.code as certification_code",
 			"certification.description as certification_description",
 			"language.code as language_code",

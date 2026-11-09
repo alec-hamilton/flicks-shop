@@ -15,8 +15,10 @@ describe("a Title's page", () => {
 			description: "Pulp novelist Holly Martins arrives in Vienna.",
 			tmdb_poster_path: "/third-man.jpg",
 			all_time_rental_count: 412,
+			running_time_minutes: 104,
 		});
-		await shop.copy({ title });
+		// Its DVD, as the old system recorded it, which plays 4% fast.
+		await shop.copy({ title, terms: { running_time_minutes: 100 } });
 
 		expect(
 			await shop.callAsVisitor(() =>
@@ -33,6 +35,7 @@ describe("a Title's page", () => {
 				review: "Pulp novelist Holly Martins arrives in Vienna.",
 				posterPath: "/third-man.jpg",
 				allTimeRentalCount: 412,
+				runningTimeMinutes: 104,
 			}),
 		});
 	});
@@ -168,9 +171,12 @@ describe("a Title's page", () => {
 		});
 	});
 
-	test("is there for a Title whose every Copy is Out", async () => {
+	test("is there, with its running time, for a Title whose every Copy is Out", async () => {
 		const shop = await testShop();
-		const title = await shop.title({ title_number: 1234 });
+		const title = await shop.title({
+			title_number: 1234,
+			running_time_minutes: 104,
+		});
 		const copy = await shop.copy({ title });
 		await shop.rental(await shop.member(), copy);
 
@@ -178,7 +184,12 @@ describe("a Title's page", () => {
 			await shop.callAsVisitor(() =>
 				titlePage({ data: { titleNumber: 1234 } }),
 			),
-		).toEqual({ title: expect.objectContaining({ titleNumber: 1234 }) });
+		).toEqual({
+			title: expect.objectContaining({
+				titleNumber: 1234,
+				runningTimeMinutes: 104,
+			}),
+		});
 	});
 
 	test("isn't there for a Title number no Title has", async () => {
@@ -247,7 +258,7 @@ describe("a Title's page", () => {
 });
 
 describe("the Releases on a Title's page", () => {
-	test("lists a Release with its Format, rental price, Loan period, running time and how many of its Copies are On the shelf", async () => {
+	test("lists a Release with its Format, rental price, Loan period and how many of its Copies are On the shelf, but not the running time the old system recorded for it", async () => {
 		const shop = await testShop();
 		await shop.format("BLU", "Blu-ray");
 		const title = await shop.title({ title_number: 1234 });
@@ -272,7 +283,6 @@ describe("the Releases on a Title's page", () => {
 						format: "Blu-ray",
 						rentalPricePence: 400,
 						loanPeriodDays: 3,
-						runningTimeMinutes: 98,
 						stock: { state: "onTheShelf", onTheShelf: 1, copies: 2 },
 					},
 				],

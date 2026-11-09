@@ -19,8 +19,11 @@ import {
 	countryCodes,
 	mainLanguageCode,
 	mostStars,
+	parseRunningTime,
 	parseYearMade,
 	review,
+	runningTimeMinutes,
+	runningTimeProblem,
 	starRating,
 	type TitleDetails,
 	titleDetails,
@@ -47,8 +50,8 @@ export type TitleFormTitle = TitleDetails & { titleNumber: number };
 
 /**
  * A Title as the Title form starts with it: one being added, with no Title number, year made,
- * Certificate, Star rating or main Language yet, or an imported one with any of those but its
- * Title number it was imported without, for Staff to fill in before it saves.
+ * Certificate, Star rating, running time or main Language yet, or an imported one with any of
+ * those but its Title number it was imported without, for Staff to fill in before it saves.
  */
 export type TitleFormStart = Omit<
 	TitleFormTitle,
@@ -56,12 +59,14 @@ export type TitleFormStart = Omit<
 	| "yearMade"
 	| "certificationCode"
 	| "rating"
+	| "runningTimeMinutes"
 	| "mainLanguageCode"
 > & {
 	titleNumber: number | null;
 	yearMade: number | null;
 	certificationCode: string | null;
 	rating: number | null;
+	runningTimeMinutes: number | null;
 	mainLanguageCode: string | null;
 };
 
@@ -90,10 +95,10 @@ type TitleFormProps = {
  * look up on TMDB to pick the Title's TMDB match. Then the details to check, beside the match's
  * poster: the Title number when adding, which Staff type or take a suggestion for, then the
  * alternative title and alternative spellings in a row, which the lookup neither searches for nor
- * fills in, then main Language and Countries in a row, then Certificate, Star rating, Review and
- * Categories in order. Every detail but the alternative title, the alternative spellings and the
- * TMDB match is needed (`#/admin/lib/titleDetails`): Save shows what's missing or wrong under each
- * field.
+ * fills in, then main Language and Countries in a row, then Certificate, Star rating, running time,
+ * Review and Categories in order. Every detail but the alternative title, the alternative spellings
+ * and the TMDB match is needed (`#/admin/lib/titleDetails`): Save shows what's missing or wrong
+ * under each field.
  * Picking a TMDB match puts in TMDB's name and year, fills in what else TMDB has that Staff left
  * blank, and offers the rest, but for Countries Staff have chosen.
  */
@@ -120,6 +125,10 @@ export function TitleForm({
 			certificationCode: title.certificationCode ?? "",
 			rating: title.rating === null ? "" : String(title.rating),
 			review: title.review,
+			runningTimeMinutes:
+				title.runningTimeMinutes === null
+					? ""
+					: String(title.runningTimeMinutes),
 			mainLanguageCode: title.mainLanguageCode ?? "",
 			categoryIds: title.categoryIds,
 			countryCodes: title.countryCodes,
@@ -135,6 +144,7 @@ export function TitleForm({
 				...value,
 				yearMade: parseYearMade(value.yearMade),
 				rating: starsPicked(value.rating),
+				runningTimeMinutes: parseRunningTime(value.runningTimeMinutes),
 			});
 			if (titleNumber !== null && details.success) {
 				setRefusal((await onSave({ titleNumber, ...details.data })) ?? null);
@@ -345,6 +355,34 @@ export function TitleForm({
 								/>
 							)}
 						</form.Field>
+						<form.Field
+							name="runningTimeMinutes"
+							validators={{
+								onSubmit: ({ value }) => {
+									const minutes = parseRunningTime(value);
+									return minutes === undefined
+										? runningTimeProblem
+										: problemWith(runningTimeMinutes, minutes);
+								},
+							}}
+						>
+							{(field) => (
+								<TextField
+									field={field}
+									label="Running time"
+									inputMode="numeric"
+									className="w-28 tabular-nums"
+									aside="minutes"
+								/>
+							)}
+						</form.Field>
+						{match.offers.runningTime ? (
+							<TmdbOffer
+								offer={`TMDB's running time is ${match.offers.runningTime} minutes.`}
+								use={`Use ${match.offers.runningTime} minutes`}
+								onUse={() => match.take("runningTime")}
+							/>
+						) : null}
 						<form.Field
 							name="review"
 							validators={{

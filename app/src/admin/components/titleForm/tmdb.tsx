@@ -23,12 +23,14 @@ const pickedFields = [
 	"review",
 	"mainLanguageCode",
 	"countryCodes",
+	"runningTimeMinutes",
 ] as const satisfies (keyof PickedFields)[];
 
 const noOffers: Picked["offers"] = {
 	certification: null,
 	review: null,
 	mainLanguage: null,
+	runningTime: null,
 };
 
 /** The field each of TMDB's offers goes in, when Staff take it. */
@@ -36,13 +38,15 @@ const offerFields = {
 	certification: "certificationCode",
 	review: "review",
 	mainLanguage: "mainLanguageCode",
+	runningTime: "runningTimeMinutes",
 } as const satisfies Record<keyof Picked["offers"], keyof PickedFields>;
 
 /**
  * The Title form's TMDB match: the one it shows, starting with the Title's own, `tmdbMatch`, with
  * its poster at `posterPath`, and what TMDB has in place of what Staff kept, for them to take
  * instead. Picking a candidate fills in `form` from it (`pickTmdbCandidate`), with its UK
- * certificate and Countries if TMDB answers. Removing the match takes it and its offers away.
+ * certificate, Countries and running time if TMDB answers. Removing the match takes it and its
+ * offers away.
  */
 export function useTmdbMatch(
 	form: AnyFormApi,
@@ -68,7 +72,9 @@ export function useTmdbMatch(
 					pickedFields.map((name) => [name, form.getFieldValue(name)]),
 				) as PickedFields,
 				candidate,
-				details?.answered ? details : { certification: null, countries: [] },
+				details?.answered
+					? details
+					: { certification: null, countries: [], runningTimeMinutes: null },
 			);
 			form.setFieldValue("tmdbMatch", picked.tmdbMatch);
 			for (const name of pickedFields) {
@@ -90,7 +96,7 @@ export function useTmdbMatch(
 			if (offered) {
 				form.setFieldValue(
 					offerFields[offer],
-					typeof offered === "string" ? offered : offered.code,
+					typeof offered === "object" ? offered.code : String(offered),
 				);
 			}
 			setOffers({ ...offers, [offer]: null });

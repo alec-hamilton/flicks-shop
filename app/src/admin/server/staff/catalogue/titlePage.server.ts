@@ -20,6 +20,8 @@ export type TitlePage = {
 	rating: number | null;
 	/** The shop's review of it. */
 	review: string | null;
+	/** How long it runs, in minutes, or null if it has no running time. */
+	runningTimeMinutes: number | null;
 	mainLanguage: Choice | null;
 	/** The other Languages it's spoken in, by description. */
 	otherLanguages: Choice[];
@@ -73,6 +75,7 @@ export async function titlePage(
 			"certification.description as certification_description",
 			"title.rating",
 			"title.description",
+			"title.running_time_minutes",
 			"title.alternative_spellings",
 			dayInBristolOf("title.added_at").as("added_date"),
 			"title.tmdb_media_type",
@@ -120,6 +123,7 @@ export async function titlePage(
 			: null,
 		rating: title.rating,
 		review: title.description,
+		runningTimeMinutes: title.running_time_minutes,
 		mainLanguage: mainLanguage ? choiceFrom(mainLanguage) : null,
 		otherLanguages: languages
 			.filter((language) => !language.is_main)

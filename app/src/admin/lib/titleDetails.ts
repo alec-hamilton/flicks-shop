@@ -105,6 +105,38 @@ export const starRating = z
 /** A Title's Review: the shop's own words, or TMDB's overview in their place. */
 export const review = z.string().trim().min(1, "Write the Title's Review.");
 
+/**
+ * Why a running time is refused. A disc holding a whole series may run for hours, so there's no
+ * most.
+ */
+export const runningTimeProblem =
+	"A running time is a whole number of minutes from 1 up, such as 104.";
+
+/** How long a Title runs, in minutes, no more than the database holds. */
+export const runningTimeMinutes = z
+	.int32({
+		error: (issue) =>
+			issue.input === null || issue.input === undefined
+				? "Type how long it runs, in minutes."
+				: runningTimeProblem,
+	})
+	.min(1, runningTimeProblem);
+
+/**
+ * The running time typed, in minutes, or null if none was, or undefined if it isn't one: only
+ * digits will do, so neither "1h44" nor "104 mins" is taken for something else.
+ */
+export function parseRunningTime(text: string): number | null | undefined {
+	const digits = text.trim();
+	if (digits === "") {
+		return null;
+	}
+	return /^\d+$/.test(digits) &&
+		runningTimeMinutes.safeParse(Number(digits)).success
+		? Number(digits)
+		: undefined;
+}
+
 /** Why a main Language is refused. */
 const mainLanguageProblem = "Choose the Title's main Language.";
 
@@ -151,6 +183,7 @@ export const titleDetails = z.object({
 	certificationCode,
 	rating: starRating,
 	review,
+	runningTimeMinutes,
 	mainLanguageCode,
 	categoryIds,
 	countryCodes,

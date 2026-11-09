@@ -272,6 +272,7 @@ function detailColumns(details: Omit<TitleDetails, "tmdbMatch">) {
 		certification_code: details.certificationCode,
 		rating: details.rating,
 		description: details.review.trim(),
+		running_time_minutes: details.runningTimeMinutes,
 	};
 }
 

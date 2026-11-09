@@ -117,6 +117,8 @@ export type TmdbFilmDetails = {
 	 * former country, e.g. YU (ADR-0008).
 	 */
 	origin_country: string[];
+	/** How long it runs, in minutes: 0, or sometimes nothing, when TMDB doesn't know. */
+	runtime: number | null;
 	credits: TmdbCredits;
 	/** Its releases, by country. */
 	release_dates: { results: TmdbCountryReleases[] };

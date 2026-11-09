@@ -144,13 +144,17 @@ export type TmdbPickDetails =
 			 * A country no Country has is left out.
 			 */
 			countries: Choice[];
+			/** How long a film runs, in minutes, or null for a TV series or a film TMDB doesn't know. */
+			runningTimeMinutes: number | null;
 	  }
 	| { answered: false };
 
 /**
  * What picking this TMDB match fills in beyond what its search result has: the Certificate of its
- * UK release, as the BBFC gave it, and the Countries it was made in, TMDB's origin countries. A
- * 12A, which is a cinema certificate, is the 12 its disc would carry.
+ * UK release, as the BBFC gave it, the Countries it was made in, TMDB's origin countries, and, for
+ * a film, its running time. A 12A, which is a cinema certificate, is the 12 its disc would carry.
+ * TMDB knows only how long a TV series' episodes run, not how long a disc of them does, so a series
+ * has no running time.
  */
 export async function tmdbPickDetails(
 	db: ShopStaffDatabase,
@@ -159,11 +163,13 @@ export async function tmdbPickDetails(
 ): Promise<TmdbPickDetails> {
 	let ukCertificate: string | null;
 	let originCountries: string[];
+	let runningTimeMinutes: number | null = null;
 	try {
 		if (mediaType === "movie") {
 			const film = await tmdb.film(tmdbId);
 			ukCertificate = filmUkCertificate(film);
 			originCountries = film.origin_country;
+			runningTimeMinutes = film.runtime || null;
 		} else {
 			const series = await tmdb.series(tmdbId);
 			ukCertificate = seriesUkCertificate(series);
@@ -185,6 +191,7 @@ export async function tmdbPickDetails(
 						ukCertificate.toUpperCase() === "12A" ? "12" : ukCertificate,
 					),
 		countries: await countriesWithIsoCodes(db, originCountries),
+		runningTimeMinutes,
 	};
 }
 
