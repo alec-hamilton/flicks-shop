@@ -7,6 +7,7 @@ import {
 	useCatalogueSearchForm,
 } from "#/admin/components/catalogueSearchForm";
 import { PageHeading } from "#/admin/components/pageHeading";
+import { StaffNotes } from "#/admin/components/staffNotes";
 import { Alert, AlertDescription } from "#/admin/components/ui/alert";
 import { Badge } from "#/admin/components/ui/badge";
 import { Button } from "#/admin/components/ui/button";
@@ -56,16 +57,21 @@ import type {
 	MemberSearch,
 } from "#/admin/server/staff/memberDirectory.server";
 import { findMember } from "#/admin/server/staff/members";
+import { staffNotes } from "#/admin/server/staff/staffNotes";
 
 /**
  * The home screen: find a Member by Member number, or by words of their name, address, email or
  * phone number. One match opens that Member; several are listed under the cards to pick from, or
  * just those surnamed a word typed when too many match. Or type a Copy label to return it: its
  * Member's page opens with it ticked to return. Or search the catalogue by Title or by Person, for
- * a customer asking after a film: the Titles page opens with what it found.
+ * a customer asking after a film: the Titles page opens with what it found. Beside them, the
+ * notes Staff leave each other.
  */
 export const Route = createFileRoute("/_admin/_staff/")({
-	loader: async () => ({ today: await today() }),
+	loader: async () => {
+		const [day, notes] = await Promise.all([today(), staffNotes()]);
+		return { today: day, staffNotes: notes };
+	},
 	component: Home,
 });
 
@@ -82,13 +88,14 @@ function Home() {
 	return (
 		<div className="space-y-6">
 			<PageHeading aside={formatDay(loaded.today)}>Counter</PageHeading>
-			{/* Two columns filled down each in turn: Find a Member over Return a Copy, with Find a
-			    Title beside Find a Member and as tall as it. On a narrow screen, all three in a
-			    column, in the order Tab takes them. */}
+			{/* Two columns filled down each in turn: Find a Member over Return a Copy, and Find a
+			    Title over Staff notes, each beside the other and as tall as it. On a narrow screen,
+			    all four in a column, in the order Tab takes them. */}
 			<div className="grid gap-6 md:grid-flow-col md:grid-cols-2 md:grid-rows-[auto_auto]">
 				<FindMember results={results} onResults={setResults} />
 				<ReturnCopy />
 				<FindTitle />
+				<StaffNotes notes={loaded.staffNotes} today={loaded.today} />
 			</div>
 			{results?.search.found === "several" ? (
 				<Matches

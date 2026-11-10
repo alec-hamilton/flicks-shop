@@ -46,6 +46,7 @@ const markers = {
 	balanceEntryNote: "canary-balance-entry-note",
 	staffEmail: "canary-staff@example.com",
 	staffName: "canary-staff-name",
+	staffNote: "canary-staff-note",
 	copyLabel: "CANARY-COPY-LABEL",
 	hiddenCopyLabel: "CANARY-HIDDEN-COPY-LABEL",
 	purchasePrice: 7_301_006,
@@ -83,9 +84,9 @@ const calls: Record<string, unknown[]> = {
 
 /**
  * A shop whose private data all carries the markers: a Member, their Rentals, notes and Balance
- * entries, Staff, and its Copies' labels, purchase prices and supplier invoice references. Its one
- * Title is publicly visible, with everything a Title has, has a merged Title number, and is a
- * Featured Title. It has news, with a button, and a Featured item.
+ * entries, Staff and their notes, and its Copies' labels, purchase prices and supplier invoice
+ * references. Its one Title is publicly visible, with everything a Title has, has a merged Title
+ * number, and is a Featured Title. It has news, with a button, and a Featured item.
  */
 async function canaryShop(): Promise<TestShop> {
 	const shop = await testShop();
@@ -148,6 +149,7 @@ async function canaryShop(): Promise<TestShop> {
 		note: markers.balanceEntryNote,
 	});
 	await shop.staff(markers.staffEmail, { name: markers.staffName });
+	await shop.staffNote({ text: markers.staffNote });
 	await shop.newsItem({
 		button_title: "Book a seat",
 		button_link: "https://20thcenturyflicks.as.me",

@@ -212,6 +212,10 @@ _Avoid_: Late fee, fine, overdue charge
 Something Staff wrote, with their initials, about one Member, Rental or Copy. Staff can change or delete a Member's notes, and a deleted note is gone; Rental and Copy notes stay as written. A Balance entry's note is part of that entry, not a Note.
 _Avoid_: Comment, memo, message
 
+**Staff note**:
+A note Staff leave each other on the counter, signed with their initials, about the shop rather than about one Member, Rental or Copy, so it isn't a Note. Staff can change or delete one, and a deleted Staff note is gone.
+_Avoid_: Notice, notice board, message
+
 **Visit**:
 Everything Staff record for one Member at the counter in one go: Copies going out and coming back, Rentals ended as Never returned, money, and new or changed notes. Staff can start one by picking Copies before they know whose it is, and it stays open until they confirm or discard it. Staff confirm it once, and it is recorded whole or not at all.
 _Avoid_: Cart, transaction, basket

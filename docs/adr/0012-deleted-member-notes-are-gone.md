@@ -1,6 +1,6 @@
 # Deleted Member notes are gone
 
-Staff can delete a Member's note in a visit, and once they confirm the visit it is gone: no bin, no hidden copy, no record of what it said. Editing one likewise replaces its text and keeps no earlier wording. Everything else the shop records stays on record (Members are never deleted, per ADR-0003; Copies are retired; News items are replaced by newer ones), but a note is free text about a person, which ADR-0003 calls the riskiest data the shop keeps indefinitely. Staff delete one because it has served its purpose ("can rent this free, delete when taken") or should never have been written, and the old system let them. Rental and Copy notes stay as written.
+Staff can delete a Member's note in a visit, and once they confirm the visit it is gone: no bin, no hidden copy, no record of what it said. Editing one likewise replaces its text and keeps no earlier wording. Everything else the shop records stays on record (Members are never deleted, per ADR-0003; Copies are retired; News items are replaced by newer ones), but a note is free text about a person, which ADR-0003 calls the riskiest data the shop keeps indefinitely. Staff delete one because it has served its purpose ("can rent this free, delete when taken") or should never have been written, and the old system let them. Rental and Copy notes stay as written. Staff notes, which Staff leave each other on the counter and which can name Members just as freely, follow this too: a deleted one is gone, and an edited one keeps no earlier wording.
 
 ## Considered Options
 
