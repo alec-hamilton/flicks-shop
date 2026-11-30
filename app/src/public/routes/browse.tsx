@@ -7,6 +7,7 @@ import { MultiSelect } from "../components/multiSelect";
 import { PosterGrid } from "../components/posterGrid";
 import { SectionPanel } from "../components/sectionPanel";
 import {
+	afterTitlesShown,
 	type Browse,
 	type BrowseSort,
 	browseFrom,
@@ -35,11 +36,11 @@ const sortNames: Record<BrowseSort, string> = {
 
 /**
  * Browse, at its old address: every publicly visible Title, filtered and sorted as the visitor
- * chooses, 48 at first and 48 more each time they press Load more, with what they chose and how
- * many batches they see in the address. Its controls and Load more are form controls, not links,
- * so bots can't crawl every combination of them (ADR-0011). Not found past the last batch. The old
- * site numbered its Categories and Languages its own way, so an old link may filter by another or
- * by none there is, which is accepted, as ADR-0002 accepted it for Title numbers.
+ * chooses, 48 at first and 48 more each time they press Load more, up to 480, with what they chose
+ * and how many batches they see in the address. Its controls and Load more are form controls, not
+ * links, so bots can't crawl every combination of them (ADR-0011). Not found past the last batch.
+ * The old site numbered its Categories and Languages its own way, so an old link may filter by
+ * another or by none there is, which is accepted, as ADR-0002 accepted it for Title numbers.
  */
 export const Route = createFileRoute("/browse")({
 	// Every address that reaches the router is canonical, as the Worker's entry moves the rest for
@@ -90,6 +91,7 @@ function BrowsePage() {
 	}
 
 	const language = languageChoices(languages, browse.languageCode);
+	const after = afterTitlesShown(browse, titleCount);
 	// Each control's label and box take a row of the controls' grid each, from 768px, so the boxes
 	// line up under their labels, Clear filters among them, however tall picked Categories make one.
 	const control = "md:row-span-2 md:grid md:grid-rows-subgrid";
@@ -180,8 +182,8 @@ function BrowsePage() {
 						}
 						className="mt-4"
 					/>
-					{/* Until the last batch is shown, or chosen. */}
-					{browse.batches < lastBatch(titleCount) ? (
+					{/* Until the last batch is shown, or the most browse shows at once. */}
+					{after === "load more" ? (
 						<div className="mt-6 flex justify-center">
 							<button
 								type="button"
@@ -193,6 +195,12 @@ function BrowsePage() {
 								Load more
 							</button>
 						</div>
+					) : null}
+					{after === "narrow" ? (
+						<p className="mt-6 text-center">
+							That's as many as we can show at once. To see others, choose a
+							Category or a Language, or sort another way.
+						</p>
 					) : null}
 				</>
 			)}

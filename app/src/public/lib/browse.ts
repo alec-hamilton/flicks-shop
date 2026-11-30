@@ -25,6 +25,16 @@ export type BrowseSort = (typeof browseSorts)[number];
 export const batchSize = 48;
 
 /**
+ * The most batches browse shows at once, 480 Titles, since every batch shown is fetched and drawn
+ * again with each Load more, and an address can ask for any number: the whole catalogue would be
+ * tens of megabytes. Past it, a visitor narrows what they browse.
+ */
+export const maxBatches = 10;
+
+/** What a Language's code can be: a few capital letters, as every Language's code is. */
+export const languageCodePattern = /^[A-Z]{1,8}$/;
+
+/**
  * What a visitor browses: the publicly visible Titles that match its filters, sorted, from the
  * first through the end of the batches shown.
  */
@@ -34,7 +44,7 @@ export type Browse = {
 	/** A Language by code, which must be one of a Title's Languages, or null for any. */
 	languageCode: string | null;
 	sort: BrowseSort;
-	/** How many batches are shown, from 1: the address calls it `page`. */
+	/** How many batches are shown, from 1 to `maxBatches`: the address calls it `page`. */
 	batches: number;
 };
 
@@ -50,9 +60,10 @@ export const defaultBrowse: Browse = {
  * What a browse address's query parameters browse, read as nearly as they can be: Categories
  * de-duplicated, the first 5 kept and sorted, and the first of any other parameter that browse
  * knows, the default for none. A Category id, page or page size is a whole number from 1, leading
- * zeros and all. Any other parameter is ignored. The old site's page size, `perPage`, is read only
- * to turn its page into the batches that reach the old page's first Title, so an old link never
- * gives not found where its page had Titles.
+ * zeros and all, and a Language one that could be a Language's code. Any other parameter is
+ * ignored. The old site's page size, `perPage`, is read only to turn its page into the batches that
+ * reach the old page's first Title, so an old link never gives not found where its page had Titles.
+ * A page past the most browse shows at once reads as the most.
  */
 export function browseFrom(params: Record<string, unknown>): Browse {
 	const page =
@@ -65,19 +76,19 @@ export function browseFrom(params: Record<string, unknown>): Browse {
 	return {
 		categoryIds: categoryIdsFrom(valuesOf(params.category)),
 		languageCode:
-			valuesOf(params.language).find((code) => code !== "") ??
-			defaultBrowse.languageCode,
+			valuesOf(params.language).find((code) =>
+				languageCodePattern.test(code),
+			) ?? defaultBrowse.languageCode,
 		sort:
 			valuesOf(params.sort)
 				.map(parseSort)
 				.find((sort) => sort !== null) ?? defaultBrowse.sort,
-		batches:
+		batches: Math.min(
+			maxBatches,
 			oldPageSize === undefined
 				? page
-				: Math.min(
-						largestInteger,
-						Math.ceil(((page - 1) * oldPageSize + 1) / batchSize),
-					),
+				: Math.ceil(((page - 1) * oldPageSize + 1) / batchSize),
+		),
 	};
 }
 
@@ -153,7 +164,22 @@ export function lastBatch(titleCount: number): number {
 	return Math.max(1, Math.ceil(titleCount / batchSize));
 }
 
-/** The largest number a page or page size can be, as Postgres stores an integer. */
+/**
+ * What browse offers below the Titles it shows, of this many matching: Load more, until the last
+ * batch is shown or the most browse shows at once; then a word on narrowing it while Titles are
+ * left unshown; or nothing once they're all shown.
+ */
+export function afterTitlesShown(
+	browse: Browse,
+	titleCount: number,
+): "load more" | "narrow" | "nothing" {
+	if (browse.batches >= lastBatch(titleCount)) {
+		return "nothing";
+	}
+	return browse.batches < maxBatches ? "load more" : "narrow";
+}
+
+/** The largest number a page or page size can be read as, as Postgres stores an integer. */
 const largestInteger = 2_147_483_647;
 
 /** A parameter's values, as the public router reads them: none, one, or several. */

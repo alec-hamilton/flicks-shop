@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
+	afterTitlesShown,
 	type Browse,
 	browseFrom,
 	browseParams,
@@ -9,6 +10,7 @@ import {
 	defaultBrowse,
 	lastBatch,
 	loadMore,
+	maxBatches,
 } from "./browse";
 import { parseSearch, stringifySearch } from "./search";
 
@@ -62,6 +64,10 @@ describe("reading a browse address", () => {
 		],
 		["?language=", {}],
 		["?language=GER&language=ENG", { languageCode: "GER" }],
+		["?language=ger", {}],
+		["?language=GER%00", {}],
+		["?language=ABCDEFGHI", {}],
+		["?language=ger&language=GER", { languageCode: "GER" }],
 		["?sort=", {}],
 		["?sort=title_asc", {}],
 		["?sort=year_asc&sort=rating_desc", { sort: "year_asc" }],
@@ -161,12 +167,28 @@ describe("following an old site link with a page size", () => {
 	])("drops a page size that isn't a whole number from 1, redirecting %j to %j", (searchStr, canonical) => {
 		expect(browseRedirect(searchStr)).toBe(canonical);
 	});
+});
 
-	test("asks for no more batches than browse can read", () => {
-		expect(browseAt("?perPage=96&page=2147483647")).toEqual({
-			...defaultBrowse,
-			batches: 2_147_483_647,
-		});
+describe("the most batches browse shows at once", () => {
+	test("is 10, 480 Titles", () => {
+		expect(maxBatches * 48).toBe(480);
+	});
+
+	test.each([
+		["?page=10", 10],
+		["?page=11", 10],
+		["?page=2147483647", 10],
+		["?perPage=10&page=600", 10],
+		["?perPage=96&page=2147483647", 10],
+	])("caps %s at %i batches", (searchStr, batches) => {
+		expect(browseAt(searchStr)).toEqual({ ...defaultBrowse, batches });
+	});
+
+	test.each([
+		["?page=11", "?page=10"],
+		["?language=GER&perPage=10&page=600", "?language=GER&page=10"],
+	])("redirects %j to %j", (searchStr, canonical) => {
+		expect(browseRedirect(searchStr)).toBe(canonical);
 	});
 });
 
@@ -232,6 +254,23 @@ describe("loading more", () => {
 			sort: "year_asc",
 			batches: 4,
 		});
+	});
+});
+
+describe("what follows the Titles shown", () => {
+	test.each<[number, number, ReturnType<typeof afterTitlesShown>]>([
+		[1, 0, "nothing"],
+		[1, 48, "nothing"],
+		[1, 49, "load more"],
+		[2, 97, "load more"],
+		[9, 481, "load more"],
+		[10, 481, "narrow"],
+		[10, 17_803, "narrow"],
+		[10, 480, "nothing"],
+	])("with %i batches shown of %i matching Titles is %s", (batches, titleCount, after) => {
+		expect(afterTitlesShown({ ...defaultBrowse, batches }, titleCount)).toBe(
+			after,
+		);
 	});
 });
 
