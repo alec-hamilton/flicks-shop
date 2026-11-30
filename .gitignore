@@ -3,6 +3,7 @@
 # never be committed.
 /*
 !/.gitignore
+!/README.md
 !/AGENTS.md
 !/GLOSSARY.md
 !/docs/
@@ -11,6 +12,8 @@
 !/docs/adr/
 # The procedure for privacy requests, which names no Member or Staff.
 !/docs/privacy/
+# The README's screenshots: made-up Members and Staff only.
+!/docs/screenshots/
 
 # The catalogue pipeline: Supabase schema, pipeline code and tests, override files.
 !/supabase/

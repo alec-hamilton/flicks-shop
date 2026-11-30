@@ -3,6 +3,7 @@
 `.gitignore` is an allowlist. Tracked:
 
 - The agent-skills setup: `AGENTS.md`, `GLOSSARY.md`, `docs/agents/`, `docs/adr/`.
+- The README, `README.md`, and its screenshots, `docs/screenshots/`: the admin's taken on a throwaway database of made-up Members and Staff, the public website's on the live site.
 - The procedure for privacy requests, `docs/privacy/`, which names no Member or Staff.
 - The migration pipeline: `supabase/` (config and migrations), `pipeline/` (code and tests), `overrides/` (review decisions), and the root `package.json`, `package-lock.json`, `tsconfig.json` and `jest.config.ts`.
 - The app: `app/`, its own npm package, sharing nothing installed with the pipeline (ADR-0007), and its CI, `.github/`.
