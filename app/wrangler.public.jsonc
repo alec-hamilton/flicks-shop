@@ -6,13 +6,13 @@
 	"compatibility_date": "2025-09-02",
 	"compatibility_flags": ["nodejs_compat"],
 	"main": "src/public/server.ts",
-	// A beta address for Staff to try it on, open to anyone, until the DNS switch gives it the bare
-	// 20thcenturyflicks.co.uk, which the old site on Netlify keeps until then. At the switch, delete
-	// the bare domain's DNS records pointing at Netlify, which Wrangler won't replace, and change the
-	// pattern: the beta address goes with it.
+	// The bare domain, which it took over from the old site on Netlify at the DNS switch. Two rules
+	// set by hand in the zone's Cloudflare dashboard send the rest there: a redirect rule sends
+	// www.20thcenturyflicks.co.uk to it, keeping the path and query, and Always Use HTTPS sends plain
+	// HTTP to HTTPS, which a custom domain doesn't do itself.
 	"workers_dev": false,
 	"preview_urls": false,
-	"routes": [{ "pattern": "beta.20thcenturyflicks.co.uk", "custom_domain": true }],
+	"routes": [{ "pattern": "20thcenturyflicks.co.uk", "custom_domain": true }],
 	"hyperdrive": [
 		{
 			// The catalogue_reader connection to production, flicks-shop-catalogue, with query
