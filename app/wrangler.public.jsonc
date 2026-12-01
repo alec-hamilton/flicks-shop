@@ -6,13 +6,13 @@
 	"compatibility_date": "2025-09-02",
 	"compatibility_flags": ["nodejs_compat"],
 	"main": "src/public/server.ts",
-	// A beta address for Staff to try it on, open to anyone, until the DNS switch gives it the bare
-	// 20thcenturyflicks.co.uk, which the old site on Netlify keeps until then. At the switch, delete
-	// the bare domain's DNS records pointing at Netlify, which Wrangler won't replace, and change the
-	// pattern: the beta address goes with it.
+	// The bare domain, which it took over from the old site on Netlify at the DNS switch. Two rules
+	// set by hand in the zone's Cloudflare dashboard send the rest there: a redirect rule sends
+	// www.20thcenturyflicks.co.uk to it, keeping the path and query, and Always Use HTTPS sends plain
+	// HTTP to HTTPS, which a custom domain doesn't do itself.
 	"workers_dev": false,
 	"preview_urls": false,
-	"routes": [{ "pattern": "beta.20thcenturyflicks.co.uk", "custom_domain": true }],
+	"routes": [{ "pattern": "20thcenturyflicks.co.uk", "custom_domain": true }],
 	"hyperdrive": [
 		{
 			// The catalogue_reader connection to production, flicks-shop-catalogue, with query
@@ -26,9 +26,12 @@
 		}
 	],
 	// About ten times the CPU the heaviest page, ten batches of browse, takes, so no request can
-	// run up much more. A rate limiting rule in the zone's dashboard, set by hand, also blocks a
-	// visitor who asks /browse or the server functions, under /_serverFn/, for more than 30
-	// pages in 10 seconds.
+	// run up much more. A rate limiting rule in the zone's dashboard, set by hand, also blocks for
+	// 10 seconds an IP that asks for browse more than 30 times in 10: the path /browse, or
+	// browsePage's server function, /_serverFn/<its id>. It names that one function, as the
+	// admin's server functions share the zone and the counter must never be blocked. The id is a
+	// hash of the function's file and name, so moving or renaming either changes it: update the
+	// rule with the id Load more then calls.
 	"limits": { "cpu_ms": 2000 },
 	// No secrets, so the dev server loads nothing from app/.dev.vars, which holds the admin's.
 	"secrets": { "required": [] }
