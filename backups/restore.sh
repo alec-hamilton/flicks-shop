@@ -14,7 +14,9 @@
 # check runs it in Supabase's Postgres image. Decrypting the Backup, bringing the database onto its
 # migrations, the role passwords and Hyperdrive stay by hand, as AGENTS.md says.
 #
-# What it prints names no Member: psql reports an error without the rows it's about.
+# What it prints names no Member, since the nightly check's output stays in the Actions log. psql
+# reports each error by its SQLSTATE alone, as an error's message can quote the value it's about,
+# such as invalid input syntax for type integer: "<value>".
 set -euo pipefail
 
 usage() {
@@ -35,7 +37,8 @@ if [[ ! -f $backup ]]; then
 	exit 2
 fi
 
-refusal="Not restoring: the database already holds the shop's data"
+# The SQLSTATE the guard below refuses with: one of the script's own, which nothing else raises.
+refusal_state=RS001
 
 # The tables the shop's data is in, as SQL that lists them.
 tables="select format('%I.%I', schemaname, tablename) as name
@@ -57,8 +60,7 @@ begin
   for shop_table in select name from ($tables) shop_tables order by name loop
     execute format('select exists (select from %s)', shop_table) into holds_rows;
     if holds_rows then
-      raise exception '${refusal//"'"/"''"}: % holds rows. Run again with --replace to replace it.',
-        shop_table;
+      raise exception '% holds rows', shop_table using errcode = '$refusal_state';
     end if;
   end loop;
 end
@@ -70,7 +72,7 @@ fi
 restore() {
 	cat <<SQL
 \\set ON_ERROR_STOP on
-\\set VERBOSITY terse
+\\set VERBOSITY sqlstate
 \\set SHOW_CONTEXT never
 begin;
 $make_room
@@ -93,10 +95,11 @@ if [[ ${statuses[0]} -ne 0 && ${statuses[0]} -ne 141 ]]; then
 	exit 1
 fi
 if [[ ${statuses[1]} -ne 0 ]]; then
-	if grep -q "$refusal" "$errors"; then
+	if grep -q "ERROR: *$refusal_state\$" "$errors"; then
+		echo "Not restoring: the database already holds the shop's data. Run again with --replace to replace it." >&2
 		exit 3
 	fi
-	echo "Not restored: the database refused it, so nothing changed" >&2
+	echo "Not restored: the database refused it, so nothing changed. Is it on the Backup's migrations?" >&2
 	exit 1
 fi
 echo "Restored $backup"
