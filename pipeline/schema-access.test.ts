@@ -453,6 +453,23 @@ describe("database access", () => {
 
       expect(rows).toEqual([{ bypassesRowLevelSecurity: false, policies: 0 }]);
     });
+
+    // So the public website can't take the database from the counter, which shares it.
+    it("should have its statements cut off at 3 seconds and hold at most 20 connections", async () => {
+      const { rows } = await db.query(
+        `select rolconnlimit as "connectionLimit",
+                (select setconfig
+                   from pg_db_role_setting
+                  where setrole = pg_roles.oid and setdatabase = 0) as settings
+           from pg_roles
+          where rolname = $1`,
+        [catalogueReader]
+      );
+
+      expect(rows).toEqual([
+        { connectionLimit: 20, settings: ["statement_timeout=3s"] },
+      ]);
+    });
   });
 
   describe(`the ${shopStaff} role`, () => {

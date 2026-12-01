@@ -18,11 +18,18 @@
 			// The catalogue_reader connection to production, flicks-shop-catalogue, with query
 			// caching on, so repeated reads are answered without reaching Postgres. In development,
 			// CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_CATALOGUE_DB in app/.env connects
-			// straight to the dev target instead.
+			// straight to the dev target instead. It opens at most 15 connections to Postgres, set by
+			// hand with `npx wrangler hyperdrive update <id> --origin-connection-limit 15`: fewer than
+			// the 20 Postgres allows catalogue_reader, so a busy moment waits rather than failing.
 			"binding": "CATALOGUE_DB",
 			"id": "4647f50d11214bbd8e78ce52e0b5f63d"
 		}
 	],
+	// About ten times the CPU the heaviest page, ten batches of browse, takes, so no request can
+	// run up much more. A rate limiting rule in the zone's dashboard, set by hand, also blocks a
+	// visitor who asks /browse or the server functions, under /_serverFn/, for more than 30
+	// pages in 10 seconds.
+	"limits": { "cpu_ms": 2000 },
 	// No secrets, so the dev server loads nothing from app/.dev.vars, which holds the admin's.
 	"secrets": { "required": [] }
 }

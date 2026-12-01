@@ -426,6 +426,31 @@ describe("browse's batches", () => {
 			),
 		).toEqual(expect.objectContaining({ titleCount: 49, titles: [] }));
 	});
+
+	test("refuses more batches than browse shows at once, so no call asks for the whole catalogue", async () => {
+		const shop = await testShop();
+
+		await expect(
+			shop.callAsVisitor(() => browsePage({ data: browsing({ batches: 11 }) })),
+		).rejects.toThrow();
+	});
+});
+
+describe("browse's Language", () => {
+	test.each([
+		"ger",
+		"GER\u0000",
+		"ABCDEFGHI",
+		"",
+	])("refuses %j, which no Language's code could be", async (languageCode) => {
+		const shop = await testShop();
+
+		await expect(
+			shop.callAsVisitor(() =>
+				browsePage({ data: browsing({ languageCode }) }),
+			),
+		).rejects.toThrow();
+	});
 });
 
 /** The whole numbers from `first` to `last`. */
