@@ -11,6 +11,7 @@ import {
 	amountToPay,
 	balanceAfter,
 	confirmationOf,
+	holdsAnything,
 	type LineChange,
 	type MembersVisit,
 	type NeverReturnedEnding,
@@ -50,7 +51,7 @@ export function useVisit(visit: MembersVisit, balance: Balance) {
 	const { member, today } = visit;
 	const { memberNumber } = member;
 	// To the Member's visit wherever Staff are when it happens, as a lookup may finish after they
-	// leave the page.
+	// leave the page. Hands back the window's open visit after it.
 	const dispatch = (event: VisitEvent) =>
 		openVisit.dispatch({ member, today, event });
 
@@ -183,8 +184,10 @@ export function useVisit(visit: MembersVisit, balance: Balance) {
 		},
 
 		/**
-		 * Records the visit, then tells Staff what it recorded and the Member's Balance after it, and
-		 * has the page show their Copies Out, Balance and notes as they are. If a change to a note is
+		 * Records the visit, then tells Staff what it recorded and the Member's Balance after it, has
+		 * the page show their Copies Out, Balance and notes as they now are, and takes Staff to the
+		 * home screen for the next customer: unless anything was added to it while it was under way,
+		 * for another confirm, or they've left the Member's page since. If a change to a note is
 		 * refused, has the page show their notes as they now are. Nothing, if it can't be confirmed
 		 * yet.
 		 */
@@ -221,11 +224,24 @@ export function useVisit(visit: MembersVisit, balance: Balance) {
 					await router.invalidate();
 				}
 			} else {
-				dispatch({ type: "confirmed", sent });
+				const open = dispatch({ type: "confirmed", sent });
 				toast.success("Visit recorded", {
 					description: `${whatWasRecorded(confirmation)} ${formatBalance(recorded.balance)}.`,
 				});
+				// Before leaving, so the page Staff come back to, and the menu's counts, are as they now
+				// are.
 				await router.invalidate();
+				// Where Staff are, or are going if they clicked away while it was under way and the page
+				// they chose is still loading.
+				const onTheirPage =
+					router.latestLocation.pathname ===
+					router.buildLocation({
+						to: "/members/$memberNumber",
+						params: { memberNumber: String(memberNumber) },
+					}).pathname;
+				if (onTheirPage && !(open && holdsAnything(open))) {
+					await router.navigate({ to: "/" });
+				}
 			}
 		},
 	};

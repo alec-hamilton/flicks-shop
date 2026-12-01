@@ -1,12 +1,22 @@
-import { createContext, type ReactNode, useContext, useReducer } from "react";
+import {
+	createContext,
+	type ReactNode,
+	useCallback,
+	useContext,
+	useRef,
+	useState,
+} from "react";
 import { openVisitAfter, type PageEvent, type Visit } from "#/admin/lib/visit";
 
 /** The window's open visit, and what a Staff page can have happen to it. */
 type OpenVisitHere = {
 	/** The open visit, or null for none yet: one holding nothing isn't open (`holdsAnything`). */
 	open: Visit | null;
-	/** Has something happen to the visit a page has (`openVisitAfter`). */
-	dispatch: (event: PageEvent) => void;
+	/**
+	 * Has something happen to the visit a page has (`openVisitAfter`), and hands back the window's
+	 * open visit after it, ahead of the render that shows it.
+	 */
+	dispatch: (event: PageEvent) => Visit | null;
 	/** Discards the open visit, from wherever the window shows it. */
 	discard: () => void;
 };
@@ -19,12 +29,22 @@ const OpenVisitContext = createContext<OpenVisitHere | null>(null);
  * storage, and reloading or closing the tab loses it.
  */
 export function OpenVisitProvider({ children }: { children: ReactNode }) {
-	const [open, dispatch] = useReducer(openVisitAfter, null);
+	// The open visit after everything that's happened to it, which dispatch hands back before React
+	// renders it, as a confirm decides from it where Staff go next.
+	const latest = useRef<Visit | null>(null);
+	const [open, setOpen] = useState<Visit | null>(null);
+	// The same function every render, as pages' effects depend on it.
+	const dispatch = useCallback((event: PageEvent) => {
+		latest.current = openVisitAfter(latest.current, event);
+		setOpen(latest.current);
+		return latest.current;
+	}, []);
 	const discard = () => {
-		if (open) {
+		const visit = latest.current;
+		if (visit) {
 			dispatch({
-				member: open.member,
-				today: open.today,
+				member: visit.member,
+				today: visit.today,
 				event: { type: "discarded" },
 			});
 		}
