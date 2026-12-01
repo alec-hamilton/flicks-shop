@@ -26,9 +26,12 @@
 		}
 	],
 	// About ten times the CPU the heaviest page, ten batches of browse, takes, so no request can
-	// run up much more. A rate limiting rule in the zone's dashboard, set by hand, also blocks a
-	// visitor who asks /browse or the server functions, under /_serverFn/, for more than 30
-	// pages in 10 seconds.
+	// run up much more. A rate limiting rule in the zone's dashboard, set by hand, also blocks for
+	// 10 seconds an IP that asks for browse more than 30 times in 10: the path /browse, or
+	// browsePage's server function, /_serverFn/<its id>. It names that one function, as the
+	// admin's server functions share the zone and the counter must never be blocked. The id is a
+	// hash of the function's file and name, so moving or renaming either changes it: update the
+	// rule with the id Load more then calls.
 	"limits": { "cpu_ms": 2000 },
 	// No secrets, so the dev server loads nothing from app/.dev.vars, which holds the admin's.
 	"secrets": { "required": [] }
