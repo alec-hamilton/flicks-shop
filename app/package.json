@@ -44,7 +44,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.4.5",
-    "@cloudflare/vite-plugin": "^1.26.0",
+    "@cloudflare/vite-plugin": "^1.67.0",
     "@tanstack/devtools-vite": "0.8.5",
     "@tanstack/router-cli": "^1.132.0",
     "@tanstack/start-storage-context": "1.167.39",
@@ -58,7 +58,7 @@
     "typescript": "^6.0.2",
     "vite": "^8.0.0",
     "vitest": "5.0.3",
-    "wrangler": "^4.70.0"
+    "wrangler": "^4.156.1"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
