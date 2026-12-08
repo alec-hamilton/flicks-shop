@@ -197,7 +197,7 @@ A Copy is On the shelf when it is in stock and not Out, so the shop could hand i
 _Avoid_: Available, in, on hand
 
 **Due date**:
-The day a Rental's Copy should be back. It starts as the day the Copy went out plus the Release's loan period, and Staff can move it.
+The day a Rental's Copy should be back. It starts as the day the Copy went out plus the Release's loan period, and Staff can move it when it goes out or while it's Out, in a visit.
 _Avoid_: Return date
 
 **Overdue**:

@@ -53,6 +53,7 @@ describe("confirming a visit", () => {
 				dueDate: "2026-10-22",
 				overdueRatePence: 100,
 				overdue: null,
+				loanPeriodDays: 7,
 			},
 			{
 				titleNumber: 21789,
@@ -62,6 +63,7 @@ describe("confirming a visit", () => {
 				dueDate: "2026-10-29",
 				overdueRatePence: 100,
 				overdue: null,
+				loanPeriodDays: 7,
 			},
 		]);
 		expect(page?.balance).toEqual({ state: "owing", pence: 550 });
@@ -246,6 +248,7 @@ describe("a visit nothing can be recorded for", () => {
 				rentals: [{ copyLabel: "1234-XQ", refusal: { refused: "noSuchCopy" } }],
 				returns: [],
 				neverReturned: [],
+				dueDateMoves: [],
 				noteChanges: [],
 			},
 		});
@@ -378,6 +381,7 @@ describe("a line's Due date", () => {
 				],
 				returns: [],
 				neverReturned: [],
+				dueDateMoves: [],
 				noteChanges: [],
 			},
 		});
@@ -434,6 +438,7 @@ describe("a line's Due date", () => {
 				],
 				returns: [],
 				neverReturned: [],
+				dueDateMoves: [],
 				noteChanges: [],
 			},
 		});
@@ -548,6 +553,7 @@ describe("a visit with a line refused", () => {
 				outDate: "2026-10-10",
 				dueDate: "2026-10-17",
 				overdueRatePence: 100,
+				loanPeriodDays: 7,
 			},
 		],
 		[
@@ -584,6 +590,7 @@ describe("a visit with a line refused", () => {
 				rentals: [{ copyLabel: "1234-XB", refusal }],
 				returns: [],
 				neverReturned: [],
+				dueDateMoves: [],
 				noteChanges: [],
 			},
 		});

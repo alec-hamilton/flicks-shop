@@ -421,7 +421,7 @@ function refusalText(
 }
 
 /** What's wrong with a line's Due date, as Staff read it. */
-function dueDateProblemText(problem: DueDateProblem): string {
+export function dueDateProblemText(problem: DueDateProblem): string {
 	switch (problem) {
 		case "noDueDate":
 			return "Pick the day it's due back.";

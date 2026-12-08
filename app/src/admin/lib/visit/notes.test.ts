@@ -21,6 +21,7 @@ describe("a change to a note about the Member", () => {
 			returns: [],
 			neverReturned: [],
 			rentals: [],
+			dueDateMoves: [],
 			noteChanges: [
 				{
 					noteId: 7,
@@ -194,6 +195,7 @@ describe("confirming note changes", () => {
 				returns: [],
 				neverReturned: [],
 				rentals: [],
+				dueDateMoves: [],
 				noteChanges: [{ noteId: 8, refusal: { refused: "changed" } }],
 			},
 		});

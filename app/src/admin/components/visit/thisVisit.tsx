@@ -63,9 +63,11 @@ export function ThisVisit({
 	const [settling, setSettling] = useState(false);
 	const { lines, otherMembers } = whatTheVisitComesTo(visit);
 	const notes = noteLines(visit);
+	const { moveDueDates } = visit.toSettle;
 	const empty =
 		visit.returns.length === 0 &&
 		visit.neverReturned.length === 0 &&
+		moveDueDates.length === 0 &&
 		visit.lines.length === 0 &&
 		visit.paymentPence === 0 &&
 		visit.adjustment === null &&
@@ -102,6 +104,15 @@ export function ThisVisit({
 						</div>
 					</dl>
 				</div>
+				{moveDueDates.length > 0 ? (
+					<ul className="space-y-1 text-sm">
+						{moveDueDates.map((move) => (
+							<li key={move.copyLabel}>
+								<MovedDueDate move={move} />
+							</li>
+						))}
+					</ul>
+				) : null}
 				{notes.length > 0 ? (
 					<ul className="space-y-1 text-sm">
 						{notes.map(({ key, what }) => (
@@ -171,7 +182,8 @@ function SettleDialog({
 	visit: VisitToSettle;
 	onConfirm: () => void;
 }) {
-	const { handOver, takeBack, paymentPence, owedAfterPence } = visit.toSettle;
+	const { handOver, takeBack, moveDueDates, paymentPence, owedAfterPence } =
+		visit.toSettle;
 	const notes = noteLines(visit);
 	const forgotten = paymentPence === 0 && owedAfterPence > 0;
 	const backRef = useRef<HTMLButtonElement>(null);
@@ -219,6 +231,15 @@ function SettleDialog({
 						<li key={copy.copyLabel}>
 							<span className="font-semibold">{copy.titleName}</span>{" "}
 							<span className="whitespace-nowrap">{copy.copyLabel}</span>
+						</li>
+					))}
+				</SettleList>
+			) : null}
+			{moveDueDates.length > 0 ? (
+				<SettleList heading={`Due dates moved (${moveDueDates.length})`}>
+					{moveDueDates.map((move) => (
+						<li key={move.copyLabel}>
+							<MovedDueDate move={move} />
 						</li>
 					))}
 				</SettleList>
@@ -292,6 +313,32 @@ function SettleDialog({
 				</Button>
 			</DialogFooter>
 		</DialogContent>
+	);
+}
+
+/**
+ * A Copy Out whose Due date the visit moves, as This visit and its confirmation list it: Imaginary
+ * Picture 1234-XA, due 29 Oct 2026, was 12 Oct 2026.
+ */
+function MovedDueDate({
+	move,
+}: {
+	move: VisitHere["toSettle"]["moveDueDates"][number];
+}) {
+	return (
+		<>
+			<span className="font-semibold">{move.titleName}</span>{" "}
+			<span className="whitespace-nowrap">{move.copyLabel}</span>, due{" "}
+			<span className="whitespace-nowrap">{formatDay(move.newDueDate)}</span>,{" "}
+			<span className="text-muted-foreground">
+				was{" "}
+				{move.dueDate ? (
+					<span className="whitespace-nowrap">{formatDay(move.dueDate)}</span>
+				) : (
+					"no due date"
+				)}
+			</span>
+		</>
 	);
 }
 

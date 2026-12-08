@@ -107,6 +107,7 @@ describe("the Member page", () => {
 				dueDate: "2026-10-17",
 				overdueRatePence: 200,
 				overdue: null,
+				loanPeriodDays: 7,
 			},
 			{
 				titleNumber: 21790,
@@ -116,6 +117,7 @@ describe("the Member page", () => {
 				dueDate: "2026-10-20",
 				overdueRatePence: 100,
 				overdue: null,
+				loanPeriodDays: 7,
 			},
 		]);
 	});

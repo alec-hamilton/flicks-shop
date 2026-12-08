@@ -138,6 +138,7 @@ describe("a line", () => {
 				rentals: [
 					{ copyLabel: "1234-XA", refusal: { refused: "dueBeforeToday" } },
 				],
+				dueDateMoves: [],
 				noteChanges: [],
 			},
 		},
@@ -156,6 +157,7 @@ describe("a line", () => {
 				rentals: [
 					{ copyLabel: "1234-XA", refusal: { refused: "dueOverAYearAhead" } },
 				],
+				dueDateMoves: [],
 				noteChanges: [],
 			},
 		},
@@ -296,6 +298,7 @@ describe("confirming", () => {
 					returns: [],
 					neverReturned: [],
 					rentals: [{ copyLabel: "1234-XB", refusal: outToSomeoneElse }],
+					dueDateMoves: [],
 					noteChanges: [],
 				},
 			},
@@ -340,6 +343,7 @@ describe("a line for a Copy the Member has Out", () => {
 		outDate: "2026-10-05",
 		dueDate: "2026-10-12",
 		overdueRatePence: 200,
+		loanPeriodDays: 7,
 	};
 
 	test("is refused until its Copy is ticked back in, and can go out again once it is", () => {
@@ -406,6 +410,7 @@ describe("a line for a Copy Out to another Member", () => {
 					dueDate: "2026-10-12",
 					overdueRatePence: 200,
 					overdue: { days: 3, feePence: 400 },
+					loanPeriodDays: 7,
 				},
 				otherMember: {
 					memberNumber: 4412,
@@ -471,6 +476,7 @@ describe("a line for a Copy Out to another Member", () => {
 					note: "",
 				},
 			],
+			dueDateMoves: [],
 			noteChanges: [],
 		});
 	});

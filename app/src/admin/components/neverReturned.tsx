@@ -55,9 +55,57 @@ export const neverReturnedCopyStates: {
 ];
 
 /**
+ * The Rental a dialog changes, as it opens with it: its Title and Copy label, when it went out,
+ * and, if given, when it's due and how Overdue it is.
+ */
+export function RentalSummary({
+	copy,
+	dueDate,
+	overdue,
+}: {
+	copy: Pick<CopyOut, "titleName" | "copyLabel" | "outDate">;
+	/** The Rental's Due date, as YYYY-MM-DD, or null if it has none: shown if given. */
+	dueDate?: string | null;
+	/** How Overdue the Rental is today, or null if it isn't: shown if it is. */
+	overdue?: Overdue | null;
+}) {
+	return (
+		<dl className="grid grid-cols-[6rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1.5 bg-canvas px-4 py-3 bevel-status">
+			<dt className="text-muted-foreground">Rental</dt>
+			<dd>
+				<span className="font-semibold">{copy.titleName}</span> ·{" "}
+				{copy.copyLabel}
+			</dd>
+			<dt className="text-muted-foreground">Out since</dt>
+			<dd>{formatShortDay(copy.outDate)}</dd>
+			{dueDate !== undefined ? (
+				<>
+					<dt className="text-muted-foreground">Due</dt>
+					<dd>{dueDate ? formatShortDay(dueDate) : "No due date"}</dd>
+				</>
+			) : null}
+			{overdue ? (
+				<>
+					<dt className="text-muted-foreground">Overdue</dt>
+					<dd>
+						<Badge variant="overdue">
+							{overdue.days} {overdue.days === 1 ? "day" : "days"}
+						</Badge>{" "}
+						{overdue.feePence === 0
+							? "no fee yet"
+							: `fee so far ${formatPence(overdue.feePence)}`}
+					</dd>
+				</>
+			) : null}
+		</dl>
+	);
+}
+
+/**
  * The Never returned dialog's form: the Rental it ends, what to charge, with a note, and what the
  * Copy becomes. It starts with the ending it changes, if any, and ends the Copy only once what's
- * typed is whole.
+ * typed is whole. On a tab of a dialog that has its own heading and the Rental, as Change Rental
+ * has, it says what ending one does in place of both.
  */
 export function NeverReturnedForm({
 	copy,
@@ -65,6 +113,7 @@ export function NeverReturnedForm({
 	overdue,
 	ending,
 	recordedFor,
+	onTab = false,
 	onEnd,
 }: {
 	copy: Pick<CopyOut, "titleName" | "copyLabel" | "outDate">;
@@ -82,6 +131,8 @@ export function NeverReturnedForm({
 		forenames: string | null;
 		surname: string | null;
 	};
+	/** Whether it's on a tab of a dialog with its own heading and the Rental. */
+	onTab?: boolean;
 	onEnd: (ending: NeverReturnedEnding) => void;
 }) {
 	// The dialog's content goes when it closes, so each opening starts afresh, and says what it's
@@ -106,48 +157,26 @@ export function NeverReturnedForm({
 			}}
 			className="space-y-4"
 		>
-			<DialogHeader destructive>
-				<DialogTitle>End as Never returned</DialogTitle>
-				<DialogDescription>
-					The shop stops expecting it back: it's no longer Out, and its Copy
-					leaves the shelf and the website.
-					{recordedFor ? (
-						<>
-							{" "}
-							It's recorded straight away, and any charge goes on{" "}
-							{memberNameOrNumber(recordedFor)}'s Balance.
-						</>
-					) : null}
-				</DialogDescription>
-			</DialogHeader>
-			<dl className="grid grid-cols-[6rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1.5 bg-canvas px-4 py-3 bevel-status">
-				<dt className="text-muted-foreground">Rental</dt>
-				<dd>
-					<span className="font-semibold">{copy.titleName}</span> ·{" "}
-					{copy.copyLabel}
-				</dd>
-				<dt className="text-muted-foreground">Out since</dt>
-				<dd>{formatShortDay(copy.outDate)}</dd>
-				{dueDate !== undefined ? (
-					<>
-						<dt className="text-muted-foreground">Due</dt>
-						<dd>{dueDate ? formatShortDay(dueDate) : "No due date"}</dd>
-					</>
-				) : null}
-				{overdue ? (
-					<>
-						<dt className="text-muted-foreground">Overdue</dt>
-						<dd>
-							<Badge variant="overdue">
-								{overdue.days} {overdue.days === 1 ? "day" : "days"}
-							</Badge>{" "}
-							{overdue.feePence === 0
-								? "no fee yet"
-								: `fee so far ${formatPence(overdue.feePence)}`}
-						</dd>
-					</>
-				) : null}
-			</dl>
+			{onTab ? (
+				<p className="text-sm text-muted-foreground">{whatEndingDoes}</p>
+			) : (
+				<>
+					<DialogHeader destructive>
+						<DialogTitle>End as Never returned</DialogTitle>
+						<DialogDescription>
+							{whatEndingDoes}
+							{recordedFor ? (
+								<>
+									{" "}
+									It's recorded straight away, and any charge goes on{" "}
+									{memberNameOrNumber(recordedFor)}'s Balance.
+								</>
+							) : null}
+						</DialogDescription>
+					</DialogHeader>
+					<RentalSummary copy={copy} dueDate={dueDate} overdue={overdue} />
+				</>
+			)}
 			<div className="space-y-2">
 				<div className="flex flex-wrap gap-3">
 					<Field className="w-28 gap-2">
@@ -224,6 +253,10 @@ export function NeverReturnedForm({
 		</form>
 	);
 }
+
+/** What ending a Rental as Never returned does, as Staff read it. */
+const whatEndingDoes =
+	"The shop stops expecting it back: it's no longer Out, and its Copy leaves the shelf and the website.";
 
 /** Why a Never returned ending as typed can't be added, as Staff read it. */
 function neverReturnedProblemText(problem: NeverReturnedProblem): string {

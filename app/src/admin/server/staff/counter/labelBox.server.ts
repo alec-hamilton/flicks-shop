@@ -50,6 +50,8 @@ export type Refusal =
 			dueDate: string | null;
 			/** What each day it's Overdue adds to their Overdue fee, in pence, as it went out with. */
 			overdueRatePence: number;
+			/** How many days its Release's Rentals last, as it is now. */
+			loanPeriodDays: number;
 	  }
 	/** Its Copy state isn't in stock, as every Copy Out must be. */
 	| { refused: "notInStock"; copyState: string }
@@ -174,6 +176,7 @@ export function refusalOf(
 			dueDate: copy.out_due_date,
 			// Only pre-2001 Rentals have none, and they have no Copy, so are never Out.
 			overdueRatePence: copy.out_overdue_rate_pence ?? 0,
+			loanPeriodDays: copy.loan_period_days,
 		};
 	}
 	if (copy.copy_state_code !== "in_stock") {
