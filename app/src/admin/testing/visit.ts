@@ -74,11 +74,12 @@ export const outToSomeoneElse: Refusal = {
 	outDate: "2026-10-10",
 	dueDate: "2026-10-12",
 	overdueRatePence: 200,
+	loanPeriodDays: 7,
 };
 
 /**
  * A Copy the Member has Out, as their page lists it: out on 5 October, due back on the 12th, at
- * £2 a day overdue, unless given otherwise. Today, the 15th, it's three days Overdue.
+ * £2 a day overdue, on a Release with a 7-day loan period, unless given otherwise. Today, the 15th, it's three days Overdue.
  */
 export function copyOut(
 	copyLabel: string,
@@ -92,6 +93,7 @@ export function copyOut(
 		dueDate: "2026-10-12",
 		overdueRatePence: 200,
 		overdue: { days: 3, feePence: 400 },
+		loanPeriodDays: 7,
 		...fields,
 	};
 }
@@ -142,4 +144,9 @@ export function endedAsNeverReturned(
 		copy,
 		ending: { chargePence: 0, note: "", copyState: "retired", ...ending },
 	};
+}
+
+/** Staff move a Copy Out's Due date to a day. */
+export function movedDueDate(copy: CopyOut, dueDate: string): VisitEvent {
+	return { type: "dueDateMoved", copy, dueDate };
 }

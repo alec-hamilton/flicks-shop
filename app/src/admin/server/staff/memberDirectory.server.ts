@@ -59,6 +59,11 @@ export type CopyOut = {
 	overdueRatePence: number;
 	/** How Overdue it is today, or null if it isn't. */
 	overdue: Overdue | null;
+	/**
+	 * How many days its Release's Rentals last, as it is now, by which Staff usually move its Due
+	 * date when the Member keeps it longer.
+	 */
+	loanPeriodDays: number;
 };
 
 /** One of a Member's Rentals, as their rental history lists it. */
@@ -335,11 +340,13 @@ async function copiesOut(
 	const copies = await db
 		.selectFrom("shop.rental")
 		.innerJoin("copy", "copy.id", "shop.rental.copy_id")
+		.innerJoin("release", "release.id", "copy.release_id")
 		.innerJoin("title", "title.title_number", "shop.rental.title_number")
 		.select([
 			"title.title_number",
 			"title.name",
 			"copy.label",
+			"release.loan_period_days",
 			dayInBristolOf("shop.rental.out_at").$castTo<string>().as("out_date"),
 			// Due dates are days in Bristol, whatever time of day the Rental is due.
 			dayInBristolOf("shop.rental.due_at").as("due_date"),
@@ -361,6 +368,7 @@ async function copiesOut(
 			dueDate: copy.due_date,
 			overdueRatePence,
 			overdue: overdueOn(today, { dueDate: copy.due_date, overdueRatePence }),
+			loanPeriodDays: copy.loan_period_days,
 		};
 	});
 }

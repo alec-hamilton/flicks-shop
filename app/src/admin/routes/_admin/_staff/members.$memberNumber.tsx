@@ -238,7 +238,13 @@ function MemberHeader({
 							</span>
 						))
 					)}
-					<span className="break-all">{member.email ?? "No email"}</span>
+					{member.email ? (
+						<a href={`mailto:${member.email}`} className="break-all">
+							{member.email}
+						</a>
+					) : (
+						<span>No email</span>
+					)}
 					<Link
 						to="/members/$memberNumber/edit"
 						params={{ memberNumber: String(member.memberNumber) }}

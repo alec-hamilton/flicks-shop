@@ -226,6 +226,7 @@ describe("ending a Rental as Never returned", () => {
 					{ copyLabel: "1234-XC", refusal: { refused: "notOut" } },
 				],
 				rentals: [],
+				dueDateMoves: [],
 				noteChanges: [],
 			},
 		});

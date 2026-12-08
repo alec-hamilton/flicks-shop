@@ -113,6 +113,7 @@ describe("what a visit comes to", () => {
 				returns: [{ copyLabel: "1234-XH", refusal: { refused: "notOut" } }],
 				neverReturned: [],
 				rentals: [],
+				dueDateMoves: [],
 				noteChanges: [],
 			},
 		},
@@ -152,6 +153,7 @@ describe("what a visit comes to", () => {
 						{ copyLabel: "1234-XB", refusal: { refused: "notOut" } },
 					],
 					rentals: [],
+					dueDateMoves: [],
 					noteChanges: [],
 				},
 			},
@@ -254,6 +256,7 @@ describe("what confirming a visit sends", () => {
 					note: "Case cracked. JB",
 				},
 			],
+			dueDateMoves: [],
 			noteChanges: [],
 		});
 	});

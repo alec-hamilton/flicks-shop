@@ -120,6 +120,18 @@ export function useVisit(visit: MembersVisit, balance: Balance) {
 			dispatch({ type: "neverReturnedUndone", copyLabel });
 		},
 
+		/**
+		 * Moves a Copy Out's Due date to a day, as YYYY-MM-DD, or changes the day: its own Due date
+		 * undoes the move.
+		 */
+		moveDueDate(copy: CopyOut, dueDate: string) {
+			dispatch({ type: "dueDateMoved", copy, dueDate });
+		},
+
+		undoDueDateMove(copyLabel: string) {
+			dispatch({ type: "dueDateMoveUndone", copyLabel });
+		},
+
 		/** Adds the Copies with the labels typed as lines, each once, and lists the labels no Copy has. */
 		async addCopies(labels: string) {
 			const found = await find({ data: { labels } });
@@ -251,12 +263,14 @@ export function useVisit(visit: MembersVisit, balance: Balance) {
 export type VisitHere = ReturnType<typeof useVisit>;
 
 /**
- * What a confirm recorded, as Staff read it: 1 return, 1 ended as Never returned, 2 Rentals, a
- * payment of £5.00, an adjustment of +£1.00, a new note, 1 note changed and 2 notes deleted.
+ * What a confirm recorded, as Staff read it: 1 return, 1 ended as Never returned, 1 due date
+ * moved, 2 Rentals, a payment of £5.00, an adjustment of +£1.00, a new note, 1 note changed and 2
+ * notes deleted.
  */
 function whatWasRecorded({
 	returns,
 	neverReturned,
+	dueDateMoves,
 	rentals,
 	payment,
 	adjustment,
@@ -273,6 +287,9 @@ function whatWasRecorded({
 			: null,
 		neverReturned.length > 0
 			? `${neverReturned.length} ended as Never returned`
+			: null,
+		dueDateMoves.length > 0
+			? `${dueDateMoves.length} ${dueDateMoves.length === 1 ? "due date" : "due dates"} moved`
 			: null,
 		rentals.length > 0
 			? `${rentals.length} ${rentals.length === 1 ? "Rental" : "Rentals"}`

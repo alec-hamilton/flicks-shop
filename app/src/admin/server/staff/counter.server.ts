@@ -1,5 +1,9 @@
 import type { Balance } from "#/admin/lib/balance";
-import { dueDateRefusal, returnedDateRefusal } from "#/admin/lib/visitRules";
+import {
+	type DueDateRefusal,
+	dueDateRefusal,
+	returnedDateRefusal,
+} from "#/admin/lib/visitRules";
 import type { ShopStaffDatabase } from "./connection.server";
 import {
 	copiesLabelled,
@@ -65,6 +69,11 @@ export type Visit = {
 		/** What its Copy's Copy state becomes: Retired unless Staff chose missing or stolen. */
 		copyState?: NeverReturnedCopyState | undefined;
 	}[];
+	/**
+	 * The Copies Out to the Member whose Due dates Staff move, as when the Member keeps them longer,
+	 * each to the day they agreed, in Bristol as YYYY-MM-DD.
+	 */
+	dueDateMoves: { copyLabel: string; dueDate: string }[];
 	/** The Copies the Member rents, each with the price and Due date Staff agreed with them. */
 	rentals: {
 		copyLabel: string;
@@ -116,16 +125,20 @@ export type VisitConfirmed =
 			balance: Balance;
 	  }
 	/**
-	 * Nothing of it was recorded, since these of its Rentals, returns, Never returned endings and
-	 * note changes were refused.
+	 * Nothing of it was recorded, since these of its Rentals, returns, Never returned endings, due
+	 * date moves and note changes were refused.
 	 */
 	| { confirmed: false; refusals: VisitRefusals };
 
-/** The Rentals, returns, Never returned endings and note changes of a visit that were refused. */
+/**
+ * The Rentals, returns, Never returned endings, due date moves and note changes of a visit that
+ * were refused.
+ */
 export type VisitRefusals = {
 	rentals: LineRefused[];
 	returns: ReturnRefused[];
 	neverReturned: NeverReturnedRefused[];
+	dueDateMoves: DueDateMoveRefused[];
 	noteChanges: NoteChangeRefused[];
 };
 
@@ -162,6 +175,22 @@ export type NeverReturnedRefusal =
 	 */
 	{ refused: "notOut" };
 
+/** A due date move of a visit that was refused, by its Copy label, and why. */
+export type DueDateMoveRefused = {
+	copyLabel: string;
+	refusal: DueDateMoveRefusal;
+};
+
+/** Why a Copy Out's Due date can't be moved. */
+export type DueDateMoveRefusal =
+	/**
+	 * Its Copy isn't Out to the Member: it was booked in or ended since, or rented to someone else,
+	 * or no Copy has its label.
+	 */
+	| { refused: "notOut" }
+	/** The day it's moved to is before today, or more than a year after. */
+	| { refused: DueDateRefusal };
+
 /** A change to one of the Member's notes that was refused, by the note's identity, and why. */
 export type NoteChangeRefused = {
 	noteId: number;
@@ -187,11 +216,11 @@ class VisitRefused extends Error {
 
 /**
  * Records a visit, at `now`, all of it or none of it: each return, with its Overdue fee; each
- * Never returned ending, with its charge; each Rental Out from now, with the price and Due date
+ * Never returned ending, with its charge; each due date move; each Rental Out from now, with the price and Due date
  * Staff agreed and its Release's overdue rate as it is now, its price charged to the Member's
  * Balance, and one added to its Title's all-time rental count; each change to the Member's notes;
- * then the adjustment, the payment and the note about the Member. If any return, ending, line or
- * note change is refused, nothing is recorded, and each refused one says why. Null, recording
+ * then the adjustment, the payment and the note about the Member. If any return, ending, due date
+ * move, line or note change is refused, nothing is recorded, and each refused one says why. Null, recording
  * nothing, if no Member has the Member number.
  */
 export async function confirmVisit(
@@ -209,6 +238,7 @@ export async function confirmVisit(
 				rentals: [],
 				returns: [],
 				neverReturned: [],
+				dueDateMoves: [],
 				noteChanges: [],
 			};
 			// Returns first, so a Copy brought back can go out again in the same visit.
@@ -222,6 +252,12 @@ export async function confirmVisit(
 				const refusal = await endAsNeverReturned(trx, memberId, ending, now);
 				if (refusal) {
 					refusals.neverReturned.push({ copyLabel: ending.copyLabel, refusal });
+				}
+			}
+			for (const move of visit.dueDateMoves) {
+				const refusal = await moveDueDate(trx, memberId, move, now);
+				if (refusal) {
+					refusals.dueDateMoves.push({ copyLabel: move.copyLabel, refusal });
 				}
 			}
 			for (const line of visit.rentals) {
@@ -240,6 +276,7 @@ export async function confirmVisit(
 				refusals.rentals.length > 0 ||
 				refusals.returns.length > 0 ||
 				refusals.neverReturned.length > 0 ||
+				refusals.dueDateMoves.length > 0 ||
 				refusals.noteChanges.length > 0
 			) {
 				throw new VisitRefused(refusals);
@@ -380,6 +417,42 @@ async function endAsNeverReturned(
 		now,
 		ending.note,
 	);
+	return null;
+}
+
+/**
+ * Moves the Due date of a Member's Rental Out to the day Staff agreed, keeping the time of day it's
+ * due, or the time it went out if it had no Due date, unless it's refused. Its Overdue fee then
+ * counts from the new day, and no earlier Due date is kept. Nothing is charged for it. In a
+ * transaction, which a refusal rolls back.
+ */
+async function moveDueDate(
+	trx: ShopStaffDatabase,
+	memberId: number,
+	move: Visit["dueDateMoves"][number],
+	now: Date,
+): Promise<DueDateMoveRefusal | null> {
+	await lockCopy(trx, move.copyLabel);
+	const rental = await rentalOut(trx, memberId, move.copyLabel)
+		.select(["shop.rental.id", "shop.rental.out_at", "shop.rental.due_at"])
+		.executeTakeFirst();
+	if (!rental) {
+		return { refused: "notOut" };
+	}
+	const dateRefusal = dueDateRefusal(move.dueDate, dayInBristol(now));
+	if (dateRefusal) {
+		return { refused: dateRefusal };
+	}
+	await trx
+		.updateTable("shop.rental")
+		.set({
+			due_at: onDayInBristolAtTimeOf(
+				move.dueDate,
+				rental.due_at ?? rental.out_at,
+			),
+		})
+		.where("id", "=", rental.id)
+		.execute();
 	return null;
 }
 

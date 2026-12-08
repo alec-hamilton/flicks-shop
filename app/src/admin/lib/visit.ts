@@ -17,6 +17,7 @@ import {
 	returnedDateRefusal,
 } from "#/admin/lib/visitRules";
 import type {
+	DueDateMoveRefusal,
 	LabelFound,
 	NeverReturnedCopyState,
 	NeverReturnedRefusal,
@@ -27,6 +28,7 @@ import type {
 	VisitRefusals,
 	Visit as VisitToConfirm,
 } from "#/admin/server/staff/counter.server";
+import { daysAfter } from "#/admin/server/staff/days";
 import type { CopyOut } from "#/admin/server/staff/memberDirectory.server";
 import type { MemberNote } from "#/admin/server/staff/notes.server";
 import { type Overdue, overdueOn } from "#/admin/server/staff/rentalTerms";
@@ -113,6 +115,18 @@ export type NeverReturned = NeverReturnedEnding & {
 	copy: CopyOut;
 	/** Why it can't be ended, from confirming the visit. */
 	refusal: NeverReturnedRefusal | null;
+};
+
+/**
+ * A Copy Out whose Due date Staff move, as when the Member keeps it longer, which confirming the
+ * visit records.
+ */
+export type DueDateMove = {
+	copy: CopyOut;
+	/** The day it's moved to, as YYYY-MM-DD. */
+	dueDate: string;
+	/** Why it can't be moved, from confirming the visit. */
+	refusal: DueDateMoveRefusal | null;
 };
 
 /** A change Staff made to one of the Member's notes, which confirming the visit records. */
@@ -228,6 +242,8 @@ export type Visit = {
 	returns: Return[];
 	/** The Copies Out the shop has stopped expecting back, in the order ended. */
 	neverReturned: NeverReturned[];
+	/** The Copies Out whose Due dates Staff move, in the order first moved. */
+	dueDateMoves: DueDateMove[];
 	lines: Line[];
 	/** The labels typed that no Copy has, each with its Title's Copies to pick from. */
 	notFound: LabelNotFound[];
@@ -264,6 +280,12 @@ export type VisitEvent =
 	/** Staff ended a Copy Out's Rental as Never returned, or changed how. */
 	| { type: "endedAsNeverReturned"; copy: CopyOut; ending: NeverReturnedEnding }
 	| { type: "neverReturnedUndone"; copyLabel: string }
+	/**
+	 * Staff moved a Copy Out's Due date to a day, or changed the day: its own Due date, as their
+	 * page has it, undoes the move.
+	 */
+	| { type: "dueDateMoved"; copy: CopyOut; dueDate: string }
+	| { type: "dueDateMoveUndone"; copyLabel: string }
 	| { type: "found"; labels: LabelFound[] }
 	/**
 	 * The next Member's page opened took over a visit with no Member yet, which becomes theirs,
@@ -306,10 +328,11 @@ export type VisitEvent =
 	| { type: "discarded" };
 
 /**
- * What a visit's payment, adjustment, note about the Member and changes to their notes are before
- * anything is typed.
+ * What a visit's due date moves, payment, adjustment, note about the Member and changes to their
+ * notes are before anything is typed.
  */
 const noMoneyOrNotes = {
+	dueDateMoves: [],
 	payment: { amount: "", note: "", checkedPence: null },
 	adjustment: null,
 	adjustmentCheckedPence: null,
@@ -358,15 +381,16 @@ function nothingYetOn(today: string): Omit<Visit, "member"> {
 }
 
 /**
- * Whether a visit holds anything, so is open: lines, returns, Never returned endings, a payment or
- * its note, an adjustment, a note about the Member or changes to their notes. Labels no Copy has
- * and spaces typed don't count.
+ * Whether a visit holds anything, so is open: lines, returns, Never returned endings, due date
+ * moves, a payment or its note, an adjustment, a note about the Member or changes to their notes.
+ * Labels no Copy has and spaces typed don't count.
  */
 export function holdsAnything(visit: Visit): boolean {
 	return (
 		visit.lines.length > 0 ||
 		visit.returns.length > 0 ||
 		visit.neverReturned.length > 0 ||
+		visit.dueDateMoves.length > 0 ||
 		visit.payment.amount.trim() !== "" ||
 		visit.payment.note.trim() !== "" ||
 		visit.adjustment !== null ||
@@ -446,10 +470,13 @@ export function openVisitAfter(
 }
 
 /**
- * What changes the payment, adjustment, note about the Member or changes to their notes, none of
- * which change while a confirm is under way, so a confirm recorded clears just what it sent.
+ * What changes the due date moves, payment, adjustment, note about the Member or changes to their
+ * notes, none of which change while a confirm is under way, so a confirm recorded clears just what
+ * it sent.
  */
 const heldWhileConfirming = new Set<VisitEvent["type"]>([
+	"dueDateMoved",
+	"dueDateMoveUndone",
 	"paymentChanged",
 	"paymentChecked",
 	"adjusted",
@@ -477,6 +504,8 @@ export function visitAfter(visit: Visit, event: VisitEvent): Visit {
 						neverReturned: visit.neverReturned.filter(
 							(ending) => ending.copy.copyLabel !== event.copy.copyLabel,
 						),
+						// It's due back no longer.
+						dueDateMoves: withoutMove(visit, event.copy.copyLabel),
 						returns: [
 							...visit.returns,
 							{
@@ -515,6 +544,7 @@ export function visitAfter(visit: Visit, event: VisitEvent): Visit {
 							dueDate: refusal.dueDate,
 							overdueRatePence: refusal.overdueRatePence,
 							overdue: overdueOn(event.returnedDate, refusal),
+							loanPeriodDays: refusal.loanPeriodDays,
 						},
 						otherMember: refusal.member,
 						returnedDate: event.returnedDate,
@@ -561,6 +591,7 @@ export function visitAfter(visit: Visit, event: VisitEvent): Visit {
 				returns: visit.returns.filter(
 					(ret) => ret.copy.copyLabel !== copyLabel,
 				),
+				dueDateMoves: withoutMove(visit, copyLabel),
 				neverReturned: ended
 					? // Changing how leaves why confirming refused it, which only ever says it's not Out.
 						visit.neverReturned.map((ending) =>
@@ -581,6 +612,33 @@ export function visitAfter(visit: Visit, event: VisitEvent): Visit {
 					(ending) => ending.copy.copyLabel !== event.copyLabel,
 				),
 			};
+		case "dueDateMoved": {
+			const { copyLabel } = event.copy;
+			if (isEnded(visit, copyLabel)) {
+				return visit;
+			}
+			if (event.dueDate === event.copy.dueDate) {
+				return { ...visit, dueDateMoves: withoutMove(visit, copyLabel) };
+			}
+			// Moved again, confirming checks it again.
+			const move: DueDateMove = {
+				copy: event.copy,
+				dueDate: event.dueDate,
+				refusal: null,
+			};
+			return {
+				...visit,
+				dueDateMoves: visit.dueDateMoves.some(
+					(other) => other.copy.copyLabel === copyLabel,
+				)
+					? visit.dueDateMoves.map((other) =>
+							other.copy.copyLabel === copyLabel ? move : other,
+						)
+					: [...visit.dueDateMoves, move],
+			};
+		}
+		case "dueDateMoveUndone":
+			return { ...visit, dueDateMoves: withoutMove(visit, event.copyLabel) };
 		case "found": {
 			const added = new Set(visit.lines.map((line) => line.copy.copyLabel));
 			const typedAgain = new Set(
@@ -727,6 +785,10 @@ export function visitAfter(visit: Visit, event: VisitEvent): Visit {
 						: line,
 				),
 				// These held still while it was under way, so it sent them all.
+				dueDateMoves: visit.dueDateMoves.map((move) => ({
+					...move,
+					refusal: refusalFor(move.copy.copyLabel, event.refusals.dueDateMoves),
+				})),
 				noteChanges: visit.noteChanges.map((change) => ({
 					...change,
 					refusal:
@@ -767,6 +829,18 @@ export function visitAfter(visit: Visit, event: VisitEvent): Visit {
 		case "discarded":
 			return { member: visit.member, ...nothingYetOn(visit.today) };
 	}
+}
+
+/** The visit's due date moves without any of the Copy with this label. */
+function withoutMove(visit: Visit, copyLabel: string): DueDateMove[] {
+	return visit.dueDateMoves.filter((move) => move.copy.copyLabel !== copyLabel);
+}
+
+/** Whether the Copy Out with this label is ticked back in or ended as Never returned. */
+function isEnded(visit: Visit, copyLabel: string): boolean {
+	return [...visit.returns, ...visit.neverReturned].some(
+		(ended) => ended.copy.copyLabel === copyLabel,
+	);
 }
 
 /**
@@ -812,7 +886,10 @@ function withoutNoteChange(visit: Visit, noteId: number): Visit {
 	};
 }
 
-/** Why confirming refused the return or line for a Copy, by its label, or null if it didn't. */
+/**
+ * Why confirming refused the return, line or due date move for a Copy, by its label, or null if it
+ * didn't.
+ */
 function refusalFor<R>(
 	copyLabel: string,
 	refused: { copyLabel: string; refusal: R }[],
@@ -881,6 +958,40 @@ export function dueDateProblem(
 }
 
 /**
+ * What's wrong with a Due date typed to move a Copy Out's to, or null if nothing is: it's blank, or
+ * before the visit's day, or more than a year after it, as for a line (`dueDateRefusal`).
+ */
+export function dueDateMoveProblem(
+	visit: Visit,
+	dueDate: string,
+): DueDateProblem | null {
+	if (dueDate === "") {
+		return "noDueDate";
+	}
+	return dueDateRefusal(dueDate, visit.today);
+}
+
+/**
+ * What the Move due date dialog starts with: the day the Copy Out's moved to, if it is, or else one
+ * loan period of its Release after its Due date, or after the visit's day if it's Overdue or has
+ * none, so keeping it for another loan takes just Move.
+ */
+export function dueDateMoveDraftOf(visit: Visit, copy: CopyOut): string {
+	const move = visit.dueDateMoves.find(
+		(move) => move.copy.copyLabel === copy.copyLabel,
+	);
+	if (move) {
+		return move.dueDate;
+	}
+	// Days as YYYY-MM-DD are in order as text.
+	const from =
+		copy.dueDate !== null && copy.dueDate >= visit.today
+			? copy.dueDate
+			: visit.today;
+	return daysAfter(from, copy.loanPeriodDays);
+}
+
+/**
  * What's wrong with a change to a note, or null if nothing is: it's an edit to nothing but spaces
  * (`noteHasText`).
  */
@@ -919,6 +1030,7 @@ export function summaryOf(visit: Visit) {
 	const canChangeNotes = visit.noteChanges.filter(
 		(change) => change.refusal === null,
 	);
+	const canMove = visit.dueDateMoves.filter((move) => move.refusal === null);
 	const feesOf = (returns: Return[]) =>
 		returns.reduce((total, ret) => total + (returnFee(ret).feePence ?? 0), 0);
 	const feesPence = feesOf(canBookIn.filter((ret) => ret.otherMember === null));
@@ -991,21 +1103,26 @@ export function summaryOf(visit: Visit) {
 			deleting: change.newText === null,
 			writtenDate: change.note.writtenDate,
 		})),
-		/** Whether any return, Never returned ending, line or note change was refused. */
+		/**
+		 * Whether any return, Never returned ending, line, due date move or note change was refused.
+		 */
 		anyRefused:
 			canBookIn.length < visit.returns.length ||
 			canEnd.length < visit.neverReturned.length ||
 			canGoOut.length < visit.lines.length ||
+			canMove.length < visit.dueDateMoves.length ||
 			canChangeNotes.length < visit.noteChanges.length,
 		/**
-		 * Whether it can be confirmed: it has returns, Never returned endings, lines, a payment, an
-		 * adjustment, a note about the Member or changes to their notes, each return can be booked
-		 * in on its day for a fee, each Never returned ending can be ended, each line can go out at a
-		 * price on its Due date, each note change can be made, with text if it's an edit, and the
-		 * payment and adjustment can be sent, once Staff say each is right if it's large.
+		 * Whether it can be confirmed: it has returns, Never returned endings, lines, due date moves, a
+		 * payment, an adjustment, a note about the Member or changes to their notes, each return can
+		 * be booked in on its day for a fee, each Never returned ending can be ended, each line can go
+		 * out at a price on its Due date, each due date move can be made, each note change can be
+		 * made, with text if it's an edit, and the payment and adjustment can be sent, once Staff say
+		 * each is right if it's large.
 		 */
 		ready:
-			(canBookIn.length + canEnd.length + canGoOut.length > 0 ||
+			(canBookIn.length + canEnd.length + canGoOut.length + canMove.length >
+				0 ||
 				paymentPence !== 0 ||
 				visit.adjustment !== null ||
 				visit.memberNote.trim() !== "" ||
@@ -1013,6 +1130,7 @@ export function summaryOf(visit: Visit) {
 			canBookIn.length === visit.returns.length &&
 			canEnd.length === visit.neverReturned.length &&
 			canGoOut.length === visit.lines.length &&
+			canMove.length === visit.dueDateMoves.length &&
 			canChangeNotes.length === visit.noteChanges.length &&
 			canBookIn.every(
 				(ret) =>
@@ -1023,6 +1141,9 @@ export function summaryOf(visit: Visit) {
 				(line) =>
 					parsePounds(line.price) !== null &&
 					dueDateProblem(visit, line) === null,
+			) &&
+			visit.dueDateMoves.every(
+				(move) => dueDateMoveProblem(visit, move.dueDate) === null,
 			) &&
 			visit.noteChanges.every((change) => noteChangeProblem(change) === null) &&
 			paymentProblem === null &&
@@ -1053,8 +1174,8 @@ export function balanceAfter(visit: Visit, balance: Balance): Balance {
 
 /**
  * What Staff settle with the Member before confirming a visit, as its confirmation dialog lists
- * it: the Copies to hand over and to take back, the payment to take or give back, and what the
- * Member is left owing, which, with no payment typed, is the payment forgotten.
+ * it: the Copies to hand over and to take back, the Due dates moved, the payment to take or give
+ * back, and what the Member is left owing, which, with no payment typed, is the payment forgotten.
  */
 export function toSettle(
 	visit: Visit,
@@ -1064,6 +1185,16 @@ export function toSettle(
 	handOver: { titleName: string; copyLabel: string; dueDate: string }[];
 	/** The Copies brought back, in the order ticked: not those ended as Never returned. */
 	takeBack: { titleName: string; copyLabel: string }[];
+	/**
+	 * The Copies Out whose Due dates move, in the order first moved, each with the Due date it had,
+	 * if any, and the one it moves to, as YYYY-MM-DD.
+	 */
+	moveDueDates: {
+		titleName: string;
+		copyLabel: string;
+		dueDate: string | null;
+		newDueDate: string;
+	}[];
 	/** The payment typed, in pence: negative for a refund, 0 for none. */
 	paymentPence: number;
 	/** What the Member owes once it's confirmed, in pence: 0 if nothing. */
@@ -1079,6 +1210,12 @@ export function toSettle(
 		takeBack: visit.returns.map(({ copy }) => ({
 			titleName: copy.titleName,
 			copyLabel: copy.copyLabel,
+		})),
+		moveDueDates: visit.dueDateMoves.map(({ copy, dueDate }) => ({
+			titleName: copy.titleName,
+			copyLabel: copy.copyLabel,
+			dueDate: copy.dueDate,
+			newDueDate: dueDate,
 		})),
 		paymentPence: summaryOf(visit).paymentPence ?? 0,
 		owedAfterPence: after.state === "owing" ? after.pence : 0,
@@ -1195,14 +1332,14 @@ export function isGoingOut(visit: Visit, copyLabel: string): boolean {
 
 /**
  * The Copies to list as Out: those the Member has Out, as their page lists them, then any ticked
- * back in, then any whose Rentals are ended as Never returned, that have left that list since, so
- * what confirming says of them shows.
+ * back in, then any whose Rentals are ended as Never returned, then any whose Due dates are moved,
+ * that have left that list since, so what confirming says of them shows.
  */
 export function copiesListed(copiesOut: CopyOut[], visit: Visit): CopyOut[] {
 	const listed = new Set(copiesOut.map((copy) => copy.copyLabel));
 	return [
 		...copiesOut,
-		...[...visit.returns, ...visit.neverReturned]
+		...[...visit.returns, ...visit.neverReturned, ...visit.dueDateMoves]
 			.map((ended) => ended.copy)
 			.filter((copy) => !listed.has(copy.copyLabel)),
 	];
@@ -1261,6 +1398,10 @@ export function confirmationOf(
 			rentalPricePence: parsePounds(line.price) ?? 0,
 			dueDate: line.dueDate,
 			note: line.note,
+		})),
+		dueDateMoves: visit.dueDateMoves.map((move) => ({
+			copyLabel: move.copy.copyLabel,
+			dueDate: move.dueDate,
 		})),
 		...(paymentPence === 0
 			? {}

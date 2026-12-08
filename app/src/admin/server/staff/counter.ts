@@ -37,8 +37,9 @@ export const findCopyOut = staffFn({ method: "GET" })
 /**
  * Records a visit to the counter in one go: the Copies the Member brought back, and any Out to
  * other Members booked in from them, each ended as returned, the Rentals of those the shop has
- * stopped expecting back, each ended as Never returned, the Rentals Staff checked with them, each
- * Out from now and charged to their Balance, and the changes Staff made to the Member's notes.
+ * stopped expecting back, each ended as Never returned, the Due dates Staff moved of those they
+ * keep longer, the Rentals Staff checked with them, each Out from now and charged to their
+ * Balance, and the changes Staff made to the Member's notes.
  */
 export const confirmVisit = staffFn({ method: "POST" })
 	.validator(
@@ -71,6 +72,9 @@ export const confirmVisit = staffFn({ method: "POST" })
 							{ message: "Type the charge, or clear the charge's note." },
 						),
 				)
+				.default([]),
+			dueDateMoves: z
+				.array(z.object({ copyLabel: z.string(), dueDate: z.iso.date() }))
 				.default([]),
 			rentals: z
 				.array(

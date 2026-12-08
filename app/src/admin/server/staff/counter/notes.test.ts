@@ -309,6 +309,7 @@ describe("a note change refused", () => {
 				returns: [],
 				neverReturned: [],
 				rentals: [],
+				dueDateMoves: [],
 				noteChanges: [{ noteId: note.id, refusal: { refused: "gone" } }],
 			},
 		});
@@ -352,6 +353,7 @@ describe("a note change refused", () => {
 				returns: [],
 				neverReturned: [],
 				rentals: [],
+				dueDateMoves: [],
 				noteChanges: [{ noteId: newer.id, refusal: { refused: "changed" } }],
 			},
 		});
@@ -402,6 +404,7 @@ describe("a note change refused", () => {
 		expect(confirmed).toMatchObject({
 			confirmed: false,
 			refusals: {
+				dueDateMoves: [],
 				noteChanges: [{ noteId: newer.id, refusal: { refused: "changed" } }],
 			},
 		});

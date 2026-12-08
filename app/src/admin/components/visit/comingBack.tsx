@@ -22,6 +22,8 @@ import {
 } from "#/admin/lib/format";
 import { cn } from "#/admin/lib/utils";
 import {
+	type DueDateMove,
+	type DueDateProblem,
 	type NeverReturned,
 	type NeverReturnedEnding,
 	type OtherMember,
@@ -31,40 +33,62 @@ import {
 	returnFee,
 } from "#/admin/lib/visit";
 import type {
+	DueDateMoveRefusal,
 	NeverReturnedRefusal,
 	ReturnRefusal,
 } from "#/admin/server/staff/counter.server";
 import type { CopyOut } from "#/admin/server/staff/memberDirectory.server";
 import { mostOverdueFeePence } from "#/admin/server/staff/rentalTerms";
 import { NeverReturnedForm, neverReturnedCopyStates } from "../neverReturned";
+import { ChangeRentalForm } from "./changeRental";
+import { dueDateProblemText } from "./goingOut";
 
 /**
  * A Copy the Member has Out, with when it's due and how Overdue it is today, a tick box to book it
- * back in, and a way to end its Rental as Never returned instead: a dialog, since few Rentals end
- * so. One Out to another Member, booked in from them, says whose it is, and can only be unticked.
+ * back in, and Change Rental, a dialog to move its Due date while it stays Out or end it as Never
+ * returned instead, since few Rentals need either. A moved one says when it was due, with an
+ * Undo. One Out to another Member, booked in from them, says whose it is, and can only be
+ * unticked.
  */
 export function OutNowRow({
 	copy,
 	ret,
 	ended,
+	moved,
+	moveStart,
+	moveProblemOf,
 	confirming,
 	onTick,
 	onEnd,
+	onMove,
+	onUndoMove,
 }: {
 	copy: CopyOut;
 	/** Its return, if it's ticked back in. */
 	ret: Return | undefined;
 	/** Whether Staff ended its Rental as Never returned. */
 	ended: boolean;
-	/** Whether a confirm is under way, which sends its ending as it is. */
+	/** Its due date move, if Staff moved it. */
+	moved: DueDateMove | undefined;
+	/** The day Change Rental's Due date tab starts on (`dueDateMoveDraftOf`). */
+	moveStart: string;
+	/** What's wrong with a day typed to move it to (`dueDateMoveProblem`). */
+	moveProblemOf: (dueDate: string) => DueDateProblem | null;
+	/** Whether a confirm is under way, which sends its ending and move as they are. */
 	confirming: boolean;
 	onTick: (tick: boolean) => void;
 	/** Ends its Rental as Never returned. */
 	onEnd: (ending: NeverReturnedEnding) => void;
+	/** Moves its Due date to a day, as YYYY-MM-DD. */
+	onMove: (dueDate: string) => void;
+	onUndoMove: () => void;
 }) {
 	const [open, setOpen] = useState(false);
 	const id = `return-${copy.copyLabel}`;
-	const { overdue } = copy;
+	// Once moved, it's due on a day no earlier than today, so isn't Overdue.
+	const overdue = moved ? null : copy.overdue;
+	// Not once it's coming back: its Due date no longer matters.
+	const canMove = ret === undefined;
 	return (
 		<li
 			className={cn(
@@ -86,7 +110,20 @@ export function OutNowRow({
 					</span>
 				</span>
 				<span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-					{copy.dueDate ? `Due ${formatDay(copy.dueDate)}` : "No due date"}
+					{moved ? (
+						<span>
+							<span className="font-semibold">
+								Due {formatDay(moved.dueDate)}
+							</span>{" "}
+							<span className="text-muted-foreground">
+								(was {copy.dueDate ? formatDay(copy.dueDate) : "no due date"})
+							</span>
+						</span>
+					) : copy.dueDate ? (
+						`Due ${formatDay(copy.dueDate)}`
+					) : (
+						"No due date"
+					)}
 					{overdue ? (
 						<Badge variant="overdue">
 							{daysOverdue(overdue.days)} ·{" "}
@@ -99,38 +136,72 @@ export function OutNowRow({
 				{ret?.otherMember ? (
 					<OutToOtherMember member={ret.otherMember} />
 				) : null}
+				{moved?.refusal ? (
+					<span className="block text-sm text-destructive">
+						{dueDateMoveRefusalText(moved.refusal)}
+					</span>
+				) : null}
 			</label>
 			{ended ? (
 				<Badge variant="destructive">Never returned</Badge>
 			) : ret?.otherMember ? null : (
-				<Dialog open={open} onOpenChange={setOpen}>
-					<DialogTrigger asChild>
+				<div className="flex flex-col items-end gap-1">
+					<Dialog open={open} onOpenChange={setOpen}>
+						<DialogTrigger asChild>
+							<Button
+								type="button"
+								variant="link"
+								size="sm"
+								disabled={confirming}
+								className="h-auto px-0 py-0.5 text-xs"
+							>
+								Change Rental…
+							</Button>
+						</DialogTrigger>
+						<DialogContent>
+							<ChangeRentalForm
+								copy={copy}
+								dueDate={moved?.dueDate ?? copy.dueDate}
+								canMove={canMove}
+								moveStart={moveStart}
+								moveProblemOf={moveProblemOf}
+								onMove={(dueDate) => {
+									onMove(dueDate);
+									setOpen(false);
+								}}
+								onEnd={(ending) => {
+									onEnd(ending);
+									setOpen(false);
+								}}
+							/>
+						</DialogContent>
+					</Dialog>
+					{moved ? (
 						<Button
 							type="button"
 							variant="link"
 							size="sm"
 							disabled={confirming}
+							onClick={onUndoMove}
 							className="h-auto px-0 py-0.5 text-xs"
 						>
-							Never returned…
+							Undo move
 						</Button>
-					</DialogTrigger>
-					<DialogContent>
-						<NeverReturnedForm
-							copy={copy}
-							dueDate={copy.dueDate}
-							overdue={copy.overdue}
-							ending={null}
-							onEnd={(ending) => {
-								onEnd(ending);
-								setOpen(false);
-							}}
-						/>
-					</DialogContent>
-				</Dialog>
+					) : null}
+				</div>
 			)}
 		</li>
 	);
+}
+
+/** Why a Copy Out's Due date can't be moved, as Staff read it. */
+function dueDateMoveRefusalText(refusal: DueDateMoveRefusal): string {
+	switch (refusal.refused) {
+		case "notOut":
+			return "Not Out to this Member any more: it was booked in or ended since. Undo the move.";
+		default:
+			return `${dueDateProblemText(refusal.refused)} Change the due date.`;
+	}
 }
 
 /** Whose a Copy booked in from another Member is. */

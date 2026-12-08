@@ -44,11 +44,12 @@ function TheShopPage() {
 				<SectionPanel>
 					<h2 className="pb-4">Opening times</h2>
 					<p>
-						Unfixed for the time being! Someone will be in the shop everyday,
-						usually between 4pm and 9pm. We suggest you phone or email to check
-						before making the journey. Any movie requests made before 5pm will
-						be in the dropbox to collect that evening and the dropbox is
-						accessible 24/7.
+						The shop is open 7 days a week: 5pm to 9pm Monday to Friday and 1pm
+						to 9pm Saturday and Sunday. If you’re coming close to opening or
+						closing time, we suggest you phone or email to check before making
+						the journey in case we are being slackers. Any emailed movie
+						requests made before 5pm will be in the dropbox to collect that
+						evening and the dropbox is accessible 24/7.
 					</p>
 				</SectionPanel>
 			</div>

@@ -9,6 +9,8 @@ import type { Balance } from "#/admin/lib/balance";
 import { cn } from "#/admin/lib/utils";
 import {
 	copiesListed,
+	dueDateMoveDraftOf,
+	dueDateMoveProblem,
 	isGoingOut,
 	type MembersVisit,
 	returnedDateProblem,
@@ -54,6 +56,9 @@ export function Visit({
 	const ticked = new Map(visit.returns.map((ret) => [ret.copy.copyLabel, ret]));
 	const ended = new Map(
 		visit.neverReturned.map((ending) => [ending.copy.copyLabel, ending]),
+	);
+	const moved = new Map(
+		visit.dueDateMoves.map((move) => [move.copy.copyLabel, move]),
 	);
 	const listed = copiesListed(copiesOut, visit);
 	const comingBack = visit.returns.length + visit.neverReturned.length;
@@ -152,6 +157,11 @@ export function Visit({
 									copy={copy}
 									ret={ticked.get(copy.copyLabel)}
 									ended={ended.has(copy.copyLabel)}
+									moved={moved.get(copy.copyLabel)}
+									moveStart={dueDateMoveDraftOf(visit, copy)}
+									moveProblemOf={(dueDate) =>
+										dueDateMoveProblem(visit, dueDate)
+									}
 									confirming={confirming}
 									onTick={(tick) =>
 										tick
@@ -159,6 +169,8 @@ export function Visit({
 											: visit.untickReturn(copy.copyLabel)
 									}
 									onEnd={(ending) => visit.endAsNeverReturned(copy, ending)}
+									onMove={(dueDate) => visit.moveDueDate(copy, dueDate)}
+									onUndoMove={() => visit.undoDueDateMove(copy.copyLabel)}
 								/>
 							))}
 						</ul>
