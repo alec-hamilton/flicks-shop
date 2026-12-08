@@ -4,9 +4,8 @@ export const websiteUrl = "https://20thcenturyflicks.co.uk";
 /** Where visitors book one of the shop's cinemas. */
 export const cinemaBookingUrl = "https://20thcenturyflicks.as.me";
 
-/** Where visitors buy a gift voucher. */
-export const voucherUrl =
-	"https://giftup.app/place-order/00268be0-ee11-4dff-acf0-4db8964134ab?platform=hosted";
+/** Where visitors buy a gift voucher: the cinemas' booking site, which sells them too. */
+export const voucherUrl = cinemaBookingUrl;
 
 /** Where Members top up their Balance online to rent locally, such as from the dropbox. */
 export const topUpUrl = "https://buy.stripe.com/9B67sL3ugbw69sK5otbwk01";
